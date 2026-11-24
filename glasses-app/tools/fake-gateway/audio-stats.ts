@@ -56,9 +56,15 @@ export class AudioStats {
     return (this.bytes / 2 / SAMPLE_RATE) * 1000
   }
 
+  /** ms of the timeline before the first frame (mic start-up after Start). */
+  get leadInMs(): number {
+    const first = this.chunks[0]
+    return first ? (first.offset / SAMPLE_RATE) * 1000 : 0
+  }
+
   summary(): string {
-    const gapMs = Math.round(this.timelineMs - this.audioMs)
-    return `frames=${this.frames} audio=${(this.audioMs / 1000).toFixed(1)}s timeline=${(this.timelineMs / 1000).toFixed(1)}s gaps=${gapMs}ms segments=${this.segments.size} issues=${this.issues.length}`
+    const missingMs = Math.round(this.timelineMs - this.audioMs - this.leadInMs)
+    return `frames=${this.frames} audio=${(this.audioMs / 1000).toFixed(1)}s timeline=${(this.timelineMs / 1000).toFixed(1)}s lead-in=${Math.round(this.leadInMs)}ms gaps=${missingMs}ms segments=${this.segments.size} issues=${this.issues.length}`
   }
 
   /** Mono s16le WAV on the session timeline; gaps are written as silence. */

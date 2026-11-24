@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { decodeAudioFrame } from '../../src/contract/audio-frame'
-import type { ContractMessage, SessionStart } from '../../src/contract/events'
+import type { CaptureGap, ContractMessage, SessionStart } from '../../src/contract/events'
 import { validateMessage } from '../../src/contract/validate'
 import { AudioStats } from './audio-stats'
 import { bindMessage, listScenarioFiles, loadScenario, type Scenario } from './scenario'
@@ -41,6 +41,8 @@ interface SessionState {
   stalled: boolean
   ended: boolean
   received: ContractMessage[]
+  gapsReported: CaptureGap[]
+  lengthCheck?: { sessionMs: number; wavMs: number; diffMs: number }
 }
 
 export interface Gateway {
@@ -171,6 +173,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           stalled: false,
           ended: false,
           received: [msg],
+          gapsReported: [],
         }
         sessions.push(session)
         log(`[gw] session ${msg.session_id} started (talk ${msg.talk_id}, mic ${msg.mic_source})`)
@@ -181,9 +184,10 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       if (session.seenMsgIds.has(msg.msg_id)) return log(`[gw] ${rel(session)} ← duplicate ${msg.msg_id} ignored`)
       session.seenMsgIds.add(msg.msg_id)
       session.received.push(msg)
+      if (msg.type === 'capture_gap') session.gapsReported.push(msg)
       log(`[gw] ${rel(session)} ← ${msg.type} ${summarize(msg)}`)
 
-      if (msg.type === 'session_end') endSession(session)
+      if (msg.type === 'session_end') endSession(session, msg.at_ms)
     })
 
     ws.on('close', () => {
@@ -195,11 +199,17 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     })
   }
 
-  function endSession(s: SessionState) {
+  function endSession(s: SessionState, endAtMs?: number) {
     if (s.ended) return
     s.ended = true
     s.timers.forEach(clearTimeout)
     log(`[gw] session ${s.start.session_id} ended. ${s.stats.summary()}`)
+    if (endAtMs !== undefined && s.stats.frames > 0) {
+      const diff = Math.round(endAtMs - s.stats.timelineMs)
+      s.lengthCheck = { sessionMs: endAtMs, wavMs: Math.round(s.stats.timelineMs), diffMs: diff }
+      log(`[gw]   length check: session ${endAtMs}ms vs audio timeline ${Math.round(s.stats.timelineMs)}ms → diff ${diff}ms ${Math.abs(diff) <= 100 ? 'OK (≤100ms)' : 'OVER 100ms'}`)
+    }
+    if (s.gapsReported.length) log(`[gw]   gaps reported by app: ${s.gapsReported.map(g => `${g.from_ms}-${g.to_ms}ms ${g.reason}`).join(', ')}`)
     for (const issue of s.stats.issues.slice(0, 10)) log(`[gw]   audio issue: ${issue.kind} at seq ${issue.atSeq} (${issue.detail})`)
     if (opts.outDir && s.stats.frames > 0) {
       const path = join(opts.outDir, `${s.start.session_id}.wav`)
@@ -237,6 +247,9 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
             ended: s.ended,
             stalled: s.stalled,
             audio: s.stats.summary(),
+            audioIssues: s.stats.issues.slice(0, 20),
+            lengthCheck: s.lengthCheck ?? null,
+            gapsReported: s.gapsReported.map(g => ({ from_ms: g.from_ms, to_ms: g.to_ms, reason: g.reason })),
             received: s.received.map(m => m.type),
           })),
         })

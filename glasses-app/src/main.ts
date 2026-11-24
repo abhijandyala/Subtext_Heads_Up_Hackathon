@@ -5,6 +5,7 @@ import { normalizeInput } from './input/normalize'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
 import type { AdhvikToAbhi } from './contract/events'
 import { MicCapture } from './audio/capture'
+import { AudioSession } from './audio/audio-session'
 import { rmsDbfs } from './audio/pcm'
 import { FaultInjectingBridge } from './dev/fault-bridge'
 import { mountDevPanel } from './app/dev-panel'
@@ -87,6 +88,7 @@ bridge.onInput(raw => {
 // ---- audio -------------------------------------------------------------------
 const mic = new MicCapture(bridge)
 let sessionStartedAt: number | null = null
+let audio: AudioSession | null = null
 let statsTimer: ReturnType<typeof setInterval> | null = null
 
 mic.onFrame(frame => panel.setLevel(Math.max(-60, levelOf(frame.pcm))))
@@ -107,35 +109,41 @@ function levelOf(pcm: Uint8Array) {
   return peak === 0 ? -120 : 20 * Math.log10(peak / 32768)
 }
 
-function reportStats() {
+function reportStats(session: AudioSession | null = audio) {
   const s = mic.stats.snapshot()
-  const summary = mic.stats.summary()
+  const up = session?.uplink.stats
+  const tl = session?.timeline
+  const summary = `${mic.stats.summary()}${up ? ` | uplink sent=${up.sent} queued=${up.queued} dropped=${up.dropped} gaps=${up.gapsReported} maxBuffered=${up.maxBuffered}` : ''}${tl ? ` | timeline seg=${tl.segmentId} end=${Math.round(tl.endMs)}ms lag=${Math.round(tl.lagMs)}ms resyncs=${tl.resyncs}` : ''}`
   console.log(`[audio] ${summary}${bridge.micFault ? ` (fault: ${bridge.dropped} dropped)` : ''}`)
-  panel.setStats(summary.replaceAll(' ', '\n'))
-  micLine = `mic: ${mic.source} · ${s.framesPerSecond} fps · ${s.levelDbfs} dBFS`
+  panel.setStats(summary.replaceAll(' | ', '\n').replaceAll(' ', '\n'))
+  micLine = `mic: ${mic.source} · ${s.framesPerSecond} fps · ${s.levelDbfs} dBFS${up ? ` · sent ${up.sent}` : ''}`
   render()
 }
 
 async function start(source: MicSource = 'glasses') {
-  if (sessionStartedAt !== null) return
+  if (audio) return
   if (gateway.state !== 'open') return push('cannot start: gateway not connected')
-  gateway.startSession('talk-demo', source)
+  const sessionId = gateway.startSession('talk-demo', source)
   sessionStartedAt = performance.now()
-  const ok = await mic.start(source)
+  audio = new AudioSession(mic, gateway, sessionId, sessionStartedAt)
+  const ok = await audio.start(source)
   push(ok ? `session started · ${source} mic on` : `session started · ${source} mic FAILED`)
   panel.setRunning(true)
   statsTimer = setInterval(reportStats, STATS_EVERY_MS)
 }
 
 async function end() {
-  if (sessionStartedAt === null) return
-  await mic.stop()
+  if (!audio || sessionStartedAt === null) return
+  const current = audio
+  audio = null
+  const atMs = current.elapsedMs() // End pressed now
+  const { drained } = await current.stop()
   if (statsTimer) clearInterval(statsTimer)
-  reportStats()
-  gateway.endSession(Math.round(performance.now() - sessionStartedAt))
+  reportStats(current)
+  gateway.endSession(atMs)
   sessionStartedAt = null
   panel.setRunning(false)
-  push('session ended')
+  push(`session ended${drained ? '' : ' (audio not fully sent)'}`)
 }
 
 function setMicFault(active: boolean) {

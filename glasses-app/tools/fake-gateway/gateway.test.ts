@@ -58,6 +58,8 @@ describe('audio stats', () => {
     expect(s.issues).toEqual([])
     expect(s.timelineMs).toBe(1600)
     expect(s.audioMs).toBe(300)
+    expect(s.leadInMs).toBe(0)
+    expect(s.summary()).toContain('gaps=1300ms')
     expect(s.toWav().length).toBe(44 + msToSamples(1600) * 2)
   })
 

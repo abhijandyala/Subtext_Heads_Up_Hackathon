@@ -119,6 +119,10 @@ export class GatewayClient {
     return `app-${this.counter}`
   }
 
+  isOpen(): boolean {
+    return !!this.ws && this.ws.readyState === WebSocket.OPEN
+  }
+
   /** Bytes queued in the socket but not yet sent; used for backpressure (G5). */
   get bufferedAmount(): number {
     return this.ws?.bufferedAmount ?? 0

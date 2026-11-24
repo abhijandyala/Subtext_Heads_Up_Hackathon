@@ -96,6 +96,31 @@ Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pau
   BlackHole with `ffmpeg -re -i track.wav -f audiotoolbox -audio_device_index 0 -`. No change to
   system audio settings is needed.
 
+## Audio uplink — verified (G5)
+- **Pipeline:** mic → `AudioTimeline` (segment + sample offset) → `AudioUplink` (ordered queue,
+  backpressure, bounded loss with reporting) → gateway WebSocket. Frames use the 32-byte header from
+  `docs/contract.md`.
+- **Simulator run (reference track through BlackHole):** 157 frames, one segment, **0 audio issues**
+  at the gateway.
+  - **Length check:** session 16,011 ms vs audio timeline 16,061 ms, a **−50 ms** difference
+    (requirement ≤100 ms).
+  - Lead-in: 361 ms from Start until the first frame.
+- **Content check:** ffmpeg `silencedetect` (−50 dB, 0.3 s) on the source track and on the
+  gateway's WAV. After aligning the start, **all 4 speech onsets match to 0 ms**, and the speech
+  segment lengths are identical (1.77 / 1.45 / 1.34 / 0.59 s). WAV: `evidence/g5/session.wav`.
+- **End** waits up to 150 ms for the frame in flight before stopping the mic, so audio up to the
+  press isn't cut. `session_end.at_ms` is the time of the press.
+- **Loss handling:**
+  - The queue holds up to 10 s.
+  - Beyond that the oldest audio is dropped and reported as `capture_gap` (`network` if the socket
+    was closed, otherwise `queue_overflow`). The report goes out before the next frame, which opens
+    a new segment.
+  - `seq` is contiguous for everything sent.
+  - Covered by `src/audio/uplink.test.ts` and `tests/audio-pipeline.test.ts`.
+- **Resync:** if the sample clock lags wall-clock by >1 s for 0.5 s (frames lost without a full
+  stall), a new segment starts and the lag is reported as `mic_stalled`. A late burst that catches
+  up (BLE batching) doesn't trigger it.
+
 ## Simulator audio inputs on this Mac
 `npx evenhub-simulator --list-audio-input-devices` shows: MacBook Pro Microphone
 (`coreaudio:BuiltInMicrophoneDevice`), AirPods Pro (current default), Ifon Microphone, and
