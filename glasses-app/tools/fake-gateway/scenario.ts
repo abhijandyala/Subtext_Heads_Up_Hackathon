@@ -15,6 +15,8 @@ export type ScenarioLine =
   | { kind: 'message'; t_ms: number; from: 'adhvik' | 'telegram'; msg: ContractMessage; note?: string }
   | { kind: 'gesture'; t_ms: number; gesture: Gesture; note?: string }
   | { kind: 'expect'; t_ms: number; expect: Expectation; note?: string }
+  /** Remote-controls the app (dev only), e.g. "mic_fault_on" or "end". */
+  | { kind: 'dev'; t_ms: number; cmd: string; note?: string }
 
 export interface Scenario {
   id: string // "01"
@@ -69,8 +71,10 @@ export function loadScenario(ref: string, dir = SCENARIO_DIR): Scenario {
         lines.push({ kind: 'gesture', t_ms, gesture: raw.gesture as Gesture, note })
       } else if (raw.expect) {
         lines.push({ kind: 'expect', t_ms, expect: raw.expect as Expectation, note })
+      } else if (typeof raw.dev === 'string') {
+        lines.push({ kind: 'dev', t_ms, cmd: raw.dev, note })
       } else {
-        throw new Error(`${base}:${i + 1}: line has t_ms but no msg, gesture or expect`)
+        throw new Error(`${base}:${i + 1}: line has t_ms but no msg, gesture, expect or dev`)
       }
     })
 

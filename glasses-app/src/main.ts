@@ -1,21 +1,29 @@
-// App entry. Still a probe: shows input intents and a raw feed of gateway
-// events on the lens. The real lens layout (G8) and cue rules (G11–G12)
-// replace the feed; this only proves the connection end to end.
-import { bridgeKindFromUrl, createLensBridge } from './bridge'
+// App entry. Still a probe for the lens (a raw event feed): the real lens
+// layout (G8) and cue rules (G11–G12) replace it. Audio capture is real.
+import { bridgeKindFromUrl, createLensBridge, type MicSource } from './bridge'
 import { normalizeInput } from './input/normalize'
-import { GatewayClient } from './transport/gateway-client'
+import { GatewayClient, type DevCommand } from './transport/gateway-client'
 import type { AdhvikToAbhi } from './contract/events'
+import { MicCapture } from './audio/capture'
+import { rmsDbfs } from './audio/pcm'
+import { FaultInjectingBridge } from './dev/fault-bridge'
+import { mountDevPanel } from './app/dev-panel'
 
+const params = new URLSearchParams(location.search)
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session'
+const AUTOSTART = params.get('autostart') !== '0'
 const FEED_LINES = 6
+const STATS_EVERY_MS = 2000
 
-const bridge = await createLensBridge(bridgeKindFromUrl())
+const bridge = new FaultInjectingBridge(await createLensBridge(bridgeKindFromUrl()))
 const result = await bridge.createPage({
   slots: [{ name: 'main', x: 0, y: 0, width: 576, height: 288, padding: 4, capture: true, initialText: 'Connecting…' }],
 })
 console.log(`[app] page created: ${result} (bridge=${bridge.kind})`)
 
+// ---- lens debug feed ---------------------------------------------------------
 let header = 'gateway: connecting'
+let micLine = 'mic: off'
 let simulated = false
 const feed: string[] = []
 const t0 = performance.now()
@@ -23,7 +31,7 @@ const stamp = () => `${((performance.now() - t0) / 1000).toFixed(1)}s`
 
 function render() {
   const top = `${simulated ? 'SIM · ' : ''}${header}`
-  void bridge.setText('main', [top, ...feed.slice(-FEED_LINES)].join('\n'))
+  void bridge.setText('main', [top, micLine, ...feed.slice(-FEED_LINES)].join('\n'))
 }
 
 function push(line: string) {
@@ -53,31 +61,117 @@ function describe(m: AdhvikToAbhi): string {
   }
 }
 
-const gateway = new GatewayClient(GATEWAY_URL, { acceptTeammateNotes: true })
+// ---- phone dev panel -----------------------------------------------------------
+const panel = mountDevPanel(document.getElementById('app')!, {
+  onStart: source => void start(source),
+  onEnd: () => void end(),
+  onMicFault: active => setMicFault(active),
+})
+
+// ---- gateway -----------------------------------------------------------------
+const gateway = new GatewayClient(GATEWAY_URL, { acceptTeammateNotes: true, acceptDevCommands: true })
 gateway.onState(state => {
   header = `gateway: ${state}${gateway.sessionId ? ` · ${gateway.sessionId}` : ''}`
+  panel.setStatus(header)
   render()
 })
 gateway.onMessage(m => push(describe(m)))
 gateway.onTeammateNote(n => push(`note ${n.sender.name} · ${n.text}`))
+gateway.onDevCommand(cmd => handleDev(cmd))
 
 bridge.onInput(raw => {
   const intent = normalizeInput(raw)
   if (intent) push(`input ${intent.kind}`)
 })
 
+// ---- audio -------------------------------------------------------------------
+const mic = new MicCapture(bridge)
+let sessionStartedAt: number | null = null
+let statsTimer: ReturnType<typeof setInterval> | null = null
+
+mic.onFrame(frame => panel.setLevel(Math.max(-60, levelOf(frame.pcm))))
+
+// ?audiolog=1 logs every frame (arrival time, size, level, host hints) for G4 measurements.
+if (params.get('audiolog') === '1') {
+  mic.onFrame(f => {
+    const at = sessionStartedAt === null ? -1 : Math.round(f.receivedAt - sessionStartedAt)
+    console.log(`[frame] t=${at} bytes=${f.pcm.length} db=${rmsDbfs(f.pcm).toFixed(1)} src=${f.source} role=${f.speakerRole} dir=${f.direction}`)
+  })
+}
+
+function levelOf(pcm: Uint8Array) {
+  // Cheap peak estimate for the meter; full RMS stats live in CaptureStats.
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength - (pcm.byteLength % 2))
+  let peak = 0
+  for (let i = 0; i < view.byteLength; i += 32) peak = Math.max(peak, Math.abs(view.getInt16(i, true)))
+  return peak === 0 ? -120 : 20 * Math.log10(peak / 32768)
+}
+
+function reportStats() {
+  const s = mic.stats.snapshot()
+  const summary = mic.stats.summary()
+  console.log(`[audio] ${summary}${bridge.micFault ? ` (fault: ${bridge.dropped} dropped)` : ''}`)
+  panel.setStats(summary.replaceAll(' ', '\n'))
+  micLine = `mic: ${mic.source} · ${s.framesPerSecond} fps · ${s.levelDbfs} dBFS`
+  render()
+}
+
+async function start(source: MicSource = 'glasses') {
+  if (sessionStartedAt !== null) return
+  if (gateway.state !== 'open') return push('cannot start: gateway not connected')
+  gateway.startSession('talk-demo', source)
+  sessionStartedAt = performance.now()
+  const ok = await mic.start(source)
+  push(ok ? `session started · ${source} mic on` : `session started · ${source} mic FAILED`)
+  panel.setRunning(true)
+  statsTimer = setInterval(reportStats, STATS_EVERY_MS)
+}
+
+async function end() {
+  if (sessionStartedAt === null) return
+  await mic.stop()
+  if (statsTimer) clearInterval(statsTimer)
+  reportStats()
+  gateway.endSession(Math.round(performance.now() - sessionStartedAt))
+  sessionStartedAt = null
+  panel.setRunning(false)
+  push('session ended')
+}
+
+function setMicFault(active: boolean) {
+  bridge.micFault = active
+  panel.setFault(active)
+  push(`dev: mic fault ${active ? 'ON' : 'off'}`)
+}
+
+function handleDev(cmd: DevCommand) {
+  switch (cmd) {
+    case 'start':
+      return void start('glasses')
+    case 'start_phone':
+      return void start('phone')
+    case 'end':
+      return void end()
+    case 'mic_fault_on':
+      return setMicFault(true)
+    case 'mic_fault_off':
+      return setMicFault(false)
+    case 'mic_restart':
+      return void mic.rearm().then(ok => push(`dev: mic re-armed (${ok})`))
+    case 'stats':
+      return reportStats()
+  }
+}
+
+// ---- boot --------------------------------------------------------------------
 try {
   await gateway.connect()
-  // No Start button yet (phone UI is section 3): start a session on connect.
-  gateway.startSession('talk-demo')
-  header = `gateway: open · ${gateway.sessionId}`
-  render()
+  if (AUTOSTART) await start('glasses')
 } catch (err) {
   header = `gateway offline (${GATEWAY_URL})`
+  panel.setStatus(header)
   render()
   console.warn('[app]', (err as Error).message)
 }
 
-const status = document.getElementById('app')
-if (status) status.textContent = `Companion app running (${bridge.kind} bridge, gateway ${GATEWAY_URL}).`
 if (bridge.kind === 'fake') (globalThis as Record<string, unknown>).__lens = bridge

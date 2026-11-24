@@ -6,10 +6,16 @@ import { validateInbound, validateMessage } from '../contract/validate'
 
 export type ConnectionState = 'idle' | 'connecting' | 'open' | 'closed' | 'error'
 
+/** Dev-only remote control from the fake gateway (not part of the contract). */
+export const DEV_COMMANDS = ['start', 'start_phone', 'end', 'mic_fault_on', 'mic_fault_off', 'mic_restart', 'stats'] as const
+export type DevCommand = (typeof DEV_COMMANDS)[number]
+
 export interface GatewayClientOptions {
   /** Accept teammate_note on this socket. Only for the fake gateway; real notes
    *  come from our own Telegram backend (section 2). */
   acceptTeammateNotes?: boolean
+  /** Accept `{type:'dev', cmd}` remote-control messages. Fake gateway only. */
+  acceptDevCommands?: boolean
   /** Inject for tests; defaults to the global WebSocket. */
   WebSocketImpl?: typeof WebSocket
   log?: (line: string) => void
@@ -29,6 +35,7 @@ export class GatewayClient {
   private messageListeners = new Set<Listener<AdhvikToAbhi>>()
   private noteListeners = new Set<Listener<TeammateNote>>()
   private stateListeners = new Set<Listener<ConnectionState>>()
+  private devListeners = new Set<Listener<DevCommand>>()
   private readonly log: (line: string) => void
 
   constructor(
@@ -131,6 +138,11 @@ export class GatewayClient {
     return () => void this.noteListeners.delete(cb)
   }
 
+  onDevCommand(cb: Listener<DevCommand>) {
+    this.devListeners.add(cb)
+    return () => void this.devListeners.delete(cb)
+  }
+
   onState(cb: Listener<ConnectionState>) {
     this.stateListeners.add(cb)
     return () => void this.stateListeners.delete(cb)
@@ -150,6 +162,14 @@ export class GatewayClient {
       if (this.seen.has(id)) return
       this.seen.add(id)
       if (this.seen.size > MAX_SEEN_IDS) this.seen.delete(this.seen.values().next().value as string)
+    }
+
+    if ((parsed as { type?: unknown })?.type === 'dev') {
+      const cmd = (parsed as { cmd?: unknown }).cmd as DevCommand
+      if (!this.opts.acceptDevCommands) return this.log('[gateway] dev command not accepted on this socket')
+      if (!DEV_COMMANDS.includes(cmd)) return this.log(`[gateway] unknown dev command ${String(cmd)}`)
+      for (const cb of this.devListeners) cb(cmd)
+      return
     }
 
     if ((parsed as { type?: unknown })?.type === 'teammate_note') {

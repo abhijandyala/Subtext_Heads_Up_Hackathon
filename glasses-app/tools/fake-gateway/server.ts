@@ -82,6 +82,9 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           log(`[gw] ${rel(s)} → ${line.from === 'telegram' ? 'tg ' : ''}${msg.type}${text}`)
         } else if (line.kind === 'gesture') {
           void performGesture(line.gesture, s)
+        } else if (line.kind === 'dev') {
+          sendDev(s.ws, line.cmd)
+          log(`[gw] ${rel(s)}   DEV ${line.cmd}${line.note ? `  (${line.note})` : ''}`)
         } else {
           log(`[gw] ${rel(s)}   EXPECT ${JSON.stringify(line.expect)}${line.note ? `  (${line.note})` : ''}`)
         }
@@ -108,9 +111,16 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     }
   }
 
+  let devCounter = 0
+  function sendDev(ws: WebSocket, cmd: string) {
+    devCounter += 1
+    ws.send(JSON.stringify({ v: 0, type: 'dev', msg_id: `dev-${devCounter}`, cmd }))
+  }
+
   // ---- websocket -------------------------------------------------------------
   const http: Server = createServer((req, res) => void control(req, res))
   const wss = new WebSocketServer({ noServer: true })
+  const sockets = new Set<WebSocket>()
 
   http.on('upgrade', (req, socket, head) => {
     if (!req.url?.startsWith('/session')) return socket.destroy()
@@ -119,6 +129,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
 
   function onSocket(ws: WebSocket) {
     log('[gw] app connected')
+    sockets.add(ws)
+    ws.on('close', () => sockets.delete(ws))
     let session: SessionState | null = null
 
     ws.on('message', (data, isBinary) => {
@@ -238,13 +250,22 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         const sc = play(s, ref, Date.now())
         return send(200, { playing: `${sc.id}-${sc.name}`, session_id: s.start.session_id })
       }
+      if (req.method === 'POST' && url.pathname === '/dev') {
+        const cmd = url.searchParams.get('cmd')
+        if (!cmd) return send(400, { error: 'missing ?cmd=' })
+        const open = [...sockets].filter(ws => ws.readyState === ws.OPEN)
+        if (open.length === 0) return send(409, { error: 'no app connected' })
+        open.forEach(ws => sendDev(ws, cmd))
+        log(`[gw] DEV ${cmd} → ${open.length} app(s)`)
+        return send(200, { sent: cmd, apps: open.length })
+      }
       if (req.method === 'POST' && url.pathname === '/default') {
         const ref = url.searchParams.get('scenario')
         defaultScenario = !ref || ref === 'none' ? undefined : ref
         if (defaultScenario) loadScenario(defaultScenario) // validate now
         return send(200, { defaultScenario: defaultScenario ?? null })
       }
-      send(404, { error: 'unknown endpoint', endpoints: ['GET /status', 'GET /scenarios', 'POST /play?scenario=N', 'POST /default?scenario=N|none'] })
+      send(404, { error: 'unknown endpoint', endpoints: ['GET /status', 'GET /scenarios', 'POST /play?scenario=N', 'POST /default?scenario=N|none', 'POST /dev?cmd=start|end|mic_fault_on|mic_fault_off|mic_restart|stats'] })
     } catch (err) {
       send(400, { error: (err as Error).message })
     }

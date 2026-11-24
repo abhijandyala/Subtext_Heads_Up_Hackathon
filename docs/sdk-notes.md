@@ -73,6 +73,29 @@ Sent through `POST /api/input`; the app logged exactly one event per action:
   whitelist has the gateway origin (LAN `ws://<ip>:8787` for dev, the deployed `wss://` origin for
   the demo). Don't assume "works in simulator" means "works on device".
 
+## Mic audio — measured (G4)
+Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pause / speech /
+5.0 s silence / speech) was played into **BlackHole 2ch**. The simulator ran with
+`--aid coreaudio:BlackHole2ch_UID`, and every frame was logged (`?audiolog=1`). Raw log:
+`evidence/g4/frame-log.txt`.
+
+| What | Measured in the simulator |
+|---|---|
+| Frame size | **3,200 bytes every time** (100 ms of s16le 16 kHz mono) |
+| Rate | **10.0 frames/s**, realtime ratio 1.00 |
+| Arrival pattern | **Bimodal: ~128 ms and ~64 ms intervals alternate** (median 126 ms, max 132 ms). Normal jitter is up to ~130 ms, so the G6 stall threshold (300 ms) leaves margin. |
+| Silence | **Frames keep arriving during silence** (50 consecutive silent frames over the 5 s gap, digital zero = −120 dBFS) |
+| Content check | Speech/silence runs matched the track (1.8 / 0.8 / 1.5 / 1.1 / 1.5 / 5.0 / 0.6 s) |
+| `speakerRole` | always `unknown` |
+| `direction` | always `null` |
+| Phone source (`audioControl(true, Phone)`) | Accepted; frames still arrive but are labelled `glasses` and come from the same `--aid` device. **The phone mic can only be checked on hardware.** |
+
+- Start order verified: `audioControl` is called only after `createStartUpPageContainer` resolves
+  (enforced in `LensBridge`).
+- Repeatable audio: generate speech with `say -o x.aiff "…"`, convert with ffmpeg, then play it into
+  BlackHole with `ffmpeg -re -i track.wav -f audiotoolbox -audio_device_index 0 -`. No change to
+  system audio settings is needed.
+
 ## Simulator audio inputs on this Mac
 `npx evenhub-simulator --list-audio-input-devices` shows: MacBook Pro Microphone
 (`coreaudio:BuiltInMicrophoneDevice`), AirPods Pro (current default), Ifon Microphone, and
@@ -96,4 +119,4 @@ Evidence from the G0 run: `evidence/g0/*.png`.
 - Hardware envelope for taps (community reports say hardware may use `textEvent`). The adapter reads
   all envelopes either way.
 - Foreground and exit events in the simulator. To test in G15/G16.
-- Real PCM frame size and cadence. To measure in G4.
+- Hardware frame cadence, `speakerRole`/`direction` values, and phone-mic audio (simulator measured in G4).
