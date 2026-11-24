@@ -21,6 +21,7 @@ export interface FakeSlotState {
 
 export type FakeCall =
   | { op: 'createPage'; result: PageResult }
+  | { op: 'rebuildPage'; ok: boolean }
   | { op: 'setText'; slot: string; text: string; brightness?: Brightness; ok: boolean }
   | { op: 'startMic'; source: MicSource; ok: boolean }
   | { op: 'stopMic' }
@@ -58,7 +59,36 @@ export class FakeBridge implements LensBridge {
     return result
   }
 
+  async rebuildPage(page: PageSpec): Promise<boolean> {
+    const ok = this.pageCreated && !validatePage(page)
+    if (ok) {
+      this.slots.clear()
+      for (const spec of page.slots) {
+        this.slots.set(spec.name, { spec, text: spec.initialText ?? ' ', brightness: spec.brightness ?? 4 })
+      }
+    }
+    this.calls.push({ op: 'rebuildPage', ok })
+    return ok
+  }
+
+  /** Simulated per-call latency for setText (hardware: ~83 ms), for scheduler tests. */
+  setTextLatencyMs = 0
+  /** Highest number of setText calls in flight at once. */
+  maxConcurrentSetText = 0
+  private inFlight = 0
+
   async setText(slot: string, text: string, brightness?: Brightness): Promise<boolean> {
+    this.inFlight += 1
+    this.maxConcurrentSetText = Math.max(this.maxConcurrentSetText, this.inFlight)
+    try {
+      if (this.setTextLatencyMs > 0) await new Promise(r => setTimeout(r, this.setTextLatencyMs))
+      return this.applyText(slot, text, brightness)
+    } finally {
+      this.inFlight -= 1
+    }
+  }
+
+  private applyText(slot: string, text: string, brightness?: Brightness): boolean {
     const state = this.slots.get(slot)
     let ok = !!state && this.pageCreated
     if (ok && this.failNextSetText > 0) {

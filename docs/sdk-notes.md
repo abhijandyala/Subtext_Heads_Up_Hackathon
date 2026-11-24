@@ -73,6 +73,31 @@ Sent through `POST /api/input`; the app logged exactly one event per action:
   whitelist has the gateway origin (LAN `ws://<ip>:8787` for dev, the deployed `wss://` origin for
   the demo). Don't assume "works in simulator" means "works on device".
 
+## Lens font — measured (G7)
+Tooling: `probe.html` runs in the simulator and renders whatever a script sends. `npm run lens:glyphs`
+screenshots the lens, decodes the PNG (decoder checked against Pillow: identical bounding box and
+lit-pixel count) and writes `glasses-app/src/lens/glyphs.json`. Report and images:
+`evidence/g7/`.
+
+| What | Measured |
+|---|---|
+| Line pitch | **27 px**. First-line ink 6–21 px below the container top. |
+| Usable width | exactly **container width − 2 × padding** (576 px at padding 0, 560 px at padding 8). A line wraps when the sum of advances exceeds it. |
+| Overflow | **Clipped silently**: the wrapped part is hidden inside the container, never drawn below it. This holds for the capture container too. Text that doesn't fit is simply lost, so every line must be fitted (G9). |
+| Brightness → alpha | 0: 131 · 1: 179 · 2: 197 · 3: 230 · 4: 255. Level 0 is **not** invisible in the simulator. Not photometric. |
+| Blank glyphs | `` ` ¨ ¯ ´ µ ¸ ✓ ✗ `` take width but draw nothing. The Latin-1 ones match the community hardware notes exactly. |
+| Kerning | Real strings render 2–5 % **narrower** than the sum of advances. Pairs like AV, Ty, Yo and space-letter tighten by 1–2 px, and only a few `s` pairs widen by 1 px. The sum of advances is a safe upper bound in every check. |
+
+- **Measurement method matters.** Measuring a character as "cccccccc" folds its own kerning pair
+  into the advance (space read as 5 px instead of 7). Advances are measured between bars
+  (`|c|c|c…`) with the bar's own 4 px removed.
+- **The simulator font draws more than the hardware notes say the device does** (arrows, ● ■ ▲, €,
+  ≈). So `sanitize()` uses a hardware-safe allowlist (printable ASCII + Latin-1 minus the blank
+  ones) and maps the rest (`… → ...`, `€ → EUR`, `→ → ->`, `✓ → yes`). Accents outside Latin-1 are
+  stripped, and letters like Ł/Œ are transliterated. Digits, currency and letters are never
+  dropped (tested over all of Latin Extended-A).
+- `·` (U+00B7, Latin-1) is safe and is the separator for every cue.
+
 ## Mic audio — measured (G4)
 Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pause / speech /
 5.0 s silence / speech) was played into **BlackHole 2ch**. The simulator ran with

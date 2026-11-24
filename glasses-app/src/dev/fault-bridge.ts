@@ -16,6 +16,7 @@ export class FaultInjectingBridge implements LensBridge {
   }
 
   createPage: LensBridge['createPage'] = page => this.inner.createPage(page)
+  rebuildPage: LensBridge['rebuildPage'] = page => this.inner.rebuildPage(page)
   setText: LensBridge['setText'] = (slot, text, brightness) => this.inner.setText(slot, text, brightness)
   startMic = (source?: MicSource) => this.inner.startMic(source)
   stopMic = () => this.inner.stopMic()

@@ -59,6 +59,9 @@ export interface LensBridge {
   readonly kind: 'real' | 'fake'
   /** Build the page. Call once per app start (createStartUpPageContainer). */
   createPage(page: PageSpec): Promise<PageResult>
+  /** Replace the whole page (rebuildPageContainer). Brief flicker; all slot
+   *  state is reset. Only valid after createPage succeeded. */
+  rebuildPage(page: PageSpec): Promise<boolean>
   /** In-place, flicker-free text update of one slot. Resolves false on failure. */
   setText(slot: string, text: string, brightness?: Brightness): Promise<boolean>
   /** Only valid after createPage succeeded. */

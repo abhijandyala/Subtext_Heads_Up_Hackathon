@@ -14,7 +14,10 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "gateway": "tsx tools/fake-gateway/main.ts",
-    "replay": "tsx tools/replay.ts"
+    "replay": "tsx tools/replay.ts",
+    "lens:glyphs": "tsx tools/lens-probe/glyph-audit.ts",
+    "lens:pairs": "tsx tools/lens-probe/pair-probe.ts",
+    "lens:sheet": "tsx tools/lens-probe/glyph-sheet.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"

@@ -64,24 +64,7 @@ class RealBridge implements LensBridge {
     }
     this.pageAttempted = true
 
-    const textObject = page.slots.map((s, i) => {
-      const id = i + 1
-      this.slotIds.set(s.name, id)
-      return new TextContainerProperty({
-        xPosition: s.x,
-        yPosition: s.y,
-        width: s.width,
-        height: s.height,
-        borderWidth: 0,
-        borderColor: 0,
-        paddingLength: s.padding ?? 0,
-        containerID: id,
-        containerName: s.name,
-        content: s.initialText ?? ' ',
-        textColor: s.brightness ?? 4,
-        isEventCapture: s.capture ? 1 : 0,
-      })
-    })
+    const textObject = this.toContainers(page)
 
     try {
       const code = await this.sdk.createStartUpPageContainer(
@@ -105,6 +88,45 @@ class RealBridge implements LensBridge {
       console.error('[bridge] createPage threw', err)
       return 'error'
     }
+  }
+
+  async rebuildPage(page: PageSpec): Promise<boolean> {
+    const problem = validatePage(page)
+    if (problem || !this.pageCreated) {
+      console.error('[bridge] cannot rebuild:', problem ?? 'page not created yet')
+      return false
+    }
+    const textObject = this.toContainers(page)
+    try {
+      return await this.sdk.rebuildPageContainer(
+        new RebuildPageContainer({ containerTotalNum: textObject.length, textObject }),
+      )
+    } catch (err) {
+      console.error('[bridge] rebuildPage threw', err)
+      return false
+    }
+  }
+
+  private toContainers(page: PageSpec) {
+    this.slotIds.clear()
+    return page.slots.map((s, i) => {
+      const id = i + 1
+      this.slotIds.set(s.name, id)
+      return new TextContainerProperty({
+        xPosition: s.x,
+        yPosition: s.y,
+        width: s.width,
+        height: s.height,
+        borderWidth: 0,
+        borderColor: 0,
+        paddingLength: s.padding ?? 0,
+        containerID: id,
+        containerName: s.name,
+        content: s.initialText ?? ' ',
+        textColor: s.brightness ?? 4,
+        isEventCapture: s.capture ? 1 : 0,
+      })
+    })
   }
 
   async setText(slot: string, text: string, brightness?: Brightness): Promise<boolean> {
