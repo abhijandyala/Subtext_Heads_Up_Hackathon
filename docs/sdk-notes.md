@@ -98,6 +98,42 @@ lit-pixel count) and writes `glasses-app/src/lens/glyphs.json`. Report and image
   dropped (tested over all of Latin Extended-A).
 - `·` (U+00B7, Latin-1) is safe and is the separator for every cue.
 
+## Fitting text to one line — verified (G9)
+- **Pair table:** `npm run lens:pairs-audit` measured all **5,183 adjacent pairs** of the 72 common
+  characters (letters, digits, space, `. , ' · - $ % / :`) in 159 s.
+  - 1,130 deviate from the sum of advances: −1 px (738), +1 px (355), −2 (34), +2 (2), +3 (1).
+  - The +1 pairs (as, st, us, i/l runs) are why the plain sum of advances was not a safe bound.
+    Adversarial lines like "ustastus…" wrapped in the first check.
+  - Advances were measured between bars, so a pair delta is defined against the same bar context.
+    With that, `measureText` = advances + pair deltas is **exact except for the kerning at the two
+    line ends**. The 8 G7 strings now predict within 2 px of the simulator; "First customer · 48
+    hours" predicts 216 and renders 216. Pairs with characters outside the measured set are counted
+    +1 px, so the estimate errs wide.
+- **`fitLine`** (`src/lens/fit.ts`): shortens in steps, least lossy first.
+  1. **Abbreviate:** `per month` → `/month`, `percent` → `%`, `5 thousand` → `5k`, `minutes` → `min`,
+     `customers` → `cust.`, `and` → `&`, `PARAGRAPH` → `PARA`. An abbreviation never changes a
+     figure or its unit; an early `month` → `mo` rule rewrote "$30/month" and was removed.
+  2. **Drop filler words** (the, very, just …).
+  3. **Drop unprotected words** from the end of the longest segment, then trim dangling connectives
+     ("…quarter after" → "…quarter").
+  4. **Drop whole unprotected segments**, e.g. a topic, to keep the value.
+  5. **Notes:** excerpt at a word boundary with `...`, unless that would cut a protected token.
+  6. **Last resort:** keep whole protected tokens only; never a split figure.
+- **Protected words:** numbers, the word after a number, currency, %, negations (not / no / never /
+  n't / without / zero), bounds before a number (up to, over, at least, only), and qualifiers
+  (paid / projected / recurring) when their segment states a figure. A sender name in a note is
+  kept, and is shortened only if it would take >40 % of the line.
+- **Unit tests:** 41 lens tests, including the PRD cases ("did not take 48 hours", "up to 30",
+  "paid/recurring") and a 2,000-sentence property test (always fits; never silently loses a
+  protected token).
+- **Statistics (10,000 dense random lines at 552 px):** the last resort is needed in 0.35 %, and it
+  then keeps whole tokens. A char-level hard cut never occurs.
+- **Simulator (`npm run lens:fit-check`):** 51 fitted lines (real cues/notes/labels, adversarial
+  kerning strings, accented text, random dense sentences) drawn in two-line-tall containers.
+  **All 51 render on one line inside 552 px**, and the worst ink−prediction is −1 px. An earlier +8
+  outlier did not reproduce: `npm run lens:measure` rendered the same string at exactly the predicted
+  512 px in every container, so it was a stale frame. Evidence: `evidence/g9/`.
+
 ## Lens layout — verified (G8)
 - **Slots:** four one-line text containers, each 552 px wide (12 px side margins) and 28 px tall:
 

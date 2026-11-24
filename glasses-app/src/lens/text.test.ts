@@ -61,9 +61,22 @@ describe('sanitize', () => {
 })
 
 describe('measureText', () => {
-  it('sums advances: the G7 width check strings', () => {
-    // Simulator measured 216 px; sum of advances is the safe upper bound.
-    expect(measureText('First customer · 48 hours')).toBe(222)
+  // Widths measured on the simulator lens in G7 (bar-to-bar, real rendering).
+  const MEASURED: Array<[string, number]> = [
+    ['First customer · 48 hours', 216],
+    ['Recurring revenue · $30/month', 270],
+    ['Adhvik · Mention the pilot', 218],
+    ['20 s left · move to ask', 194],
+    ['DECK · SLIDE 4', 125],
+    ['Margin · no figure in materials', 252],
+    ['AVATAR Type WAVE Yo', 191],
+    ["You're next · customer results", 254],
+  ]
+  it.each(MEASURED)('"%s" is within 2 px of the %d px the simulator rendered', (text, px) => {
+    expect(Math.abs(measureText(text) - px)).toBeLessThanOrEqual(2)
+  })
+
+  it('is zero for empty text', () => {
     expect(measureText('')).toBe(0)
   })
 })

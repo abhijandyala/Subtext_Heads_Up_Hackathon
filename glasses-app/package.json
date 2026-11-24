@@ -18,7 +18,10 @@
     "lens:glyphs": "tsx tools/lens-probe/glyph-audit.ts",
     "lens:pairs": "tsx tools/lens-probe/pair-probe.ts",
     "lens:sheet": "tsx tools/lens-probe/glyph-sheet.ts",
-    "lens:shots": "tsx tools/lens-probe/lens-shots.ts"
+    "lens:shots": "tsx tools/lens-probe/lens-shots.ts",
+    "lens:fit-check": "tsx tools/lens-probe/fit-check.ts",
+    "lens:pairs-audit": "tsx tools/lens-probe/pair-audit.ts",
+    "lens:measure": "tsx tools/lens-probe/measure.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"

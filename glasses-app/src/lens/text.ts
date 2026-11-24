@@ -123,12 +123,27 @@ export function sanitize(input: string): SanitizeResult {
 /** Fallback for any char missing from the table (should not happen after sanitize). */
 const FALLBACK_ADVANCE = Math.max(...Object.values(ADVANCES))
 
-/** Width in px as the sum of advances. Measured in G7 against the simulator:
- *  real rendering is the same or narrower (kerning only tightens), so this is
- *  a safe upper bound for "will it fit on one line". */
+/** Pair adjustments measured in G9 (`npm run lens:pairs-audit`), in px. */
+const PAIRS: Record<string, number> = (glyphData as { pairs?: Record<string, number> }).pairs ?? {}
+/** Pairs outside the measured charset may deviate by up to this much. */
+const UNMEASURED_PAIR_PX = 1
+const PAIR_CHARSET = new Set((glyphData as { pairsCharset?: string }).pairsCharset ?? '')
+
+/** Width in px: advances plus measured pair adjustments. Exact to within the
+ *  kerning at the two line ends (±2 px, G9). Pairs involving characters outside
+ *  the measured set are assumed +1 px, so the estimate errs wide, never narrow. */
 export function measureText(text: string): number {
   let w = 0
-  for (const ch of text) w += ADVANCES[ch] ?? FALLBACK_ADVANCE
+  let prev = ''
+  for (const ch of text) {
+    w += ADVANCES[ch] ?? FALLBACK_ADVANCE
+    if (prev) {
+      const pair = prev + ch
+      if (pair in PAIRS) w += PAIRS[pair]
+      else if (!PAIR_CHARSET.has(prev) || !PAIR_CHARSET.has(ch)) w += UNMEASURED_PAIR_PX
+    }
+    prev = ch
+  }
   return w
 }
 
