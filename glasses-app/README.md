@@ -41,6 +41,19 @@ ffmpeg -re -i track.wav -f audiotoolbox -audio_device_index 0 -    # plays into 
 `?autostart=0` waits for Start (panel button or `--dev start`), and `?audiolog=1` logs every frame.
 Restart the simulator after code changes before audio runs (see `docs/sdk-notes.md`).
 
+### Lens measurement tools (simulator on `probe.html`)
+```
+npx evenhub-simulator 'http://localhost:5173/probe.html' --automation-port 9898
+npm run lens:glyphs        # G7: advances, line pitch, brightness, overflow → src/lens/glyphs.json
+npm run lens:pairs-audit   # G9: pair table for 72 common chars (~3 min) → glyphs.json
+npm run lens:sheet         # G7: render a sheet of risky glyphs
+npm run lens:shots [-- g8] # G8: render all LensView fixtures, pixel-check every slot
+npm run lens:fit-check     # G9: 51 fitted lines must render on one line within 552 px
+npm run lens:measure -- "text"   # real vs predicted width in every band
+npm run lens:bench         # G10: scheduler bursts + latency, plain and at 83 ms/write
+```
+Restart the simulator between heavy runs (long-lived pages slow down; see `docs/sdk-notes.md`).
+
 Plain browser without the simulator: open `http://localhost:5173/?bridge=fake`, then drive it from
 the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` for a tap.
 
@@ -52,7 +65,8 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 | `src/contract/` | Event types, binary audio codec, inbound validator, and the sample exchange shared with Adhvik's service (`docs/contract.md`). | G2 |
 | `src/audio/` | `MicCapture` + `CaptureStats` (G4), `AudioTimeline` + `AudioUplink` (G5), `CaptureHealth` (G6), wired by `AudioSession`. | G4–G6 |
 | `src/app/`, `src/dev/` | Phone dev panel; `FaultInjectingBridge` for mic-loss tests. | G4, G6 |
-| `src/lens/` | Layout, glyph sanitizing, one-line fitting, render scheduler. | G7–G10 |
+| `src/lens/` | `text.ts` sanitize + measure (G7/G9), `layout.ts` 4 slots (G8), `renderer.ts` LensView → frame, `fit.ts` meaning-preserving one-line fit (G9), `scheduler.ts` + `lens.ts` writes (G10). | G7–G10 |
+| `tools/lens-probe/` | Simulator measurement tools driving `probe.html` (PNG decoder, audits, checks, bench). | G7–G10 |
 | `src/session/` | Pure session/pause/cue state machine → `LensView`. | G11–G12 |
 | `src/phone/` | Phone DOM screens. | section 3 |
 | `src/transport/` | `GatewayClient`: session handshake, inbound validation, msg_id dedupe. | G3, G5, G17 |
