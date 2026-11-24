@@ -1,6 +1,6 @@
-// App entry. Real lens layout (G8) and audio path (G4–G6). The lens content
-// comes from a temporary NaiveView until the session state machine (G11–G12);
-// the raw event feed lives on the phone dev panel.
+// App entry. Lens layout (G8–G10), audio path (G4–G6) and the session state
+// machine (G11–G12): every input goes into SessionModel, and the lens shows
+// exactly session.view(). The raw event feed lives on the phone dev panel.
 import { bridgeKindFromUrl, createLensBridge, type MicSource } from './bridge'
 import { normalizeInput } from './input/normalize'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
@@ -10,33 +10,54 @@ import { AudioSession } from './audio/audio-session'
 import { rmsDbfs } from './audio/pcm'
 import { FaultInjectingBridge } from './dev/fault-bridge'
 import { mountDevPanel } from './app/dev-panel'
-import { NaiveView } from './app/naive-view'
 import { Lens } from './lens/lens'
+import { SLOT_ORDER } from './lens/layout'
+import { SessionModel, type Change } from './session/model'
 
 const params = new URLSearchParams(location.search)
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session'
 const AUTOSTART = params.get('autostart') !== '0'
 const STATS_EVERY_MS = 2000
+/** Presenter wearing these glasses. Set by prep (section 3); null = accept all cues. */
+const WEARER = params.get('wearer') ?? import.meta.env.VITE_WEARER_ID ?? null
 
 const bridge = new FaultInjectingBridge(await createLensBridge(bridgeKindFromUrl()))
 const lens = new Lens(bridge)
 const result = await lens.create()
 console.log(`[app] page created: ${result} (bridge=${bridge.kind})`)
 
-// ---- lens content (temporary NaiveView until G11–G12) -------------------------
+// ---- lens content: the session state machine (G11–G12) --------------------------
 let header = 'gateway: connecting'
-/** Wearer-facing capture/network status (G6). Shown once per outage, not re-pushed. */
+/** Wearer-facing capture/network problem (G6), mirrored on the phone panel. */
 let statusLine = ''
-const naive = new NaiveView()
+const session = new SessionModel({ wearerPresenterId: WEARER })
 const t0 = performance.now()
 const stamp = () => `${((performance.now() - t0) / 1000).toFixed(1)}s`
 
 /** `requestedAt` = when the triggering event arrived, so the lens scheduler's
  *  latency covers event → text on the glasses. */
 function render(requestedAt?: number) {
-  naive.status = statusLine || null
-  naive.idleStatus = audio ? 'Listening' : gateway.state === 'open' ? 'Ready' : 'Connecting'
-  lens.show(naive.view(), requestedAt)
+  lens.show(session.view(), requestedAt)
+}
+
+/** Log what the model decided, tell Adhvik about taps (UI only, never "spoken"), redraw. */
+function apply(changes: Change[], requestedAt?: number) {
+  for (const c of changes) {
+    if (c.type !== 'phase' && c.type !== 'pause') push(`  ${c.target} ${c.id ?? ''} ${c.type}${c.detail ? ` (${c.detail})` : ''}`)
+    if (c.target === 'cue' && (c.type === 'dismissed' || c.type === 'recalled') && c.id && gateway.sessionId && audio) {
+      gateway.send({
+        v: 0,
+        type: 'ui_feedback',
+        msg_id: gateway.nextId(),
+        session_id: gateway.sessionId,
+        cue_id: c.id,
+        action: c.type === 'dismissed' ? 'dismiss' : 'recall',
+        ...(session.state.open_pause ? { pause_id: session.state.open_pause.pause_id } : {}),
+        at_ms: Math.round(audio.elapsedMs()),
+      })
+    }
+  }
+  render(requestedAt)
 }
 
 function push(line: string) {
@@ -76,29 +97,38 @@ const gateway = new GatewayClient(GATEWAY_URL, { acceptTeammateNotes: true, acce
 gateway.onState(state => {
   header = `gateway: ${state}${gateway.sessionId ? ` · ${gateway.sessionId}` : ''}`
   panel.setStatus(header)
+  session.setLink(state)
   updateStatusLine()
+  render()
 })
 gateway.onMessage(m => {
   const at = performance.now()
   push(describe(m))
-  naive.onMessage(m)
-  render(at)
+  apply(session.receive(m, at), at)
 })
 gateway.onTeammateNote(n => {
   const at = performance.now()
   push(`note ${n.sender.name} · ${n.text}`)
-  naive.onTeammateNote(n)
-  render(at)
+  apply(session.receiveNote(n, at), at)
 })
-// Log how long each cue took from its event to the glasses.
 lens.onWrite((slot, text) => {
+  // How long each cue took from its event to the glasses.
   if (slot === 'cue' && text.trim()) push(`lens cue shown (${lens.stats.latency.last} ms after event)`)
+  // Dev gateway only: report what the glasses show so scenario expects can be checked.
+  const shown = Object.fromEntries(SLOT_ORDER.map(s => [s, lens.shownText(s) ?? null]))
+  gateway.sendDevReport('dev_lens', { session_id: gateway.sessionId, shown, focus: session.view().focus })
 })
 gateway.onDevCommand(cmd => handleDev(cmd))
 
+// Gestures during a session (G14 refines focus and the double-tap/click
+// rollback; G15 decides the exit path). Never await in here.
 bridge.onInput(raw => {
   const intent = normalizeInput(raw)
-  if (intent) push(`input ${intent.kind}`)
+  if (!intent) return
+  push(`input ${intent.kind}`)
+  const at = performance.now()
+  if (intent.kind === 'tap') apply(session.dismiss(at), at)
+  else if (intent.kind === 'double_tap') apply(session.recall(at), at)
 })
 
 // ---- audio -------------------------------------------------------------------
@@ -150,7 +180,7 @@ async function start(source: MicSource = 'glasses') {
       if (e.type === 'rearm') push(`re-arming mic #${e.attempt}`)
     },
   })
-  naive.reset()
+  apply(session.start(sessionId))
   const ok = await audio.start(source)
   push(ok ? `session started · ${source} mic on` : `session started · ${source} mic FAILED`)
   render()
@@ -171,13 +201,13 @@ async function end() {
   updateStatusLine()
   panel.setRunning(false)
   push(`session ended${drained ? '' : ' (audio not fully sent)'}`)
-  naive.reset()
-  render()
+  apply(session.end(atMs))
 }
 
 /** Mic problems outrank network problems: a dead mic loses audio for good,
  *  while a closed socket only delays it (the uplink buffers up to 10 s). */
 function updateStatusLine() {
+  session.setCapture(audio?.status === 'mic_disconnected' ? 'mic_disconnected' : 'ok')
   const next =
     audio?.status === 'mic_disconnected'
       ? 'Mic disconnected'
@@ -227,7 +257,7 @@ try {
 } catch (err) {
   header = `gateway offline (${GATEWAY_URL})`
   panel.setStatus(header)
-  statusLine = 'Service offline'
+  session.setLink('error')
   render()
   console.warn('[app]', (err as Error).message)
 }

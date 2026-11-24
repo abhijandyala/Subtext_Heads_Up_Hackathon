@@ -28,7 +28,8 @@ start) and one of:
 - `from: "adhvik"` + `msg`: a contract message sent to the app
 - `from: "telegram"` + `msg`: a fake teammate note
 - `gesture`: performed on the simulator when `--sim` is set
-- `expect`: the lens state required at that moment (checked automatically in G18)
+- `expect`: the lens state required at that moment (checked live by the gateway and by
+  `tests/scenarios.test.ts`)
 
 `$SESSION` and `$NOW` are filled in at play time, and `msg_id`s get a per-run prefix so replays aren't
 deduplicated away. Everything sent is marked `simulated`.
@@ -52,6 +53,14 @@ npm run lens:fit-check     # G9: 51 fitted lines must render on one line within 
 npm run lens:measure -- "text"   # real vs predicted width in every band
 npm run lens:bench         # G10: scheduler bursts + latency, plain and at 83 ms/write
 ```
+### Cue rules in the simulator (G12)
+```
+npm run gateway -- --sim http://127.0.0.1:9898
+npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 9898
+npm run lens:scenarios [-- 1 4]   # scenarios 1–6: every `expect` checked against the real lens → evidence/g12/
+```
+With a dev gateway the app reports what the glasses show (`dev_lens`), and `/status` lists each
+scenario run's expect results. `?wearer=p-abhi` (or `VITE_WEARER_ID`) limits cues to one presenter.
 Restart the simulator between heavy runs (long-lived pages slow down; see `docs/sdk-notes.md`).
 
 Plain browser without the simulator: open `http://localhost:5173/?bridge=fake`, then drive it from
@@ -67,7 +76,7 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 | `src/app/`, `src/dev/` | Phone dev panel; `FaultInjectingBridge` for mic-loss tests. | G4, G6 |
 | `src/lens/` | `text.ts` sanitize + measure (G7/G9), `layout.ts` 4 slots (G8), `renderer.ts` LensView → frame, `fit.ts` meaning-preserving one-line fit (G9), `scheduler.ts` + `lens.ts` writes (G10). | G7–G10 |
 | `tools/lens-probe/` | Simulator measurement tools driving `probe.html` (PNG decoder, audits, checks, bench). | G7–G10 |
-| `src/session/` | Pure session/pause/cue state machine → `LensView`. | G11–G12 |
+| `src/session/` | `state.ts` plain session data, `derive.ts` state → `LensView`, `model.ts` the cue rules (hold until pause, stale guard, dismiss/recall, cooldown, notes, status line). | G11–G12 |
 | `src/phone/` | Phone DOM screens. | section 3 |
 | `src/transport/` | `GatewayClient`: session handshake, inbound validation, msg_id dedupe. | G3, G5, G17 |
 | `tools/fake-gateway/` | Stand-in for Adhvik's service: scenarios, audio stats + WAV, stall detection, HTTP control. | G3 |

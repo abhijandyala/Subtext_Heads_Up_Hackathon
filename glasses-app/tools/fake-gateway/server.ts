@@ -13,7 +13,39 @@ import { decodeAudioFrame } from '../../src/contract/audio-frame'
 import type { CaptureGap, ContractMessage, SessionStart } from '../../src/contract/events'
 import { validateMessage } from '../../src/contract/validate'
 import { AudioStats } from './audio-stats'
-import { bindMessage, listScenarioFiles, loadScenario, type Scenario } from './scenario'
+import { bindMessage, listScenarioFiles, loadScenario, type Expectation, type Scenario } from './scenario'
+
+/** What the app last reported on the lens (dev_lens), per slot as drawn. */
+export interface LensReport {
+  shown: Record<string, string | null>
+  focus: string | null
+  at: number
+}
+
+export interface ExpectResult {
+  t_ms: number
+  pass: boolean
+  expect: Expectation
+  got: Expectation
+  note?: string
+}
+
+/** Lens text as scenario files describe it: blank slot = null, no "SIM" marker. */
+export function lensAsExpectation(report: LensReport | null): Required<Expectation> {
+  const slot = (name: string) => {
+    let t = report?.shown[name]?.trim() ?? ''
+    if (name === 'status') t = t.replace(/^SIM( · )?/, '')
+    return t === '' ? null : t
+  }
+  return { label: slot('label'), cue: slot('cue'), mate: slot('mate'), status: slot('status'), focus: report?.focus ?? null }
+}
+
+export function checkExpectation(expect: Expectation, report: LensReport | null): { pass: boolean; got: Expectation } {
+  const all = lensAsExpectation(report)
+  const got = Object.fromEntries(Object.keys(expect).map(k => [k, all[k as keyof Expectation]])) as Expectation
+  const pass = Object.entries(expect).every(([k, v]) => got[k as keyof Expectation] === v)
+  return { pass, got }
+}
 
 export interface GatewayOptions {
   port: number
@@ -42,6 +74,9 @@ interface SessionState {
   ended: boolean
   received: ContractMessage[]
   gapsReported: CaptureGap[]
+  lens: LensReport | null
+  /** Expect results of the latest scenario run. */
+  expects: { scenario: string; run: string; results: ExpectResult[] } | null
   lengthCheck?: { sessionMs: number; wavMs: number; diffMs: number }
 }
 
@@ -72,6 +107,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     s.runCount += 1
     const runId = `r${s.runCount}`
     log(`[gw] ▶ scenario ${scenario.id}-${scenario.name} (${runId}, speed ×${speed}): ${scenario.description}`)
+    s.expects = { scenario: `${scenario.id}-${scenario.name}`, run: runId, results: [] }
+    const results = s.expects.results
 
     for (const line of scenario.lines) {
       const delay = Math.max(0, origin + line.t_ms / speed - Date.now())
@@ -88,7 +125,9 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           sendDev(s.ws, line.cmd)
           log(`[gw] ${rel(s)}   DEV ${line.cmd}${line.note ? `  (${line.note})` : ''}`)
         } else {
-          log(`[gw] ${rel(s)}   EXPECT ${JSON.stringify(line.expect)}${line.note ? `  (${line.note})` : ''}`)
+          const { pass, got } = checkExpectation(line.expect, s.lens)
+          results.push({ t_ms: line.t_ms, pass, expect: line.expect, got, note: line.note })
+          log(`[gw] ${rel(s)}   EXPECT ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify(line.expect)}${pass ? '' : ` got ${JSON.stringify(got)}`}${line.note ? `  (${line.note})` : ''}`)
         }
       }, delay)
       s.timers.push(timer)
@@ -157,6 +196,12 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       } catch {
         return log('[gw] ! non-JSON text frame')
       }
+      // Dev-only side channel: what the app's lens shows right now.
+      if ((parsed as { type?: unknown })?.type === 'dev_lens') {
+        const r = parsed as { shown?: Record<string, string | null>; focus?: string | null }
+        if (session && r.shown) session.lens = { shown: r.shown, focus: r.focus ?? null, at: Date.now() }
+        return
+      }
       const check = validateMessage(parsed)
       if (!check.ok) return log(`[gw] ! invalid message: ${check.error}`)
       const msg = check.message
@@ -174,6 +219,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           ended: false,
           received: [msg],
           gapsReported: [],
+          lens: null,
+          expects: null,
         }
         sessions.push(session)
         log(`[gw] session ${msg.session_id} started (talk ${msg.talk_id}, mic ${msg.mic_source})`)
@@ -251,6 +298,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
             lengthCheck: s.lengthCheck ?? null,
             gapsReported: s.gapsReported.map(g => ({ from_ms: g.from_ms, to_ms: g.to_ms, reason: g.reason })),
             received: s.received.map(m => m.type),
+            lens: lensAsExpectation(s.lens),
+            expects: s.expects,
           })),
         })
       }

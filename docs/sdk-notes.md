@@ -66,6 +66,34 @@ Sent through `POST /api/input`; the app logged exactly one event per action:
   the page rebuilds and input keeps working (`evidence/g1/after-reload.png`).
 - This probably also covers an Android WebView cold start mid-session. Unverified on hardware.
 
+## Session state and cue rules — verified (G11–G12)
+`src/session/`: `SessionState` is plain JSON (phase, pauses, cue records, note records, hidden
+stack, cooldown times, health). `deriveView(state)` is the only source of the lens view, so the
+renderer and scheduler hold no lens logic. `SessionModel` applies every input and returns a change
+list (logged on the phone panel; taps become `ui_feedback`, never "spoken").
+
+The PRD rules (G12 card 1–8) are unit-tested one by one (44 tests). Choices the PRD left open:
+- **Live:** `armed → live` on the first `transcript_update` *or* `pause_start`, since Adhvik only
+  reports a pause after meaningful speech. Nothing is shown before a pause, so nothing shows before live.
+- **Turns:** a waiting cue from an older turn is dropped as soon as a newer turn appears. A cue
+  already on the lens from an older turn stays during the question (speech never removes a cue)
+  and leaves at the next pause.
+- **Competition:** a shown cue keeps the main line unless a newcomer has a newer turn or a strictly
+  higher priority. A displaced cue waits again (behind the 30 s repeat cooldown).
+- **Tap:** hides the cue first, then the teammate line. It does not pull the next waiting cue onto
+  the lens in the same pause. A hidden cue never returns by itself; an update after its pause
+  offers it again at the next pause. Status-line cues can't be tapped away.
+- **Double tap:** recalls the most recently hidden item that is still relevant; whatever it covers
+  is hidden, so a second double tap swaps back. Provisional until G14/G15.
+- **Teammate line:** the newest waiting note takes the line; an older unspoken note waits for the
+  next free moment. Timing and handoff cues aren't tied to turns.
+
+Simulator check: `npm run lens:scenarios` plays scenarios 1–6 into the running app (fresh session
+each), and the fake gateway compares every `expect` line with what the app reports the glasses
+show (`dev_lens`, a dev-only message sent after each lens write). **15/15 pass**, including the
+real click and double click from the simulator in scenario 4. Report and screenshots:
+`evidence/g12/`.
+
 ## Networking in the simulator (found in G3)
 - The simulator WebView opened `ws://localhost:8787` with no `network` permission in app.json.
   The simulator does **not** enforce the whitelist.
