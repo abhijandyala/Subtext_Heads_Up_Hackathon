@@ -15,7 +15,9 @@ npm run gateway -- --sim http://127.0.0.1:9898   # ws://localhost:8787/session; 
 npm run replay -- 1                               # play scenario 1 into the app's open session now
 npm run replay -- --default 3                     # auto-play scenario 3 whenever a session starts
 npm run replay -- --list
-curl localhost:8787/status                        # sessions, audio stats, messages received
+npm run replay -- --dev start                     # remote-control the app: start | start_phone | end |
+                                                  #   mic_fault_on | mic_fault_off | mic_hard_stop | mic_restart | stats
+curl localhost:8787/status                        # sessions, audio stats, gaps, length check
 ```
 Other flags: `--scenario N` (auto-play), `--speed 2`, `--port`. The app connects to
 `VITE_GATEWAY_URL` (default `ws://localhost:8787/session`). Session audio is written to
@@ -31,6 +33,14 @@ start) and one of:
 `$SESSION` and `$NOW` are filled in at play time, and `msg_id`s get a per-run prefix so replays aren't
 deduplicated away. Everything sent is marked `simulated`.
 
+### Repeatable audio (BlackHole)
+```
+npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 9898 --aid coreaudio:BlackHole2ch_UID
+ffmpeg -re -i track.wav -f audiotoolbox -audio_device_index 0 -    # plays into BlackHole = the simulator's mic
+```
+`?autostart=0` waits for Start (panel button or `--dev start`), and `?audiolog=1` logs every frame.
+Restart the simulator after code changes before audio runs (see `docs/sdk-notes.md`).
+
 Plain browser without the simulator: open `http://localhost:5173/?bridge=fake`, then drive it from
 the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` for a tap.
 
@@ -40,7 +50,8 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 | `src/bridge/` | `LensBridge` interface (`types.ts`), the real SDK implementation (`real.ts`), and an in-memory fake (`fake.ts`). | G1 |
 | `src/input/` | Pure mapping from raw SDK envelopes to intents (tap, double_tap, …). | G1, G13 |
 | `src/contract/` | Event types, binary audio codec, inbound validator, and the sample exchange shared with Adhvik's service (`docs/contract.md`). | G2 |
-| `src/audio/` | Mic capture, ordered uplink, gap detection. | G4–G6 |
+| `src/audio/` | `MicCapture` + `CaptureStats` (G4), `AudioTimeline` + `AudioUplink` (G5), `CaptureHealth` (G6), wired by `AudioSession`. | G4–G6 |
+| `src/app/`, `src/dev/` | Phone dev panel; `FaultInjectingBridge` for mic-loss tests. | G4, G6 |
 | `src/lens/` | Layout, glyph sanitizing, one-line fitting, render scheduler. | G7–G10 |
 | `src/session/` | Pure session/pause/cue state machine → `LensView`. | G11–G12 |
 | `src/phone/` | Phone DOM screens. | section 3 |

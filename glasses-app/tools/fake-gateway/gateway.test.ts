@@ -13,8 +13,8 @@ const SLOTS = new Set(['label', 'cue', 'mate', 'status', 'focus'])
 describe('scenario files', () => {
   const files = listScenarioFiles()
 
-  it('has the seven scenarios from card G3', () => {
-    expect(files.map(f => f.slice(0, 2))).toEqual(['01', '02', '03', '04', '05', '06', '07'])
+  it('has the G3 scenarios plus the G6 hard-stop scenario', () => {
+    expect(files.map(f => f.slice(0, 2))).toEqual(['01', '02', '03', '04', '05', '06', '07', '08'])
   })
 
   it.each(files)('%s is well-formed', file => {

@@ -1,0 +1,4 @@
+{"note":"The host stops pushing audio (audioControl(false) behind the app's back). Health must detect it and recover by itself by re-arming through the real SDK, with no human action."}
+{"t_ms":2000,"dev":"mic_hard_stop"}
+{"t_ms":4500,"expect":{"status":"Mic disconnected"}}
+{"t_ms":7500,"expect":{"status":null},"note":"re-armed ~2 s after the break; frames resumed"}

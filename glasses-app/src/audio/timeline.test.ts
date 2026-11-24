@@ -37,6 +37,19 @@ describe('AudioTimeline', () => {
     expect(p.gap).toEqual({ fromMs: 200, toMs: 2100, reason: 'mic_lost' })
   })
 
+  it('reports the lead-in as a gap when audio never arrived after Start', () => {
+    const tl = new AudioTimeline(T0)
+    tl.newSegment('mic_lost') // health: no audio after start
+    const p = tl.place(frame, T0 + 3000)
+    expect(p).toMatchObject({ segmentId: 0, sampleOffset: 2900 * 16 })
+    expect(p.gap).toEqual({ fromMs: 0, toMs: 2900, reason: 'mic_lost' })
+  })
+
+  it('does not report a normal mic start-up delay', () => {
+    const tl = new AudioTimeline(T0)
+    expect(tl.place(frame, T0 + 400).gap).toBeUndefined()
+  })
+
   it('never overlaps: a new segment cannot start before the previous one ended', () => {
     const tl = new AudioTimeline(T0)
     for (let i = 1; i <= 10; i++) tl.place(frame, T0 + 50 * i) // burst: 1 s of audio in 0.5 s

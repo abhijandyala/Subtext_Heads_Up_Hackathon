@@ -54,9 +54,11 @@ export class AudioTimeline {
     this.resyncSustainMs = opts.resyncSustainMs ?? 500
   }
 
-  /** The next frame begins a new segment, and the jump is reported with this reason. */
+  /** The next frame begins a new segment, and the jump is reported with this
+   *  reason. Before the first frame, it makes the missing lead-in a reported
+   *  gap (audio never arrived after Start). */
   newSegment(reason: GapReason) {
-    if (this.nextOffset !== null) this.pending = reason
+    this.pending = reason
   }
 
   /** End of the audio received so far, in ms since session start. */
@@ -75,6 +77,8 @@ export class AudioTimeline {
 
     if (this.nextOffset === null) {
       start = wallStart // first frame of the session
+      if (this.pending && start > 0) gap = { fromMs: 0, toMs: samplesToMs(start), reason: this.pending }
+      this.pending = null
     } else if (this.pending) {
       start = Math.max(wallStart, this.nextOffset)
       // A restart with no lost time still opens a new segment, but isn't a gap.

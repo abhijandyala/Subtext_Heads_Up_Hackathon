@@ -7,7 +7,7 @@ import { validateInbound, validateMessage } from '../contract/validate'
 export type ConnectionState = 'idle' | 'connecting' | 'open' | 'closed' | 'error'
 
 /** Dev-only remote control from the fake gateway (not part of the contract). */
-export const DEV_COMMANDS = ['start', 'start_phone', 'end', 'mic_fault_on', 'mic_fault_off', 'mic_restart', 'stats'] as const
+export const DEV_COMMANDS = ['start', 'start_phone', 'end', 'mic_fault_on', 'mic_fault_off', 'mic_hard_stop', 'mic_restart', 'stats'] as const
 export type DevCommand = (typeof DEV_COMMANDS)[number]
 
 export interface GatewayClientOptions {

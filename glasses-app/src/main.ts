@@ -25,6 +25,8 @@ console.log(`[app] page created: ${result} (bridge=${bridge.kind})`)
 // ---- lens debug feed ---------------------------------------------------------
 let header = 'gateway: connecting'
 let micLine = 'mic: off'
+/** Wearer-facing capture/network status (G6). Shown once per outage, not re-pushed. */
+let statusLine = ''
 let simulated = false
 const feed: string[] = []
 const t0 = performance.now()
@@ -32,7 +34,8 @@ const stamp = () => `${((performance.now() - t0) / 1000).toFixed(1)}s`
 
 function render() {
   const top = `${simulated ? 'SIM · ' : ''}${header}`
-  void bridge.setText('main', [top, micLine, ...feed.slice(-FEED_LINES)].join('\n'))
+  const lines = [top, statusLine ? `>> ${statusLine}` : micLine, ...feed.slice(-FEED_LINES)]
+  void bridge.setText('main', lines.join('\n'))
 }
 
 function push(line: string) {
@@ -74,7 +77,7 @@ const gateway = new GatewayClient(GATEWAY_URL, { acceptTeammateNotes: true, acce
 gateway.onState(state => {
   header = `gateway: ${state}${gateway.sessionId ? ` · ${gateway.sessionId}` : ''}`
   panel.setStatus(header)
-  render()
+  updateStatusLine()
 })
 gateway.onMessage(m => push(describe(m)))
 gateway.onTeammateNote(n => push(`note ${n.sender.name} · ${n.text}`))
@@ -125,7 +128,14 @@ async function start(source: MicSource = 'glasses') {
   if (gateway.state !== 'open') return push('cannot start: gateway not connected')
   const sessionId = gateway.startSession('talk-demo', source)
   sessionStartedAt = performance.now()
-  audio = new AudioSession(mic, gateway, sessionId, sessionStartedAt)
+  audio = new AudioSession(mic, gateway, sessionId, sessionStartedAt, {
+    onStatus: () => updateStatusLine(),
+    onHealthEvent: e => {
+      if (e.type === 'broken') push(`mic BROKEN (${e.reason})`)
+      if (e.type === 'resumed') push(`mic resumed after ${Math.round(e.at - e.brokenAt)}ms`)
+      if (e.type === 'rearm') push(`re-arming mic #${e.attempt}`)
+    },
+  })
   const ok = await audio.start(source)
   push(ok ? `session started · ${source} mic on` : `session started · ${source} mic FAILED`)
   panel.setRunning(true)
@@ -142,8 +152,25 @@ async function end() {
   reportStats(current)
   gateway.endSession(atMs)
   sessionStartedAt = null
+  updateStatusLine()
   panel.setRunning(false)
   push(`session ended${drained ? '' : ' (audio not fully sent)'}`)
+}
+
+/** Mic problems outrank network problems: a dead mic loses audio for good,
+ *  while a closed socket only delays it (the uplink buffers up to 10 s). */
+function updateStatusLine() {
+  const next =
+    audio?.status === 'mic_disconnected'
+      ? 'Mic disconnected'
+      : audio && gateway.state !== 'open'
+        ? 'Reconnecting'
+        : ''
+  if (next === statusLine) return
+  statusLine = next
+  panel.setStatus(next || header)
+  if (next) console.log(`[app] status: ${next}`)
+  render()
 }
 
 function setMicFault(active: boolean) {
@@ -164,6 +191,10 @@ function handleDev(cmd: DevCommand) {
       return setMicFault(true)
     case 'mic_fault_off':
       return setMicFault(false)
+    case 'mic_hard_stop':
+      // Turns off the host's audio push behind MicCapture's back, like the host
+      // dropping it. Health should detect it and re-arm through the real SDK.
+      return void bridge.stopMic().then(ok => push(`dev: host mic push stopped (${ok})`))
     case 'mic_restart':
       return void mic.rearm().then(ok => push(`dev: mic re-armed (${ok})`))
     case 'stats':

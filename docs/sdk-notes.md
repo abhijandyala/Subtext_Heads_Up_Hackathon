@@ -121,6 +121,40 @@ Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pau
   stall), a new segment starts and the lag is reported as `mic_stalled`. A late burst that catches
   up (BLE batching) doesn't trigger it.
 
+## Capture health — verified (G6)
+- **Rule:** silence still produces frames (G4), so missing frames mean a broken capture path, never
+  a pause. `CaptureHealth` goes ok → stalled (300 ms without frames, internal only) → broken
+  (1.5 s). If no audio ever arrives after Start, it goes straight to broken after 2 s.
+- **While broken:**
+  - `capture_status broken` is sent once.
+  - The lens status line shows **"Mic disconnected" once**.
+  - The timeline will open a new segment.
+  - The mic is **re-armed every 2 s** through `audioControl(true)`.
+- **On the next frame:** `capture_status resumed`, then `capture_gap` (`mic_lost`), then audio on a
+  new segment, in that order. If audio never arrived after Start, the lead-in from 0 ms is reported
+  as a gap.
+- **Network vs mic:** a closed socket with a working mic shows "Reconnecting" (the uplink buffers up
+  to 10 s), never "Mic disconnected". Covered by `tests/audio-pipeline.test.ts`.
+- **Simulator runs:**
+  - **Scenario 7 (frames swallowed for 5 s):** the app reported broken 1.48 s after the fault,
+    ahead of the gateway's own stall detector. Gap 18,609–23,640 ms reported, segment 1.
+  - **Scenario 8 (`audioControl(false)` behind the app's back):** broken after 1.5 s, and the
+    **first automatic re-arm restored audio** with no human action. Gap 41,240–45,037 ms, segment 2.
+  - **Whole 55 s session:** 3 segments, **0 continuity issues**, length diff −45 ms, no
+    `pause_start` during dead spans.
+  - Evidence: `evidence/g6/`.
+- Simulator quirk: `audioControl(false)` returned `false` even though it stopped the audio.
+
+## Page reloads break simulator audio (found in G6)
+- After a Vite hot reload inside a running simulator, the page rebuilds and the gateway reconnects,
+  and `audioControl(true)` returns true, but **no audio frames arrive**. The simulator's console
+  capture also stops.
+- **For reliable test runs, restart the simulator after code changes.** Hot reload is fine for
+  layout work, not for audio.
+- This may mirror an Android WebView cold start, where the host's audio binding belongs to the old
+  page. G16 must verify that frames actually flow after a reload. Health already catches it: no
+  audio after Start leads to broken and re-arm.
+
 ## Simulator audio inputs on this Mac
 `npx evenhub-simulator --list-audio-input-devices` shows: MacBook Pro Microphone
 (`coreaudio:BuiltInMicrophoneDevice`), AirPods Pro (current default), Ifon Microphone, and

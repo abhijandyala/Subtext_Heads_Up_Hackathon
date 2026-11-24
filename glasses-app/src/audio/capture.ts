@@ -15,15 +15,15 @@ export class MicCapture {
   constructor(private bridge: LensBridge) {}
 
   /** Starts the mic. Resolves false if the host refused (e.g. page not created,
-   *  permission missing). Frames are only forwarded while running. */
+   *  permission missing). `running` means "the session wants audio": it stays
+   *  true after a refusal so capture health can keep re-arming, and frames are
+   *  forwarded whenever they do arrive. */
   async start(source: MicSource = this.source): Promise<boolean> {
     this.source = source
     this.stats = new CaptureStats()
     this.unsubscribe ??= this.bridge.onAudio(frame => this.receive(frame))
     this.running = true
-    const ok = await this.bridge.startMic(source)
-    if (!ok) this.running = false
-    return ok
+    return this.bridge.startMic(source)
   }
 
   /** Re-enables the host's audio push without resetting stats or listeners.

@@ -1,0 +1,29 @@
+[gw] ▶ scenario 07-mic-loss (r1, speed ×1): Mic dies at the source (frames swallowed) for 5 s. Expect 'Mic disconnected' once, capture_status broken, the gateway's AUDIO STALLED, no pause_start for the dead span, then resumed + a mic_lost capture_gap on a new segment.
+[gw] + 16181ms → transcript_update "Our first customer"
+[gw] + 17180ms   EXPECT {"status":null}
+[gw] + 18679ms   DEV mic_fault_on  (frames stop arriving from the glasses)
+[gw] + 19179ms   EXPECT {"status":null}  (0.5 s without frames: stalled internally, nothing shown yet)
+[gw] + 20159ms ← capture_status broken (frames_stopped)
+[gw] + 20207ms AUDIO STALLED: no frames for 1500ms (expect capture_status/capture_gap from the app)
+[gw] + 21179ms   EXPECT {"status":"Mic disconnected","cue":null}
+[gw] + 23180ms   EXPECT {"status":"Mic disconnected"}  (still shown, not re-announced)
+[gw] + 23679ms   DEV mic_fault_off  (frames flow again)
+[gw] + 23741ms ← capture_status resumed
+[gw] + 23741ms ← capture_gap 18609-23640ms (mic_lost)
+[gw] + 23741ms AUDIO RESUMED (segment 1)
+[gw] + 24680ms   EXPECT {"status":null}
+[gw] ▶ scenario 08-mic-hard-stop (r2, speed ×1): The host stops pushing audio (audioControl(false) behind the app's back). Health must detect it and recover by itself by re-arming through the real SDK, with no human action.
+[gw] + 41214ms   DEV mic_hard_stop
+[gw] + 42718ms ← capture_status broken (frames_stopped)
+[gw] + 42801ms AUDIO STALLED: no frames for 1500ms (expect capture_status/capture_gap from the app)
+[gw] + 43714ms   EXPECT {"status":"Mic disconnected"}
+[gw] + 45137ms ← capture_status resumed
+[gw] + 45137ms ← capture_gap 41240-45037ms (mic_lost)
+[gw] + 45137ms AUDIO RESUMED (segment 2)
+[gw] + 46715ms   EXPECT {"status":null}  (re-armed ~2 s after the break; frames resumed)
+[gw] DEV end → 1 app(s)
+[gw] + 55059ms ← session_end 
+[gw] session s-mwuusinl-9xtu ended. frames=458 audio=45.8s timeline=55.0s gaps=9237ms segments=3 issues=0
+[gw]   length check: session 54992ms vs audio timeline 55037ms → diff -45ms OK (≤100ms)
+[gw]   gaps reported by app: 18609-23640ms mic_lost, 41240-45037ms mic_lost
+[gw]   wrote /Users/abhijandyala/Desktop/Dorahacks_HeadsUpHackathon/glasses-app/tools/fake-gateway/out/s-mwuusinl-9xtu.wav

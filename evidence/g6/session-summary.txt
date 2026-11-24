@@ -1,0 +1,4 @@
+issues: []
+gaps: [{'from_ms': 18609, 'to_ms': 23640, 'reason': 'mic_lost'}, {'from_ms': 41240, 'to_ms': 45037, 'reason': 'mic_lost'}]
+length: {'sessionMs': 54992, 'wavMs': 55037, 'diffMs': -45}
+capture_status msgs: 4  pause_start during run: 0

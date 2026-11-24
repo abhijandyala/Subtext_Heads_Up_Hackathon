@@ -46,6 +46,16 @@ describe('MicCapture', () => {
     expect(bridge.micOn).toBe(true)
   })
 
+  it('stays wanted after a refused start, so a later re-arm can succeed', async () => {
+    const bridge = createFakeBridge()
+    const mic = new MicCapture(bridge)
+    expect(await mic.start()).toBe(false)
+    expect(mic.running).toBe(true)
+    await bridge.createPage(page)
+    expect(await mic.rearm()).toBe(true)
+    expect(bridge.micOn).toBe(true)
+  })
+
   it('forwards frames only while running and counts them', async () => {
     const bridge = createFakeBridge()
     await bridge.createPage(page)

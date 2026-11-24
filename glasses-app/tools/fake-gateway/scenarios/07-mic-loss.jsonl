@@ -1,3 +1,9 @@
-{"note":"Stop the mic around 3000 ms (manually until G6 adds a debug control). The gateway must log AUDIO STALLED and should receive capture_status broken / capture_gap from the app; it must never emit pause_start for the dead span."}
-{"t_ms":2650,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-7","session_id":"$SESSION","utterance_id":"u-1","text":"Our first customer","final":false,"start_ms":400,"end_ms":2600,"speaker":"wearer","turn_id":1}}
-{"t_ms":6000,"expect":{"status":"Mic disconnected","cue":null}}
+{"note":"Mic dies at the source (frames swallowed) for 5 s. Expect 'Mic disconnected' once, capture_status broken, the gateway's AUDIO STALLED, no pause_start for the dead span, then resumed + a mic_lost capture_gap on a new segment."}
+{"t_ms":500,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-7","session_id":"$SESSION","utterance_id":"u-1","text":"Our first customer","final":false,"start_ms":400,"end_ms":2600,"speaker":"wearer","turn_id":1}}
+{"t_ms":1500,"expect":{"status":null}}
+{"t_ms":3000,"dev":"mic_fault_on","note":"frames stop arriving from the glasses"}
+{"t_ms":3500,"expect":{"status":null},"note":"0.5 s without frames: stalled internally, nothing shown yet"}
+{"t_ms":5500,"expect":{"status":"Mic disconnected","cue":null}}
+{"t_ms":7500,"expect":{"status":"Mic disconnected"},"note":"still shown, not re-announced"}
+{"t_ms":8000,"dev":"mic_fault_off","note":"frames flow again"}
+{"t_ms":9000,"expect":{"status":null}}
