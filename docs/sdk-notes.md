@@ -98,6 +98,31 @@ lit-pixel count) and writes `glasses-app/src/lens/glyphs.json`. Report and image
   dropped (tested over all of Latin Extended-A).
 - `·` (U+00B7, Latin-1) is safe and is the separator for every cue.
 
+## Lens layout — verified (G8)
+- **Slots:** four one-line text containers, each 552 px wide (12 px side margins) and 28 px tall:
+
+  | Slot | y | Brightness | Role |
+  |---|---|---|---|
+  | `label` | 136 | 2 | where the fact comes from |
+  | `cue` | 164 | 4 | the fact |
+  | `mate` | 202 | 3 | teammate line |
+  | `status` | 248 | 2 | timing / mic / SIM; captures input |
+
+  The top half of the display is kept clear. Code: `glasses-app/src/lens/layout.ts`.
+- **Hierarchy without font sizes:** position, brightness and spacing. The cue → teammate gap
+  (38 px) is wider than label → cue (28 px), so the two sources read as separate. When both content
+  lines are visible, the focused one is brightened to 4 and the other dimmed to 3.
+- **Status line priority:** problems (Mic disconnected / Reconnecting) outrank timing advice, which
+  outranks idle "Listening". A simulated service adds a `SIM ·` prefix.
+- **Pixel check:** `npm run lens:shots` renders 9 fixtures in the simulator and checks the real
+  pixels. Ink must stay inside its own container on one line, no ink may appear outside every slot,
+  and the predicted width must be ≥ the ink width. **23/23 slot checks pass.** Frames and the table:
+  `evidence/g8/`.
+- The first run caught a real bug: the label container overlapped the cue by 2 px. `layoutProblems()`
+  now guards against overlaps in unit tests.
+- **Not yet done:** the one-glance test with real readers (PRD p.11) is scheduled for G19. Brightness
+  levels in the simulator aren't photometric, so the dim levels need a check on hardware.
+
 ## Mic audio — measured (G4)
 Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pause / speech /
 5.0 s silence / speech) was played into **BlackHole 2ch**. The simulator ran with

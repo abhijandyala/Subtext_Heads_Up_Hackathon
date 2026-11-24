@@ -3,6 +3,8 @@
 // layouts and render timing. Not part of the app bundle.
 import { createLensBridge } from '../bridge'
 import type { Brightness, TextSlotSpec } from '../bridge/types'
+import { Lens } from '../lens/lens'
+import type { LensView } from '../lens/view'
 
 type Command =
   | { id: number; cmd: 'page'; slots: TextSlotSpec[] }
@@ -17,9 +19,15 @@ const initial: TextSlotSpec[] = [{ name: 'probe', x: 0, y: 0, width: 576, height
 const created = await bridge.createPage({ slots: initial })
 status.textContent = `page ${created}; connecting to ${url}`
 
-// Extra handlers registered by later phases (e.g. rendering a LensView).
-const handlers: Record<string, (args: unknown[]) => Promise<unknown>> = {}
-;(globalThis as Record<string, unknown>).__probeHandlers = handlers
+// Extra handlers for higher-level checks (layout, LensView rendering).
+const lens = new Lens(bridge)
+const handlers: Record<string, (args: unknown[]) => Promise<unknown>> = {
+  'lens.page': async () => lens.rebuild(),
+  'lens.view': async ([view]) => {
+    const frame = await lens.show(view as LensView)
+    return Object.fromEntries(Object.entries(frame).map(([slot, c]) => [slot, { text: c.text, width: c.fit?.width ?? 0, steps: c.fit?.steps ?? [] }]))
+  },
+}
 
 // Each tool run opens its own server, so keep reconnecting.
 function connect() {

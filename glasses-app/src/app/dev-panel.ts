@@ -14,6 +14,8 @@ export interface DevPanel {
   setStats(text: string): void
   setRunning(running: boolean): void
   setFault(active: boolean): void
+  /** Appends a line to the event feed (newest at the top, last 40 kept). */
+  log(line: string): void
 }
 
 export function mountDevPanel(root: HTMLElement, h: DevPanelHandlers): DevPanel {
@@ -33,6 +35,8 @@ export function mountDevPanel(root: HTMLElement, h: DevPanelHandlers): DevPanel 
       </div>
       <div class="meter" aria-label="Mic level"><div id="dev-level"></div></div>
       <pre id="dev-stats">no audio yet</pre>
+      <div class="feed-title">Events</div>
+      <ol id="dev-feed"></ol>
     </div>`
   const style = document.createElement('style')
   style.textContent = `
@@ -42,7 +46,9 @@ export function mountDevPanel(root: HTMLElement, h: DevPanelHandlers): DevPanel 
     .dev button:disabled { opacity: .4; }
     .dev .meter { height: 10px; background: #333; border-radius: 5px; overflow: hidden; }
     .dev .meter div { height: 100%; width: 0; background: #4ade80; transition: width 80ms linear; }
-    .dev pre { white-space: pre-wrap; font-size: 11px; margin: 0; color: #aaa; }`
+    .dev pre { white-space: pre-wrap; font-size: 11px; margin: 0; color: #aaa; }
+    .dev .feed-title { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: .05em; }
+    .dev ol { list-style: none; margin: 0; padding: 0; font: 11px/1.5 ui-monospace, monospace; color: #ccc; max-height: 40vh; overflow: auto; }`
   document.head.append(style)
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!
@@ -69,5 +75,12 @@ export function mountDevPanel(root: HTMLElement, h: DevPanelHandlers): DevPanel 
       source.disabled = running
     },
     setFault: active => void (fault.checked = active),
+    log: line => {
+      const feed = $('dev-feed')
+      const li = document.createElement('li')
+      li.textContent = line
+      feed.prepend(li)
+      while (feed.children.length > 40) feed.lastElementChild?.remove()
+    },
   }
 }

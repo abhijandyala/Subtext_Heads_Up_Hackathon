@@ -17,7 +17,8 @@
     "replay": "tsx tools/replay.ts",
     "lens:glyphs": "tsx tools/lens-probe/glyph-audit.ts",
     "lens:pairs": "tsx tools/lens-probe/pair-probe.ts",
-    "lens:sheet": "tsx tools/lens-probe/glyph-sheet.ts"
+    "lens:sheet": "tsx tools/lens-probe/glyph-sheet.ts",
+    "lens:shots": "tsx tools/lens-probe/lens-shots.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"

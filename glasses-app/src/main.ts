@@ -1,5 +1,6 @@
-// App entry. Still a probe for the lens (a raw event feed): the real lens
-// layout (G8) and cue rules (G11–G12) replace it. Audio capture is real.
+// App entry. Real lens layout (G8) and audio path (G4–G6). The lens content
+// comes from a temporary NaiveView until the session state machine (G11–G12);
+// the raw event feed lives on the phone dev panel.
 import { bridgeKindFromUrl, createLensBridge, type MicSource } from './bridge'
 import { normalizeInput } from './input/normalize'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
@@ -9,46 +10,42 @@ import { AudioSession } from './audio/audio-session'
 import { rmsDbfs } from './audio/pcm'
 import { FaultInjectingBridge } from './dev/fault-bridge'
 import { mountDevPanel } from './app/dev-panel'
+import { NaiveView } from './app/naive-view'
+import { Lens } from './lens/lens'
 
 const params = new URLSearchParams(location.search)
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session'
 const AUTOSTART = params.get('autostart') !== '0'
-const FEED_LINES = 6
 const STATS_EVERY_MS = 2000
 
 const bridge = new FaultInjectingBridge(await createLensBridge(bridgeKindFromUrl()))
-const result = await bridge.createPage({
-  slots: [{ name: 'main', x: 0, y: 0, width: 576, height: 288, padding: 4, capture: true, initialText: 'Connecting…' }],
-})
+const lens = new Lens(bridge)
+const result = await lens.create()
 console.log(`[app] page created: ${result} (bridge=${bridge.kind})`)
 
-// ---- lens debug feed ---------------------------------------------------------
+// ---- lens content (temporary NaiveView until G11–G12) -------------------------
 let header = 'gateway: connecting'
-let micLine = 'mic: off'
 /** Wearer-facing capture/network status (G6). Shown once per outage, not re-pushed. */
 let statusLine = ''
-let simulated = false
-const feed: string[] = []
+const naive = new NaiveView()
 const t0 = performance.now()
 const stamp = () => `${((performance.now() - t0) / 1000).toFixed(1)}s`
 
 function render() {
-  const top = `${simulated ? 'SIM · ' : ''}${header}`
-  const lines = [top, statusLine ? `>> ${statusLine}` : micLine, ...feed.slice(-FEED_LINES)]
-  void bridge.setText('main', lines.join('\n'))
+  naive.status = statusLine || null
+  naive.idleStatus = audio ? 'Listening' : gateway.state === 'open' ? 'Ready' : 'Connecting'
+  void lens.show(naive.view())
 }
 
 function push(line: string) {
-  feed.push(`${stamp()} ${line}`)
   console.log(`[app] ${line}`)
-  render()
+  panel.log(`${stamp()} ${line}`)
 }
 
 function describe(m: AdhvikToAbhi): string {
   switch (m.type) {
     case 'cue_show':
     case 'cue_update':
-      if (m.simulated) simulated = true
       return `${m.type === 'cue_show' ? 'cue' : 'cue upd'} ${m.text}`
     case 'cue_clear':
       return `clear ${m.cue_id} (${m.reason})`
@@ -79,8 +76,16 @@ gateway.onState(state => {
   panel.setStatus(header)
   updateStatusLine()
 })
-gateway.onMessage(m => push(describe(m)))
-gateway.onTeammateNote(n => push(`note ${n.sender.name} · ${n.text}`))
+gateway.onMessage(m => {
+  push(describe(m))
+  naive.onMessage(m)
+  render()
+})
+gateway.onTeammateNote(n => {
+  push(`note ${n.sender.name} · ${n.text}`)
+  naive.onTeammateNote(n)
+  render()
+})
 gateway.onDevCommand(cmd => handleDev(cmd))
 
 bridge.onInput(raw => {
@@ -119,8 +124,7 @@ function reportStats(session: AudioSession | null = audio) {
   const summary = `${mic.stats.summary()}${up ? ` | uplink sent=${up.sent} queued=${up.queued} dropped=${up.dropped} gaps=${up.gapsReported} maxBuffered=${up.maxBuffered}` : ''}${tl ? ` | timeline seg=${tl.segmentId} end=${Math.round(tl.endMs)}ms lag=${Math.round(tl.lagMs)}ms resyncs=${tl.resyncs}` : ''}`
   console.log(`[audio] ${summary}${bridge.micFault ? ` (fault: ${bridge.dropped} dropped)` : ''}`)
   panel.setStats(summary.replaceAll(' | ', '\n').replaceAll(' ', '\n'))
-  micLine = `mic: ${mic.source} · ${s.framesPerSecond} fps · ${s.levelDbfs} dBFS${up ? ` · sent ${up.sent}` : ''}`
-  render()
+  panel.setStatus(statusLine || `${header} · ${s.framesPerSecond} fps · ${s.levelDbfs} dBFS`)
 }
 
 async function start(source: MicSource = 'glasses') {
@@ -136,8 +140,10 @@ async function start(source: MicSource = 'glasses') {
       if (e.type === 'rearm') push(`re-arming mic #${e.attempt}`)
     },
   })
+  naive.reset()
   const ok = await audio.start(source)
   push(ok ? `session started · ${source} mic on` : `session started · ${source} mic FAILED`)
+  render()
   panel.setRunning(true)
   statsTimer = setInterval(reportStats, STATS_EVERY_MS)
 }
@@ -155,6 +161,8 @@ async function end() {
   updateStatusLine()
   panel.setRunning(false)
   push(`session ended${drained ? '' : ' (audio not fully sent)'}`)
+  naive.reset()
+  render()
 }
 
 /** Mic problems outrank network problems: a dead mic loses audio for good,
@@ -209,6 +217,7 @@ try {
 } catch (err) {
   header = `gateway offline (${GATEWAY_URL})`
   panel.setStatus(header)
+  statusLine = 'Service offline'
   render()
   console.warn('[app]', (err as Error).message)
 }
