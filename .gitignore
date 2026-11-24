@@ -1,0 +1,17 @@
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Node
+node_modules/
+dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local outputs
+glasses-app/tools/fake-gateway/out/
+*.ehpk
