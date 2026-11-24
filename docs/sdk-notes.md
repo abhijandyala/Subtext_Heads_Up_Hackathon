@@ -98,6 +98,39 @@ lit-pixel count) and writes `glasses-app/src/lens/glyphs.json`. Report and image
   dropped (tested over all of Latin Extended-A).
 - `·` (U+00B7, Latin-1) is safe and is the separator for every cue.
 
+## Render scheduler — verified (G10)
+- **`RenderScheduler`** (`src/lens/scheduler.ts`):
+  - **Latest wins:** each slot keeps only its newest desired state.
+  - **One write at a time:** a single `textContainerUpgrade` is in flight, chosen by priority
+    **cue → label → mate → status**.
+  - **No-op writes skipped.**
+  - **Failures:** the boolean result is checked; one retry, then a 500 ms back-off and a log.
+  - **Latency:** measured from "slot became dirty" (the event's arrival time) to "write resolved".
+  - Writes start on the next microtask, so a whole frame set in one tick competes on priority. A
+    bug caught by tests: without this, the first slot set (the label) always went first.
+- **Simulator benchmark** (`npm run lens:bench`, real Lens → SDK path; `evidence/g10/report.md`):
+
+  | Case | Simulator speed (~2 ms/write) | Hardware speed (+83 ms/write) |
+  |---|---|---|
+  | 20 updates in 100 ms | 23 writes, 111 ms | **6 writes**, 512 ms |
+  | 20 updates in one tick | 1 write | 1 write, 86 ms |
+  | 50 updates, 2 ms apart | 51 writes | **5 writes**, 424 ms |
+  | Cue change → cue visible | p50 0 ms | **p50 86 ms**, max 91 ms |
+  | Whole frame → cue visible | p50 0 ms | **p50 86 ms** (cue written first) |
+  | Whole frame → all 4 slots | p50 1 ms | p50 343 ms |
+
+  Every burst ended on the latest text. At simulator speed the lens is idle between updates, so
+  writing each one is correct; coalescing only matters when writes are slower than events.
+  83 ms is the community-measured hardware cost and has not been measured on glasses yet (G20).
+- **Live app:** gateway event → cue on the lens in 2 ms in the simulator (19 of 28 requests
+  skipped as no-ops, 0 failures). The app logs this per cue and in the stats line.
+- **Long-lived simulator pages slow down.** After ~10k+ bridge calls in one probe page (glyph and
+  pair audits), each call took ~500 ms and timers looked broken. On a fresh page, `setTimeout(5)`
+  takes 5–7 ms, `setInterval(100)` fires every 100–103 ms, and `setText` takes 1–4 ms. Restart the
+  simulator between heavy measurement runs. The cause (possibly the 2,000-entry console buffer
+  filling with "Bridge intercepted" lines) is unverified, and so is whether hardware does this. A
+  real talk makes ~10 writes a minute, far below this.
+
 ## Fitting text to one line — verified (G9)
 - **Pair table:** `npm run lens:pairs-audit` measured all **5,183 adjacent pairs** of the 72 common
   characters (letters, digits, space, `. , ' · - $ % / :`) in 159 s.

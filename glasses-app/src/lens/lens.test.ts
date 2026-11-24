@@ -68,12 +68,29 @@ describe('Lens', () => {
     const bridge = createFakeBridge()
     const lens = new Lens(bridge)
     expect(await lens.create()).toBe('success')
-    await lens.show(LENS_FIXTURES['prd-example'])
+    lens.show(LENS_FIXTURES['prd-example'])
+    await lens.idle()
     const first = bridge.calls.filter(c => c.op === 'setText').length
     expect(first).toBe(4)
-    await lens.show({ ...LENS_FIXTURES['prd-example'], status: 'Mic disconnected' })
+    lens.show({ ...LENS_FIXTURES['prd-example'], status: 'Mic disconnected' })
+    await lens.idle()
     const writes = bridge.calls.filter(c => c.op === 'setText').slice(first)
     expect(writes).toEqual([expect.objectContaining({ slot: 'status', text: 'Mic disconnected' })])
     expect(bridge.snapshot()).toMatchObject({ cue: 'First customer · 48 hours', status: 'Mic disconnected' })
+  })
+
+  it('shows the PRD example at hardware write speed in about four writes', async () => {
+    const bridge = createFakeBridge()
+    const lens = new Lens(bridge)
+    await lens.create()
+    bridge.setTextLatencyMs = 83
+    const t0 = performance.now()
+    lens.show(LENS_FIXTURES['prd-example'])
+    await lens.idle()
+    const total = performance.now() - t0
+    // cue first (~83 ms), whole frame ~4 × 83 ms
+    expect(lens.stats.latency.n).toBe(4)
+    expect(total).toBeLessThan(4 * 83 + 80)
+    expect(bridge.calls.filter(c => c.op === 'setText')[0]).toMatchObject({ slot: 'cue' })
   })
 })

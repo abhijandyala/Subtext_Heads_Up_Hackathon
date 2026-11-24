@@ -31,10 +31,12 @@ const naive = new NaiveView()
 const t0 = performance.now()
 const stamp = () => `${((performance.now() - t0) / 1000).toFixed(1)}s`
 
-function render() {
+/** `requestedAt` = when the triggering event arrived, so the lens scheduler's
+ *  latency covers event → text on the glasses. */
+function render(requestedAt?: number) {
   naive.status = statusLine || null
   naive.idleStatus = audio ? 'Listening' : gateway.state === 'open' ? 'Ready' : 'Connecting'
-  void lens.show(naive.view())
+  lens.show(naive.view(), requestedAt)
 }
 
 function push(line: string) {
@@ -77,14 +79,20 @@ gateway.onState(state => {
   updateStatusLine()
 })
 gateway.onMessage(m => {
+  const at = performance.now()
   push(describe(m))
   naive.onMessage(m)
-  render()
+  render(at)
 })
 gateway.onTeammateNote(n => {
+  const at = performance.now()
   push(`note ${n.sender.name} · ${n.text}`)
   naive.onTeammateNote(n)
-  render()
+  render(at)
+})
+// Log how long each cue took from its event to the glasses.
+lens.onWrite((slot, text) => {
+  if (slot === 'cue' && text.trim()) push(`lens cue shown (${lens.stats.latency.last} ms after event)`)
 })
 gateway.onDevCommand(cmd => handleDev(cmd))
 
@@ -121,7 +129,9 @@ function reportStats(session: AudioSession | null = audio) {
   const s = mic.stats.snapshot()
   const up = session?.uplink.stats
   const tl = session?.timeline
-  const summary = `${mic.stats.summary()}${up ? ` | uplink sent=${up.sent} queued=${up.queued} dropped=${up.dropped} gaps=${up.gapsReported} maxBuffered=${up.maxBuffered}` : ''}${tl ? ` | timeline seg=${tl.segmentId} end=${Math.round(tl.endMs)}ms lag=${Math.round(tl.lagMs)}ms resyncs=${tl.resyncs}` : ''}`
+  const ls = lens.stats
+  const lensLine = ` | lens writes=${ls.writes} skipped=${ls.skipped} retries=${ls.retries} failures=${ls.failures} latency p50=${ls.latency.p50} p95=${ls.latency.p95} max=${ls.latency.max}ms`
+  const summary = `${mic.stats.summary()}${lensLine}${up ? ` | uplink sent=${up.sent} queued=${up.queued} dropped=${up.dropped} gaps=${up.gapsReported} maxBuffered=${up.maxBuffered}` : ''}${tl ? ` | timeline seg=${tl.segmentId} end=${Math.round(tl.endMs)}ms lag=${Math.round(tl.lagMs)}ms resyncs=${tl.resyncs}` : ''}`
   console.log(`[audio] ${summary}${bridge.micFault ? ` (fault: ${bridge.dropped} dropped)` : ''}`)
   panel.setStats(summary.replaceAll(' | ', '\n').replaceAll(' ', '\n'))
   panel.setStatus(statusLine || `${header} · ${s.framesPerSecond} fps · ${s.levelDbfs} dBFS`)

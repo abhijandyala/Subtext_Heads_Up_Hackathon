@@ -21,7 +21,8 @@
     "lens:shots": "tsx tools/lens-probe/lens-shots.ts",
     "lens:fit-check": "tsx tools/lens-probe/fit-check.ts",
     "lens:pairs-audit": "tsx tools/lens-probe/pair-audit.ts",
-    "lens:measure": "tsx tools/lens-probe/measure.ts"
+    "lens:measure": "tsx tools/lens-probe/measure.ts",
+    "lens:bench": "tsx tools/lens-probe/render-bench.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"
