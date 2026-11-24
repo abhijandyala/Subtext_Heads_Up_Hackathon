@@ -1,0 +1,6 @@
+{"note":"A timing cue goes on the status line beside the existing cue, never replacing it."}
+{"t_ms":2900,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-6","session_id":"$SESSION","cue_id":"c-6","kind":"next","label":"NEXT · SLIDE 6","text":"The ask · two introductions","sources":[{"source_id":"deck","revision":1,"ref":"slide 6"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":3000,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-6t","session_id":"$SESSION","cue_id":"c-6t","kind":"timing","label":"TIME","text":"20 s left · move to ask","sources":[],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":3,"simulated":true}}
+{"t_ms":3600,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-6","session_id":"$SESSION","pause_id":"pz-1","at_ms":3600,"turn_id":1}}
+{"t_ms":3900,"expect":{"cue":"The ask · two introductions","status":"20 s left · move to ask"}}
+{"t_ms":5000,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-6","session_id":"$SESSION","pause_id":"pz-1","at_ms":5000}}

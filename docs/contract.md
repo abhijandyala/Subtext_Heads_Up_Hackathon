@@ -1,0 +1,143 @@
+# Abhi ↔ Adhvik event contract — v0 DRAFT
+
+**Status:** proposal from Abhi, **waiting for Adhvik's review**. The meaning of each message is what
+we need to agree on now; field names and wire format can still change.
+Source of truth in code: `glasses-app/src/contract/` (`events.ts` types, `audio-frame.ts` binary
+codec, `validate.ts` runtime checks, `samples/first-customer-48h.jsonl` sample exchange).
+
+---
+
+## 1. Who owns what
+| Decision | Owner |
+|---|---|
+| When a pause starts/ends (1 s rule, 0.8 s breath ≠ pause, mic gap ≠ pause) | **Adhvik** |
+| Which cue, its wording, when it's spoken/stale (`cue_clear`) | **Adhvik** |
+| When a teammate note's substance was spoken (`note_spoken`) | **Adhvik** |
+| What the lens shows, layout, focus, tap/double tap | **Abhi** |
+| Capturing audio, reporting gaps and dead mics | **Abhi** |
+| Teammate notes: pairing, delivery, display, withdrawal | **Abhi** |
+| Approved facts: only via `correction_confirmed` (phone or bot) | Speaker, sent by **Abhi** |
+
+## 2. Transport (proposal)
+- Adhvik's service hosts the WebSocket. The app connects as a client, because the phone WebView
+  can't host a server.
+- One socket per live session: **JSON text frames** for events and **binary frames** for audio
+  (§5). Prep messages (`talk_upsert`, `source_*`, `prep_result`, `conflicts`) use the same shapes
+  over this socket or HTTP; Adhvik's choice.
+- Every JSON message has `v` (0), `type` and `msg_id`. **Receivers ignore a `msg_id` they have
+  already processed**, so replays and reconnects never double-count.
+
+## 3. Time
+- All `*_ms` fields are **milliseconds since session start on the audio timeline**, computed from
+  the `sample_offset` in the audio frames (16 samples = 1 ms).
+- `*_wall` fields are ISO-8601 wall-clock times, for logs only.
+- Gaps appear as jumps in `sample_offset` and are also announced with `capture_gap`.
+
+## 4. Messages
+
+### Abhi → Adhvik
+| Type | When | Meaning |
+|---|---|---|
+| `talk_upsert` | prep | Title, team (presenters + their sections), wearer, optional `time_limit_s`. No limit = never warn about lateness. |
+| `source_upsert` | prep | A source and its units (slide/page/paragraph/notes), each with `readable`. A **new revision retires** facts and cues built from older revisions of that source. |
+| `source_remove` | prep | Stop using that source, even if earlier summaries contained its text. |
+| `correction_confirmed` | prep | The speaker resolved a conflict: use option N, a custom value, or exclude it. Takes priority over every source for the session. |
+| `session_start` | Start | Audio format plus mic source. Binary audio follows. |
+| *(binary audio)* | live | 100 ms PCM frames, **including silence**. |
+| `capture_gap` | live | Audio missing for `from_ms`–`to_ms`. **Never treat this span as silence or a pause.** |
+| `capture_status` | live | `broken` when frames stop arriving, `resumed` when they return. |
+| `ui_feedback` | live | Wearer hid or recalled a cue. **UI only; it never means "spoken."** Use it or ignore it. |
+| `teammate_note` / `teammate_note_withdrawn` | live | Copy of a Telegram note so Adhvik can report `note_spoken`. Newest `revision` wins. **Never a fact.** |
+| `session_end` | End | A second End for the same session is a no-op. |
+
+### Adhvik → Abhi
+| Type | When | Meaning |
+|---|---|---|
+| `prep_result` | prep | Sections, points, details, sources, unreadable units. `basis` lists the source revisions used; results from older revisions are discarded. |
+| `conflicts` | prep | Disagreeing facts (13 vs 30), each option with a source and excerpt. The phone and the bot both read this. |
+| `pause_start` / `pause_end` | live | The pause decision. `pause_start` is sent **even with no AI cue**, since a teammate note may be waiting. Carries `turn_id`. |
+| `transcript_update` | live | Same `utterance_id` replaces the earlier text. `speaker`: wearer, other or uncertain. |
+| `cue_show` | live | A cue ready for the wearer (§6). May arrive **during speech**; the app holds it for the next pause. |
+| `cue_update` | live | Same `cue_id`, new text or sources. Never reopens a cue the wearer dismissed in the same pause. |
+| `cue_clear` | live | Authoritative removal: `spoken`, `stale`, `superseded` or `expired`. |
+| `note_spoken` | live | The teammate note's substance was said. The app clears the teammate line. |
+| `service_status` | live | `degraded` or `down`. The app shows a visible degraded state instead of pretending. |
+| `session_review` | after End | Transcript, gaps and debrief. Every item links to `utterance_ids` and/or `sources`. |
+
+## 5. Binary audio frame
+32-byte little-endian header, then PCM s16le 16 kHz mono (normally 3,200 bytes = 100 ms).
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u8 | version (0) |
+| 1 | u8 | frame_type (1 = audio) |
+| 2 | u8 | source: 0 glasses, 1 phone |
+| 3 | u8 | speaker_role: 0 unknown, 1 self, 2 other (Even app's own guess; a hint only) |
+| 4 | i16 | direction tag from the glasses, −1 = none |
+| 6 | u16 | reserved |
+| 8 | u32 | segment_id: increments after every gap or mic restart |
+| 12 | u32 | seq: +1 per frame for the whole session |
+| 16 | u32 | sample_offset: samples since session start |
+| 20 | u32 | pcm_bytes |
+| 24 | f64 | captured_ms: when the app received the frame |
+
+Within a segment, `sample_offset` advances by exactly the samples sent. A new segment starts at the
+offset matching the elapsed time, so a gap is a visible jump. The `speaker_role` and `direction`
+hints come from the Even SDK; they may help with "speaker uncertain" but aren't identity.
+
+## 6. Display rules (what the app does with Adhvik's messages)
+1. **Holding:** a `cue_show` with no `pause_id` waits for the next `pause_start` with the same
+   `turn_id`. One with a `pause_id` is shown only during that pause.
+2. **Staleness:** the app drops a cue if
+   - its `turn_id` is lower than the turn of the current pause, or
+   - any of its `sources` cites an older revision than the latest `source_upsert` for that source,
+     or a removed source.
+3. **Persistence:** a shown cue stays through `pause_end` and unrelated speech. Only `cue_clear` or
+   the wearer removes it.
+4. **Dismissal:** a tap hides the cue for the rest of that pause. `cue_update` for it is ignored
+   until the pause ends. Double tap brings it back if no `cue_clear` arrived.
+5. **Recipient:** cues whose `recipient_presenter_id` isn't the wearer never take the main line.
+6. **Competition:** if two cues are eligible, higher `priority` takes the main line. Timing and
+   handoff cues go on the small status line beside it.
+7. **Teammate line:** a note shows at the next pause (or immediately if a pause is open), even with
+   no AI cue. It clears on `note_spoken`, withdrawal, or a tap.
+
+## 7. Sample exchange
+`glasses-app/src/contract/samples/first-customer-48h.jsonl` is the integration check from both
+briefs. Each line has `phase`, `from`, `t_ms` and a `note` explaining it.
+
+| t (ms) | From | Message | Lens shows |
+|---|---|---|---|
+| prep | Abhi | `talk_upsert`, `source_upsert` (slide 4: "First customer within 48 hours at $30 per month") | — |
+| prep | Adhvik | `prep_result` (slide 5 unreadable) | — |
+| 0 | Abhi | `session_start`, then audio | `Listening` |
+| 2650 | Adhvik | `transcript_update` "We signed our first customer in" (partial) | — |
+| 2900 | Adhvik | `cue_show c-1` "First customer · 48 hours" (held: speech is ongoing) | — |
+| 3600 | Adhvik | `pause_start pz-1` | **DECK · SLIDE 4 / First customer · 48 hours** |
+| 4400 | Adhvik | `pause_end pz-1` | cue stays |
+| 5650–5700 | Adhvik | final "…in two days", `cue_clear c-1 spoken` | cue clears |
+| 6000 | Abhi | `teammate_note` "Mention the pilot" (during speech, held) | — |
+| 8400 | Adhvik | `pause_start pz-2`, **no AI cue** | **Adhvik · Mention the pilot** |
+| 10900 | Adhvik | `note_spoken` after "…running a pilot…" | teammate line clears |
+| 12000 | Abhi | `session_end` | `Ended · review on phone` |
+| after | Adhvik | `session_review` | phone review |
+
+The app's tests check that every line validates, that `msg_id`s are unique, and that time never
+goes backwards. Adhvik can use the same file as a replay fixture.
+
+## 8. Questions for Adhvik
+1. **Socket:** OK for your service to host one WebSocket per session, with JSON plus binary frames?
+   Prep over the same socket, or HTTP?
+2. **Turns:** when does `turn_id` increase? Proposal: when a different speaker starts a question,
+   and when the wearer resumes after it. Is cue tagging by turn workable for you?
+3. **Holding cues:** fine to send cues during speech without a `pause_id` and let the app hold
+   them for the next pause?
+4. **Priority:** a 1–10 scale fine?
+5. **Audio:** are 100 ms frames fine, or do you want them batched? Will you use the
+   `speaker_role` and `direction` hints?
+6. **`ui_feedback`:** useful for ranking, or should we drop it?
+7. **Anything missing** for timing warnings, handoffs, or Q&A answers?
+
+## 9. Changing the contract
+Changes to message meanings, cue IDs or timing ownership need both of us. Bump `v` on breaking
+changes. Layout, bot wording, speech models and ranking can change independently.

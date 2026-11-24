@@ -1,0 +1,9 @@
+{"note":"A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown."}
+{"t_ms":2900,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-5a","session_id":"$SESSION","cue_id":"c-5a","kind":"next","label":"NEXT","text":"How it works · one example","sources":[{"source_id":"deck","revision":1,"ref":"slide 3"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":4,"simulated":true}}
+{"t_ms":3100,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-5a","session_id":"$SESSION","utterance_id":"u-2","text":"Is anyone paying?","final":true,"start_ms":2700,"end_ms":3050,"speaker":"other","turn_id":2}}
+{"t_ms":4100,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-5b","session_id":"$SESSION","cue_id":"c-5b","kind":"answer","label":"ANSWER · SLIDE 4","text":"First customer · $30/month","sources":[{"source_id":"deck","revision":1,"ref":"slide 4"}],"turn_id":2,"recipient_presenter_id":"p-abhi","priority":8,"simulated":true}}
+{"t_ms":4100,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-5","session_id":"$SESSION","pause_id":"pz-1","at_ms":4050,"turn_id":2}}
+{"t_ms":4400,"expect":{"label":"ANSWER · SLIDE 4","cue":"First customer · $30/month"}}
+{"t_ms":4600,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-5c","session_id":"$SESSION","cue_id":"c-5c","kind":"finish","label":"DECK · SLIDE 2","text":"Problem · speakers lose their place","sources":[{"source_id":"deck","revision":1,"ref":"slide 2"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":9,"simulated":true}}
+{"t_ms":4900,"expect":{"cue":"First customer · $30/month"},"note":"Turn-1 cue dropped even with higher priority."}
+{"t_ms":5500,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-5","session_id":"$SESSION","pause_id":"pz-1","at_ms":5500}}

@@ -1,0 +1,8 @@
+{"note":"AI cue and a teammate note on the same pause, on separate lines. Nothing clears them."}
+{"t_ms":1000,"from":"telegram","msg":{"v":0,"type":"teammate_note","msg_id":"tn-3","session_id":"$SESSION","note_id":"tg-3","revision":1,"sender":{"presenter_id":"p-adhvik","name":"Adhvik"},"recipient_presenter_id":"p-abhi","text":"Mention the pilot","sent_wall":"$NOW"}}
+{"t_ms":2650,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-3","session_id":"$SESSION","utterance_id":"u-1","text":"Our revenue model is","final":false,"start_ms":600,"end_ms":2600,"speaker":"wearer","turn_id":1}}
+{"t_ms":2900,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-3","session_id":"$SESSION","cue_id":"c-3","kind":"finish","label":"DECK · SLIDE 4","text":"Recurring revenue · $30/month","sources":[{"source_id":"deck","revision":1,"ref":"slide 4"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":3600,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-3","session_id":"$SESSION","pause_id":"pz-1","at_ms":3600,"turn_id":1}}
+{"t_ms":3900,"expect":{"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot","focus":"cue"}}
+{"t_ms":5000,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-3","session_id":"$SESSION","pause_id":"pz-1","at_ms":5000}}
+{"t_ms":5500,"expect":{"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot"}}

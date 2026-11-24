@@ -1,0 +1,292 @@
+// Fake gateway: stands in for Adhvik's service so the glasses side can be
+// built and tested on its own. It speaks the v0 contract (docs/contract.md):
+// accepts session_start + binary audio from the app, logs and checks it, and
+// plays a scenario timeline of Adhvik-side (and fake Telegram) messages back.
+//
+// Everything it sends is flagged simulated. It is NOT a model of the real
+// service's timing or judgement.
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { WebSocketServer, type WebSocket } from 'ws'
+import { decodeAudioFrame } from '../../src/contract/audio-frame'
+import type { ContractMessage, SessionStart } from '../../src/contract/events'
+import { validateMessage } from '../../src/contract/validate'
+import { AudioStats } from './audio-stats'
+import { bindMessage, listScenarioFiles, loadScenario, type Scenario } from './scenario'
+
+export interface GatewayOptions {
+  port: number
+  /** Scenario auto-played when a session starts ("1", "01-first-customer", …). */
+  scenario?: string
+  /** 2 = twice as fast. Tests use high values. */
+  speed?: number
+  /** Simulator automation URL (e.g. http://127.0.0.1:9898) to perform gesture lines. */
+  simUrl?: string
+  /** Where session WAVs go; omit to skip writing. */
+  outDir?: string
+  /** ms without audio frames before reporting a stall. */
+  stallMs?: number
+  log?: (line: string) => void
+}
+
+interface SessionState {
+  ws: WebSocket
+  start: SessionStart
+  startedAt: number
+  stats: AudioStats
+  seenMsgIds: Set<string>
+  timers: NodeJS.Timeout[]
+  runCount: number
+  stalled: boolean
+  ended: boolean
+  received: ContractMessage[]
+}
+
+export interface Gateway {
+  port: number
+  close(): Promise<void>
+  /** Play a scenario into the newest open session, t=0 is now. */
+  play(ref: string): Scenario
+  sessions(): SessionState[]
+  setDefaultScenario(ref: string | undefined): void
+}
+
+export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
+  const speed = opts.speed ?? 1
+  const stallMs = opts.stallMs ?? 1500
+  const log = opts.log ?? ((l: string) => console.log(l))
+  let defaultScenario = opts.scenario
+  const sessions: SessionState[] = []
+  if (opts.outDir) mkdirSync(opts.outDir, { recursive: true })
+
+  const rel = (s: SessionState) => `+${String(Date.now() - s.startedAt).padStart(6)}ms`
+
+  // ---- scenario playback ---------------------------------------------------
+  function play(s: SessionState, ref: string, origin: number): Scenario {
+    const scenario = loadScenario(ref)
+    s.timers.forEach(clearTimeout)
+    s.timers = []
+    s.runCount += 1
+    const runId = `r${s.runCount}`
+    log(`[gw] ▶ scenario ${scenario.id}-${scenario.name} (${runId}, speed ×${speed}): ${scenario.description}`)
+
+    for (const line of scenario.lines) {
+      const delay = Math.max(0, origin + line.t_ms / speed - Date.now())
+      const timer = setTimeout(() => {
+        if (s.ended || s.ws.readyState !== s.ws.OPEN) return
+        if (line.kind === 'message') {
+          const msg = bindMessage(line.msg, s.start.session_id, runId)
+          s.ws.send(JSON.stringify(msg))
+          const text = 'text' in msg ? ` "${msg.text}"` : ''
+          log(`[gw] ${rel(s)} → ${line.from === 'telegram' ? 'tg ' : ''}${msg.type}${text}`)
+        } else if (line.kind === 'gesture') {
+          void performGesture(line.gesture, s)
+        } else {
+          log(`[gw] ${rel(s)}   EXPECT ${JSON.stringify(line.expect)}${line.note ? `  (${line.note})` : ''}`)
+        }
+      }, delay)
+      s.timers.push(timer)
+    }
+    return scenario
+  }
+
+  async function performGesture(gesture: string, s: SessionState) {
+    if (!opts.simUrl) {
+      log(`[gw] ${rel(s)}   GESTURE ${gesture} (do it by hand: no --sim URL)`)
+      return
+    }
+    try {
+      const res = await fetch(`${opts.simUrl}/api/input`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: gesture }),
+      })
+      log(`[gw] ${rel(s)}   GESTURE ${gesture} → simulator HTTP ${res.status}`)
+    } catch (err) {
+      log(`[gw] ${rel(s)}   GESTURE ${gesture} failed: ${(err as Error).message}`)
+    }
+  }
+
+  // ---- websocket -------------------------------------------------------------
+  const http: Server = createServer((req, res) => void control(req, res))
+  const wss = new WebSocketServer({ noServer: true })
+
+  http.on('upgrade', (req, socket, head) => {
+    if (!req.url?.startsWith('/session')) return socket.destroy()
+    wss.handleUpgrade(req, socket, head, ws => onSocket(ws))
+  })
+
+  function onSocket(ws: WebSocket) {
+    log('[gw] app connected')
+    let session: SessionState | null = null
+
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) {
+        if (!session) return log('[gw] ! audio before session_start (dropped)')
+        try {
+          const frame = decodeAudioFrame(new Uint8Array(data as Buffer))
+          session.stats.add(frame)
+          if (session.stalled) {
+            session.stalled = false
+            log(`[gw] ${rel(session)} AUDIO RESUMED (segment ${frame.segmentId})`)
+          }
+        } catch (err) {
+          log(`[gw] ! bad audio frame: ${(err as Error).message}`)
+        }
+        return
+      }
+
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(String(data))
+      } catch {
+        return log('[gw] ! non-JSON text frame')
+      }
+      const check = validateMessage(parsed)
+      if (!check.ok) return log(`[gw] ! invalid message: ${check.error}`)
+      const msg = check.message
+
+      if (msg.type === 'session_start') {
+        session = {
+          ws,
+          start: msg,
+          startedAt: Date.now(),
+          stats: new AudioStats(),
+          seenMsgIds: new Set([msg.msg_id]),
+          timers: [],
+          runCount: 0,
+          stalled: false,
+          ended: false,
+          received: [msg],
+        }
+        sessions.push(session)
+        log(`[gw] session ${msg.session_id} started (talk ${msg.talk_id}, mic ${msg.mic_source})`)
+        if (defaultScenario) play(session, defaultScenario, session.startedAt)
+        return
+      }
+      if (!session) return log(`[gw] ! ${msg.type} before session_start`)
+      if (session.seenMsgIds.has(msg.msg_id)) return log(`[gw] ${rel(session)} ← duplicate ${msg.msg_id} ignored`)
+      session.seenMsgIds.add(msg.msg_id)
+      session.received.push(msg)
+      log(`[gw] ${rel(session)} ← ${msg.type} ${summarize(msg)}`)
+
+      if (msg.type === 'session_end') endSession(session)
+    })
+
+    ws.on('close', () => {
+      log('[gw] app disconnected')
+      if (session && !session.ended) {
+        session.timers.forEach(clearTimeout)
+        log(`[gw] audio so far: ${session.stats.summary()}`)
+      }
+    })
+  }
+
+  function endSession(s: SessionState) {
+    if (s.ended) return
+    s.ended = true
+    s.timers.forEach(clearTimeout)
+    log(`[gw] session ${s.start.session_id} ended. ${s.stats.summary()}`)
+    for (const issue of s.stats.issues.slice(0, 10)) log(`[gw]   audio issue: ${issue.kind} at seq ${issue.atSeq} (${issue.detail})`)
+    if (opts.outDir && s.stats.frames > 0) {
+      const path = join(opts.outDir, `${s.start.session_id}.wav`)
+      s.stats.writeWav(path)
+      log(`[gw]   wrote ${path}`)
+    }
+  }
+
+  // Stall watchdog: frames stopped arriving (dead mic or network), not silence.
+  const watchdog = setInterval(() => {
+    for (const s of sessions) {
+      const last = s.stats.lastFrameAt
+      if (s.ended || s.stalled || last === null) continue
+      if (Date.now() - last > stallMs) {
+        s.stalled = true
+        log(`[gw] ${rel(s)} AUDIO STALLED: no frames for ${stallMs}ms (expect capture_status/capture_gap from the app)`)
+      }
+    }
+  }, 250)
+
+  // ---- HTTP control ----------------------------------------------------------
+  async function control(req: IncomingMessage, res: ServerResponse) {
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    const send = (code: number, body: unknown) => {
+      res.writeHead(code, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body, null, 2))
+    }
+    try {
+      if (req.method === 'GET' && url.pathname === '/status') {
+        return send(200, {
+          defaultScenario: defaultScenario ?? null,
+          speed,
+          sessions: sessions.map(s => ({
+            session_id: s.start.session_id,
+            ended: s.ended,
+            stalled: s.stalled,
+            audio: s.stats.summary(),
+            received: s.received.map(m => m.type),
+          })),
+        })
+      }
+      if (req.method === 'GET' && url.pathname === '/scenarios') return send(200, listScenarioFiles())
+      if (req.method === 'POST' && url.pathname === '/play') {
+        const ref = url.searchParams.get('scenario')
+        if (!ref) return send(400, { error: 'missing ?scenario=' })
+        const s = [...sessions].reverse().find(x => !x.ended && x.ws.readyState === x.ws.OPEN)
+        if (!s) return send(409, { error: 'no open session: start the app first' })
+        const sc = play(s, ref, Date.now())
+        return send(200, { playing: `${sc.id}-${sc.name}`, session_id: s.start.session_id })
+      }
+      if (req.method === 'POST' && url.pathname === '/default') {
+        const ref = url.searchParams.get('scenario')
+        defaultScenario = !ref || ref === 'none' ? undefined : ref
+        if (defaultScenario) loadScenario(defaultScenario) // validate now
+        return send(200, { defaultScenario: defaultScenario ?? null })
+      }
+      send(404, { error: 'unknown endpoint', endpoints: ['GET /status', 'GET /scenarios', 'POST /play?scenario=N', 'POST /default?scenario=N|none'] })
+    } catch (err) {
+      send(400, { error: (err as Error).message })
+    }
+  }
+
+  await new Promise<void>(resolve => http.listen(opts.port, resolve))
+  const address = http.address()
+  const port = typeof address === 'object' && address ? address.port : opts.port
+  log(`[gw] fake gateway on ws://localhost:${port}/session (control: http://localhost:${port}/status)`)
+
+  return {
+    port,
+    play(ref) {
+      const s = [...sessions].reverse().find(x => !x.ended)
+      if (!s) throw new Error('no open session')
+      return play(s, ref, Date.now())
+    },
+    sessions: () => sessions,
+    setDefaultScenario(ref) {
+      defaultScenario = ref
+    },
+    async close() {
+      clearInterval(watchdog)
+      sessions.forEach(s => s.timers.forEach(clearTimeout))
+      wss.clients.forEach(c => c.terminate())
+      await new Promise<void>(resolve => wss.close(() => resolve()))
+      await new Promise<void>(resolve => http.close(() => resolve()))
+    },
+  }
+}
+
+function summarize(msg: ContractMessage): string {
+  switch (msg.type) {
+    case 'capture_gap':
+      return `${msg.from_ms}-${msg.to_ms}ms (${msg.reason})`
+    case 'capture_status':
+      return `${msg.state}${msg.reason ? ` (${msg.reason})` : ''}`
+    case 'ui_feedback':
+      return `${msg.action} ${msg.cue_id}`
+    case 'teammate_note':
+      return `${msg.sender.name}: "${msg.text}"`
+    default:
+      return ''
+  }
+}

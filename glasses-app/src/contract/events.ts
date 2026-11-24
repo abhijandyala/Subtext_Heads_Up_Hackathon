@@ -1,0 +1,334 @@
+// Event contract v0 between Abhi's app (phone + glasses + Telegram) and
+// Adhvik's service (listening, pause detection, cue choice, review).
+// STATUS: DRAFT, pending Adhvik's review. Meanings matter more than field
+// names; see docs/contract.md for the rules behind each message.
+//
+// Conventions
+// - One WebSocket per live session. JSON text frames for events, binary
+//   frames for audio (see audio-frame.ts). Prep messages may use the same
+//   socket or HTTP; the shapes are identical.
+// - Every JSON message has `v`, `type`, `msg_id`. Receivers must ignore a
+//   msg_id they have already processed (replays must not double-count).
+// - Time: `*_ms` fields are milliseconds since session start on the AUDIO
+//   timeline (derived from sample offsets), not wall-clock. `*_wall` fields
+//   are ISO-8601 wall-clock, for logs only.
+
+export const CONTRACT_VERSION = 0 as const
+
+interface Base<T extends string> {
+  v: typeof CONTRACT_VERSION
+  type: T
+  /** Unique per sender. Receivers dedupe on it. */
+  msg_id: string
+}
+
+// ---------------------------------------------------------------------------
+// Shared value types
+// ---------------------------------------------------------------------------
+
+/** Points into uploaded material, e.g. { source_id: 'deck', revision: 3, ref: 'slide 4' } */
+export interface SourceRef {
+  source_id: string
+  revision: number
+  /** Human-readable locator: "slide 4", "page 2", "para 6", "speaker notes 4". */
+  ref: string
+  /** Short evidence excerpt, verbatim from the source. */
+  excerpt?: string
+}
+
+export interface Presenter {
+  presenter_id: string
+  name: string
+  /** Section IDs or titles this presenter owns, in order. */
+  sections?: string[]
+}
+
+export type CueKind =
+  | 'finish' // finish the current thought ("First customer · 48 hours")
+  | 'next' // next uncovered point
+  | 'recover' // a skipped point or missing detail
+  | 'answer' // answer to a question, from the materials
+  | 'timing' // "20 s left · move to ask"
+  | 'handoff' // "You're next · customer results"
+  | 'contradiction' // "Deck says · 48 hours"
+
+export type SpeakerLabel = 'wearer' | 'other' | 'uncertain'
+
+// ---------------------------------------------------------------------------
+// Abhi → Adhvik
+// ---------------------------------------------------------------------------
+
+/** Prep: create or update the talk (title, team, time limit, who is wearing G2). */
+export interface TalkUpsert extends Base<'talk_upsert'> {
+  talk_id: string
+  title: string
+  /** Optional overall limit. Omitted = no deadline; never invent lateness. */
+  time_limit_s?: number
+  team: Presenter[]
+  /** The presenter whose glasses this app drives. */
+  wearer_presenter_id: string
+}
+
+/** Prep: a source was added or replaced. A new revision retires facts and cues
+ *  derived from older revisions of the same source_id. */
+export interface SourceUpsert extends Base<'source_upsert'> {
+  talk_id: string
+  source_id: string
+  revision: number
+  name: string
+  format: 'pdf' | 'text' | 'pptx' | 'docx'
+  units: Array<{
+    /** "slide 4", "page 2", "para 6" */
+    ref: string
+    kind: 'slide' | 'page' | 'paragraph' | 'speaker_notes'
+    text: string
+    /** false = image-only / unreadable; distinct from an empty page. */
+    readable: boolean
+  }>
+}
+
+/** Prep: stop using this source entirely, even if a summary contained its text. */
+export interface SourceRemove extends Base<'source_remove'> {
+  talk_id: string
+  source_id: string
+}
+
+/** Prep: the speaker resolved a conflict (phone or Telegram). Higher priority than
+ *  any source for this session. Only this path turns teammate text into a fact. */
+export interface CorrectionConfirmed extends Base<'correction_confirmed'> {
+  talk_id: string
+  correction_id: string
+  /** Set when resolving a conflict Adhvik reported. */
+  conflict_id?: string
+  resolution: 'use_option' | 'custom_value' | 'exclude'
+  /** For use_option: which of the conflict's options. */
+  option_index?: number
+  /** For custom_value: what the speaker typed or said. */
+  value?: string
+  author: { presenter_id: string; via: 'phone' | 'telegram' }
+  confirmed_wall: string
+}
+
+/** Live: the speaker pressed Start. Audio frames follow on the same socket. */
+export interface SessionStart extends Base<'session_start'> {
+  talk_id: string
+  session_id: string
+  started_wall: string
+  audio: { encoding: 's16le'; sample_rate: 16000; channels: 1 }
+  mic_source: 'glasses' | 'phone'
+}
+
+/** Live: audio is missing for this span. Never treat the span as silence. */
+export interface CaptureGap extends Base<'capture_gap'> {
+  session_id: string
+  from_ms: number
+  to_ms: number
+  reason: 'mic_stalled' | 'mic_lost' | 'app_backgrounded' | 'network' | 'queue_overflow'
+}
+
+/** Live: capture health changes. 'broken' means no frames are arriving. */
+export interface CaptureStatus extends Base<'capture_status'> {
+  session_id: string
+  state: 'ok' | 'broken' | 'resumed'
+  at_ms: number
+  reason?: string
+}
+
+/** Live: the wearer hid or recalled a cue. UI feedback only, NEVER "spoken". */
+export interface UiFeedback extends Base<'ui_feedback'> {
+  session_id: string
+  cue_id: string
+  action: 'dismiss' | 'recall'
+  pause_id?: string
+  at_ms: number
+}
+
+/** Live: a teammate sent a note via Telegram. Abhi already routes it to the lens;
+ *  this copy lets Adhvik report when its substance is spoken. */
+export interface TeammateNote extends Base<'teammate_note'> {
+  session_id: string
+  note_id: string
+  /** Newest revision wins; older text is retired. */
+  revision: number
+  sender: { presenter_id?: string; name: string }
+  recipient_presenter_id: string
+  text: string
+  sent_wall: string
+}
+
+export interface TeammateNoteWithdrawn extends Base<'teammate_note_withdrawn'> {
+  session_id: string
+  note_id: string
+}
+
+/** Live: the speaker pressed End. A second session_end for the same session is a no-op. */
+export interface SessionEnd extends Base<'session_end'> {
+  session_id: string
+  ended_wall: string
+  at_ms: number
+}
+
+export type AbhiToAdhvik =
+  | TalkUpsert
+  | SourceUpsert
+  | SourceRemove
+  | CorrectionConfirmed
+  | SessionStart
+  | CaptureGap
+  | CaptureStatus
+  | UiFeedback
+  | TeammateNote
+  | TeammateNoteWithdrawn
+  | SessionEnd
+
+// ---------------------------------------------------------------------------
+// Adhvik → Abhi
+// ---------------------------------------------------------------------------
+
+/** Prep: what was extracted, for the phone's "What the AI knows" view. */
+export interface PrepResult extends Base<'prep_result'> {
+  talk_id: string
+  /** Which source revisions this result is based on. Older results are discarded. */
+  basis: Array<{ source_id: string; revision: number }>
+  sections: Array<{
+    section_id: string
+    title: string
+    presenter_id?: string
+    est_duration_s?: number
+    points: Array<{ point_id: string; summary: string; details: string[]; sources: SourceRef[] }>
+  }>
+  unreadable: SourceRef[]
+}
+
+/** Prep: facts that disagree across active sources (e.g. 13 vs 30 customers). */
+export interface ConflictsReport extends Base<'conflicts'> {
+  talk_id: string
+  basis: Array<{ source_id: string; revision: number }>
+  conflicts: Array<{
+    conflict_id: string
+    /** "Paying customers this month" */
+    subject: string
+    options: Array<{ value: string; source: SourceRef }>
+  }>
+}
+
+/** Live: ~1 s of silence after meaningful speech. Owned entirely by Adhvik.
+ *  Sent even when there is no AI cue (a teammate note may be waiting). */
+export interface PauseStart extends Base<'pause_start'> {
+  session_id: string
+  pause_id: string
+  at_ms: number
+  /** Conversational turn the pause belongs to; see the staleness rule. */
+  turn_id: number
+}
+
+export interface PauseEnd extends Base<'pause_end'> {
+  session_id: string
+  pause_id: string
+  at_ms: number
+}
+
+/** Live: transcript text as it stabilizes. Same utterance_id = replace. */
+export interface TranscriptUpdate extends Base<'transcript_update'> {
+  session_id: string
+  utterance_id: string
+  text: string
+  final: boolean
+  start_ms: number
+  end_ms: number
+  speaker: SpeakerLabel
+  turn_id: number
+}
+
+/** Live: a cue is ready. Shown at the current pause if `pause_id` matches the open
+ *  pause, otherwise held for the next pause of the same turn. */
+export interface CueShow extends Base<'cue_show'> {
+  session_id: string
+  cue_id: string
+  kind: CueKind
+  /** Small source/kind label, e.g. "DECK · SLIDE 4". */
+  label: string
+  /** The main line, e.g. "First customer · 48 hours". Must keep numbers, units, negations. */
+  text: string
+  sources: SourceRef[]
+  turn_id: number
+  /** Set when the cue answers a specific pause. */
+  pause_id?: string
+  /** Who should see it. Cues for another presenter are not shown on the main line. */
+  recipient_presenter_id: string
+  /** Higher wins if two cues compete for the main line. */
+  priority: number
+  /** True when produced by a fake/replay service; the lens marks it "SIM". */
+  simulated?: boolean
+}
+
+/** Live: same cue_id, new text/sources (e.g. after a source correction). Never
+ *  reopens a cue the wearer dismissed in the same pause. */
+export interface CueUpdate extends Omit<CueShow, 'type'>, Base<'cue_update'> {}
+
+/** Live: Adhvik's authoritative removal. */
+export interface CueClear extends Base<'cue_clear'> {
+  session_id: string
+  cue_id: string
+  reason: 'spoken' | 'stale' | 'superseded' | 'expired'
+  /** For 'spoken': the utterance that covered it. */
+  evidence_utterance_id?: string
+}
+
+/** Live: a teammate note's substance was spoken. Clears the teammate line. */
+export interface NoteSpoken extends Base<'note_spoken'> {
+  session_id: string
+  note_id: string
+  evidence_utterance_id: string
+}
+
+/** Live: Adhvik's service health, e.g. transcription down → degraded section cues. */
+export interface ServiceStatus extends Base<'service_status'> {
+  session_id: string
+  state: 'ok' | 'degraded' | 'down'
+  reason?: string
+}
+
+/** After End: full transcript + evidence-linked debrief for the phone. */
+export interface SessionReview extends Base<'session_review'> {
+  session_id: string
+  transcript: Array<{
+    utterance_id: string
+    start_ms: number
+    end_ms: number
+    speaker: SpeakerLabel
+    text: string
+  }>
+  gaps: Array<{ from_ms: number; to_ms: number; reason: string }>
+  review: {
+    strengths: ReviewItem[]
+    pacing: Array<{ section_id: string; title: string; planned_s?: number; actual_s: number }>
+    answered_questions: ReviewItem[]
+    open_questions: ReviewItem[]
+    missed_points: ReviewItem[]
+  }
+}
+
+export interface ReviewItem {
+  /** "You gave the monthly price at 01:14." */
+  text: string
+  at_ms?: number
+  utterance_ids: string[]
+  sources: SourceRef[]
+}
+
+export type AdhvikToAbhi =
+  | PrepResult
+  | ConflictsReport
+  | PauseStart
+  | PauseEnd
+  | TranscriptUpdate
+  | CueShow
+  | CueUpdate
+  | CueClear
+  | NoteSpoken
+  | ServiceStatus
+  | SessionReview
+
+export type ContractMessage = AbhiToAdhvik | AdhvikToAbhi
+export type MessageType = ContractMessage['type']

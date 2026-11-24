@@ -1,0 +1,63 @@
+# Speaking Cues — glasses app (Abhi's side)
+
+Even Hub web app: runs in the Even phone app's WebView and drives the G2 lens.
+
+## Commands
+```
+npm run dev        # vite on :5173
+npm run sim:auto   # Even simulator + automation HTTP server on :9898
+npm test           # unit + architecture tests (no simulator needed)
+npm run typecheck  # app code (browser types) + tests (node types)
+```
+### Fake gateway (stand-in for Adhvik's service)
+```
+npm run gateway -- --sim http://127.0.0.1:9898   # ws://localhost:8787/session; --sim lets scenarios tap the simulator
+npm run replay -- 1                               # play scenario 1 into the app's open session now
+npm run replay -- --default 3                     # auto-play scenario 3 whenever a session starts
+npm run replay -- --list
+curl localhost:8787/status                        # sessions, audio stats, messages received
+```
+Other flags: `--scenario N` (auto-play), `--speed 2`, `--port`. The app connects to
+`VITE_GATEWAY_URL` (default `ws://localhost:8787/session`). Session audio is written to
+`tools/fake-gateway/out/<session>.wav` on End.
+
+Scenarios live in `tools/fake-gateway/scenarios/NN-name.jsonl`. Each line has a `t_ms` (from session
+start) and one of:
+- `from: "adhvik"` + `msg`: a contract message sent to the app
+- `from: "telegram"` + `msg`: a fake teammate note
+- `gesture`: performed on the simulator when `--sim` is set
+- `expect`: the lens state required at that moment (checked automatically in G18)
+
+`$SESSION` and `$NOW` are filled in at play time, and `msg_id`s get a per-run prefix so replays aren't
+deduplicated away. Everything sent is marked `simulated`.
+
+Plain browser without the simulator: open `http://localhost:5173/?bridge=fake`, then drive it from
+the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` for a tap.
+
+## Structure
+| Folder | Responsibility | Phase |
+|---|---|---|
+| `src/bridge/` | `LensBridge` interface (`types.ts`), the real SDK implementation (`real.ts`), and an in-memory fake (`fake.ts`). | G1 |
+| `src/input/` | Pure mapping from raw SDK envelopes to intents (tap, double_tap, …). | G1, G13 |
+| `src/contract/` | Event types, binary audio codec, inbound validator, and the sample exchange shared with Adhvik's service (`docs/contract.md`). | G2 |
+| `src/audio/` | Mic capture, ordered uplink, gap detection. | G4–G6 |
+| `src/lens/` | Layout, glyph sanitizing, one-line fitting, render scheduler. | G7–G10 |
+| `src/session/` | Pure session/pause/cue state machine → `LensView`. | G11–G12 |
+| `src/phone/` | Phone DOM screens. | section 3 |
+| `src/transport/` | `GatewayClient`: session handshake, inbound validation, msg_id dedupe. | G3, G5, G17 |
+| `tools/fake-gateway/` | Stand-in for Adhvik's service: scenarios, audio stats + WAV, stall detection, HTTP control. | G3 |
+| `tests/` | Cross-cutting tests (architecture rules). | G1 |
+
+Folders are created when their phase starts.
+
+## Rules
+1. **Only `src/bridge/real.ts` imports `@evenrealities/even_hub_sdk`.** `tests/architecture.test.ts`
+   fails otherwise. Everything else uses `LensBridge`, so it runs under Vitest and in a plain browser.
+2. Callers address lens slots **by name**. The bridge assigns container IDs, so the SDK's silent
+   no-op on an ID/name mismatch can't happen.
+3. Input handlers never `await`. The host drops input while a handler is busy.
+4. SDK enum values used by the pure code are mirrored in `src/input/normalize.ts`. A test compares
+   them with the installed SDK, so an SDK upgrade that changes them fails loudly.
+5. Swapping the real bridge for the fake bridge is one argument to `createLensBridge('real' | 'fake')`.
+
+See `../docs/sdk-notes.md` for verified SDK and simulator behaviour.

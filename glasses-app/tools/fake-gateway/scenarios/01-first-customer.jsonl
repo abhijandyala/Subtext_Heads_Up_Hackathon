@@ -1,0 +1,11 @@
+{"note":"48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said."}
+{"t_ms":2650,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-1a","session_id":"$SESSION","utterance_id":"u-1","text":"We signed our first customer in","final":false,"start_ms":400,"end_ms":2600,"speaker":"wearer","turn_id":1}}
+{"t_ms":2900,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-1","session_id":"$SESSION","cue_id":"c-1","kind":"finish","label":"DECK · SLIDE 4","text":"First customer · 48 hours","sources":[{"source_id":"deck","revision":1,"ref":"slide 4","excerpt":"First customer within 48 hours at $30 per month."}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":3200,"expect":{"cue":null},"note":"Cue is held: still speaking."}
+{"t_ms":3600,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-1","session_id":"$SESSION","pause_id":"pz-1","at_ms":3600,"turn_id":1}}
+{"t_ms":3900,"expect":{"label":"DECK · SLIDE 4","cue":"First customer · 48 hours"}}
+{"t_ms":4400,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-1","session_id":"$SESSION","pause_id":"pz-1","at_ms":4400}}
+{"t_ms":5000,"expect":{"cue":"First customer · 48 hours"},"note":"Speech resumed; cue must stay."}
+{"t_ms":5650,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-1b","session_id":"$SESSION","utterance_id":"u-1","text":"We signed our first customer in two days","final":true,"start_ms":400,"end_ms":5600,"speaker":"wearer","turn_id":1}}
+{"t_ms":5700,"from":"adhvik","msg":{"v":0,"type":"cue_clear","msg_id":"cc-1","session_id":"$SESSION","cue_id":"c-1","reason":"spoken","evidence_utterance_id":"u-1"}}
+{"t_ms":6000,"expect":{"cue":null}}

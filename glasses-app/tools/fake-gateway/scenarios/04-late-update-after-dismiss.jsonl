@@ -1,0 +1,10 @@
+{"note":"Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text."}
+{"t_ms":2900,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-4","session_id":"$SESSION","cue_id":"c-4","kind":"finish","label":"DECK · SLIDE 4","text":"First customer · 48 hours","sources":[{"source_id":"deck","revision":1,"ref":"slide 4"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":3600,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-4","session_id":"$SESSION","pause_id":"pz-1","at_ms":3600,"turn_id":1}}
+{"t_ms":3900,"expect":{"cue":"First customer · 48 hours"}}
+{"t_ms":4200,"from":"wearer","gesture":"click"}
+{"t_ms":4300,"from":"adhvik","msg":{"v":0,"type":"cue_update","msg_id":"cu-4","session_id":"$SESSION","cue_id":"c-4","kind":"finish","label":"DECK · SLIDE 4","text":"First paid customer · 48 hours","sources":[{"source_id":"deck","revision":1,"ref":"slide 4"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":4500,"expect":{"cue":null},"note":"Still hidden despite the update."}
+{"t_ms":5200,"from":"wearer","gesture":"double_click"}
+{"t_ms":5500,"expect":{"cue":"First paid customer · 48 hours"},"note":"Recall shows the newest text."}
+{"t_ms":6000,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-4","session_id":"$SESSION","pause_id":"pz-1","at_ms":6000}}

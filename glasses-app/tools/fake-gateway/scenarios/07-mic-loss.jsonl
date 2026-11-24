@@ -1,0 +1,3 @@
+{"note":"Stop the mic around 3000 ms (manually until G6 adds a debug control). The gateway must log AUDIO STALLED and should receive capture_status broken / capture_gap from the app; it must never emit pause_start for the dead span."}
+{"t_ms":2650,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-7","session_id":"$SESSION","utterance_id":"u-1","text":"Our first customer","final":false,"start_ms":400,"end_ms":2600,"speaker":"wearer","turn_id":1}}
+{"t_ms":6000,"expect":{"status":"Mic disconnected","cue":null}}

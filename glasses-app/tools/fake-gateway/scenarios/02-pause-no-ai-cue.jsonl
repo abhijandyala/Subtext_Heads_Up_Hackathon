@@ -1,0 +1,10 @@
+{"note":"A pause with no AI cue still shows a waiting teammate note, which clears when its substance is spoken."}
+{"t_ms":1500,"from":"telegram","msg":{"v":0,"type":"teammate_note","msg_id":"tn-1","session_id":"$SESSION","note_id":"tg-1","revision":1,"sender":{"presenter_id":"p-adhvik","name":"Adhvik"},"recipient_presenter_id":"p-abhi","text":"Mention the pilot","sent_wall":"$NOW"}}
+{"t_ms":2000,"expect":{"mate":null},"note":"Note is held during speech."}
+{"t_ms":2650,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-2a","session_id":"$SESSION","utterance_id":"u-1","text":"and they renewed for a full year","final":true,"start_ms":800,"end_ms":2600,"speaker":"wearer","turn_id":1}}
+{"t_ms":3600,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-2","session_id":"$SESSION","pause_id":"pz-1","at_ms":3600,"turn_id":1}}
+{"t_ms":3900,"expect":{"cue":null,"mate":"Adhvik · Mention the pilot"}}
+{"t_ms":4500,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-2","session_id":"$SESSION","pause_id":"pz-1","at_ms":4500}}
+{"t_ms":6400,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-2b","session_id":"$SESSION","utterance_id":"u-2","text":"We're also running a pilot with two clinics","final":true,"start_ms":4500,"end_ms":6300,"speaker":"wearer","turn_id":1}}
+{"t_ms":6500,"from":"adhvik","msg":{"v":0,"type":"note_spoken","msg_id":"ns-2","session_id":"$SESSION","note_id":"tg-1","evidence_utterance_id":"u-2"}}
+{"t_ms":6800,"expect":{"mate":null}}
