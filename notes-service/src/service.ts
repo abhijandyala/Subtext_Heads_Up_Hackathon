@@ -2,7 +2,9 @@
 //   lock → database → getMe (token OK?) → this database belongs to this bot?
 //   → deleteWebhook (keeping queued notes) → commands/profile → poll → /health
 import { createHash } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
+import { dirname } from 'node:path'
 import { GrammyError, type Bot } from 'grammy'
 import { createBot } from './bot.ts'
 import { botIdOf, redactor, type Config } from './config.ts'
@@ -37,6 +39,7 @@ export async function startService(
 ): Promise<Service> {
   const redact = redactor(config.token)
   const log = (line: string) => (opts.log ?? console.log)(redact(line))
+  mkdirSync(dirname(config.dbPath), { recursive: true }) // first run: data/ doesn't exist yet
   const release = takeLock(`${config.dbPath}.lock`)
   let store: Store | undefined
   let server: Server | undefined

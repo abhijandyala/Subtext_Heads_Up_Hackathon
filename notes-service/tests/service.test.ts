@@ -174,6 +174,13 @@ describe('notes-service boot', () => {
     await expect(startService(config, { log: () => {} })).rejects.toThrow(/belongs to another bot \(id 777777\)/)
   })
 
+  it('creates the data folder on a first run', async () => {
+    const { config } = await setup()
+    const svc = await startService({ ...config, dbPath: join(config.dbPath, '..', 'fresh', 'data', 'bot.db') }, { log: () => {} })
+    cleanups.push(() => svc.stop())
+    expect(svc.poller.state).not.toBe('conflict')
+  })
+
   it('serves /health', async () => {
     const { tg, boot } = await setup()
     const svc = await boot()
