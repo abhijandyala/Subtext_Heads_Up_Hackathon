@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "secret-scan": "tsx tools/secret-scan.ts"
+    "secret-scan": "tsx tools/secret-scan.ts",
+    "invite": "tsx --disable-warning=ExperimentalWarning tools/invite.ts"
   },
   "dependencies": {
     "@grammyjs/auto-retry": "^2.0.2",

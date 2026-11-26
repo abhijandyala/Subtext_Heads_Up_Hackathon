@@ -68,7 +68,7 @@ describe('notes-service boot', () => {
     tg.text(ADHVIK, '/help')
     tg.text(ADHVIK, 'Mention the pilot')
     await drained(svc, tg, 4)
-    expect(tg.sent.map(s => s.text)).toEqual([copy.welcome, copy.inviteInvalid, copy.help, copy.notPaired])
+    expect(tg.sent.map(s => s.text)).toEqual([copy.welcome, copy.invite.unknown, copy.help, copy.notPaired])
     expect(tg.sent.every(s => s.chat_id === ADHVIK.id)).toBe(true)
   })
 

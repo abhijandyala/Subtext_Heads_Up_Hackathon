@@ -18,9 +18,11 @@ cd notes-service
 npm install
 npm run dev            # dev bot (.env)
 npm run demo           # demo bot (.env.demo)
-npm test               # 36 tests, fake Bot API, no network
+npm test               # 52 tests, fake Bot API, no network
 npm run typecheck
 npm run secret-scan    # no token-shaped string anywhere git can see; .env files ignored
+npm run invite -- --to Abhi --title "Pitch · Speaking cues" [--name Adhvik] [--minutes 15]
+                       # dev stand-in for the phone: prints a single-use invite link (T10 adds the API + QR)
 ```
 `GET http://127.0.0.1:8790/health` returns the bot username, polling state, last update time and the
 number of connected glasses apps (always 0 until T4). It returns 503 if polling has stopped.
@@ -49,13 +51,51 @@ number of connected glasses apps (always 0 until T4). It returns 503 if polling 
 - **Private chats only** for now; group mode is the T15 stretch. Blocking the bot ends that user's
   pairing.
 
+### Pairing (T2)
+1. The speaker makes an invite. The phone will do this in T10; for now, run `npm run invite`.
+   - The token is 22 random base64url characters, which fits Telegram's deep-link rules.
+   - It works **once** and expires after **15 minutes**.
+   - The link is `https://t.me/<bot>?start=<token>`.
+2. The teammate opens the link and Telegram sends `/start <token>`. The bot replies with a card
+   showing:
+   - the **talk title**
+   - **who the notes go to**, and whether they wear the G2
+   - how the teammate's name will look on the lens
+   - **Join** and **Not me** buttons
+   Nothing is paired yet.
+3. **Join** pairs the teammate's Telegram `from.id` with that talk and recipient, and the card turns
+   into "You're in…".
+   - The bot answers every button press before doing anything else, so the teammate never sees a
+     spinner.
+   - The invite is checked again on Join, because the card may have sat for a while. Using it and
+     pairing happen in one transaction.
+4. **Not me** cancels the link, because it reached the wrong person.
+
+Refusals, each with its own plain message ending in "ask the presenter for a new one":
+- an unknown or malformed link
+- an expired link
+- a link that's already been used: whoever used it is told they're already in
+- a cancelled link
+- the second of two people pressing Join on the same link
+
+Other cases:
+- **Re-pairing:** a link for another talk says "Joining moves you to this talk", then "You've left …".
+- **A double press or a redelivered press** pairs once and edits the card once.
+- **The name on the lens** is the speaker's override (`--name`), otherwise the Telegram first name.
+  It is cleaned of control characters and cut to its first word if it is longer than 16 characters.
+- **Blocking the bot** ends the pairing.
+- `removeTeammate()` (for the phone, T10) ends it and tells the teammate politely, once.
+
 ### What the bot does today
-- `/start` with no link: says how to get invited. With a link: says it isn't valid. Real invite
-  checks arrive in T2.
+- `/start` with no link: says how to get invited, or shows the pairing if there is one. With a link:
+  see Pairing above.
 - `/help`: explains notes, how to correct them, and how to withdraw them. It also explains that
   deleting a message does nothing, because Telegram doesn't tell bots about deletions.
-- `/status`, `/withdraw` and any message from someone unpaired: say they aren't paired yet. These
-  get real behaviour in T6, T7 and T3.
+- `/status`: the talk, the recipient and the name on the lens. The note list arrives in T6.
+- `/withdraw`: nothing to withdraw yet (T7).
+- A message from someone unpaired: "You're not paired with a talk yet".
+- A message from a paired teammate before the talk starts: "“<talk>” hasn't started yet". Turning
+  messages into notes is T3.
 - Photos, stickers or voice from a paired teammate get "Text only for now".
 
 ### Data model (T1)

@@ -19,7 +19,31 @@ export const SHORT_DESCRIPTION = 'Live teammate notes on a presenter’s G2 glas
 
 export const copy = {
   welcome: 'Hi! I pass your notes to a presenter’s glasses while they speak.\n\nTo start, open the invite link the presenter sent you.',
-  inviteInvalid: 'That invite link isn’t valid any more. Ask the presenter for a new one.',
+  invite: {
+    unknown: 'That invite link isn’t valid. Ask the presenter for a new one.',
+    expired: 'That invite link has expired (links last 15 minutes). Ask the presenter for a new one.',
+    used: 'That invite link has already been used. Each link works once, so ask the presenter for a new one.',
+    revoked: 'That invite link was cancelled. Ask the presenter for a new one.',
+  },
+  joinButton: 'Join',
+  notMeButton: 'Not me',
+  /** The confirmation card after /start <token>. */
+  inviteCard: (o: { title: string; recipient: string; wearsGlasses: boolean; name: string; replaces: string | null }) =>
+    `${o.title}\n` +
+    `Your notes go to ${o.recipient}${o.wearsGlasses ? ' (wearing G2 glasses)' : ''}.\n\n` +
+    `They appear on the lens at the presenter’s next pause, as “${o.name} · your note”.` +
+    (o.replaces ? `\n\nYou’re currently paired with “${o.replaces}”. Joining moves you to this talk.` : '') +
+    `\n\nPress Join if this is you.`,
+  joined: (o: { title: string; recipient: string; name: string; movedFrom: string | null }) =>
+    `You’re in. Your notes go to ${o.recipient} during “${o.title}”.` +
+    (o.movedFrom ? ` (You’ve left “${o.movedFrom}”.)` : '') +
+    `\n\nDuring the talk, send a short message, for example “Mention the pilot”. ` +
+    `It shows on their glasses as “${o.name} · Mention the pilot” at their next pause.`,
+  alreadyJoined: 'You’ve already joined with this link.',
+  declined: 'OK, you’re not paired, and this link is now cancelled. If that was a mistake, ask the presenter for a new link.',
+  status: (o: { title: string; recipient: string; name: string }) => `You’re paired with “${o.title}”. Your notes go to ${o.recipient}, shown as “${o.name}”.`,
+  notStarted: (title: string) => `“${title}” hasn’t started yet. Send your note once the presenter starts.`,
+  unpaired: (title: string) => `The presenter removed you from “${title}”, so your notes won’t reach them any more. Thanks for helping!`,
   notPaired: 'You’re not paired with a talk yet. Open the invite link the presenter sent you.',
   statusNotPaired: 'You’re not paired with a talk. Open an invite link from the presenter to pair.',
   withdrawNothing: 'You have no notes to withdraw.',

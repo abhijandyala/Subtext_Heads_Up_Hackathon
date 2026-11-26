@@ -11,6 +11,11 @@ export class FakeTelegram {
   readonly calls: Call[] = []
   /** Every message the bot sent, in order. */
   readonly sent: Array<{ chat_id: number; text: string; message_id: number; payload: Record<string, unknown> }> = []
+  /** Every edit the bot made to its own messages, in order. */
+  readonly edits: Array<{ chat_id: number; message_id: number; text: string; payload: Record<string, unknown> }> = []
+  /** Current text and buttons of each bot message, keyed `${chat_id}:${message_id}`. */
+  readonly messages = new Map<string, { text: string; buttons: string[] }>()
+  private nextCallbackId = 1
   /** Answer getUpdates with 409, as Telegram does when a second process polls. */
   conflict = false
   /** Fail the next call to a method once: 429 (with retry_after) or 5xx. */
@@ -61,6 +66,41 @@ export class FakeTelegram {
     const update = { message: { message_id: this.nextMessageId++, date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...from, is_bot: false }, text, entities } }
     const update_id = this.push(update)
     return { update_id, ...update }
+  }
+
+  /** Press an inline button on one of the bot's messages (by its callback data). */
+  press(from: FakeUser, messageId: number, data: string) {
+    const msg = this.messages.get(`${from.id}:${messageId}`)
+    if (!msg) throw new Error(`no bot message ${messageId} in chat ${from.id}`)
+    const update = {
+      callback_query: {
+        id: String(this.nextCallbackId++),
+        from: { ...from, is_bot: false },
+        chat_instance: `ci-${from.id}`,
+        data,
+        message: { message_id: messageId, date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...this.bot }, text: msg.text },
+      },
+    }
+    const update_id = this.push(update)
+    return { update_id, ...update }
+  }
+
+  /** The user blocks the bot (Telegram sends my_chat_member with status "kicked"). */
+  block(from: FakeUser) {
+    return this.push({
+      my_chat_member: {
+        chat: { id: from.id, type: 'private', first_name: from.first_name },
+        from: { ...from, is_bot: false },
+        date: Math.floor(Date.now() / 1000),
+        old_chat_member: { status: 'member', user: { ...this.bot } },
+        new_chat_member: { status: 'kicked', user: { ...this.bot }, until_date: 0 },
+      },
+    })
+  }
+
+  /** Buttons' callback data on a bot message. */
+  buttons(chatId: number, messageId: number) {
+    return this.messages.get(`${chatId}:${messageId}`)?.buttons ?? []
   }
 
   pending() {
@@ -115,12 +155,30 @@ export class FakeTelegram {
         const message_id = this.nextMessageId++
         const chat_id = Number(payload.chat_id)
         this.sent.push({ chat_id, text: String(payload.text), message_id, payload })
+        this.messages.set(`${chat_id}:${message_id}`, { text: String(payload.text), buttons: buttonData(payload.reply_markup) })
         return ok({ message_id, date: Math.floor(Date.now() / 1000), chat: { id: chat_id, type: 'private' }, from: { ...this.bot }, text: payload.text })
+      }
+      case 'editMessageText': {
+        const key = `${payload.chat_id}:${payload.message_id}`
+        const msg = this.messages.get(key)
+        if (!msg) return { status: 400, json: { ok: false, error_code: 400, description: 'Bad Request: message to edit not found' } }
+        const buttons = buttonData(payload.reply_markup)
+        if (msg.text === payload.text && msg.buttons.join() === buttons.join()) {
+          return { status: 400, json: { ok: false, error_code: 400, description: 'Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message' } }
+        }
+        this.messages.set(key, { text: String(payload.text), buttons })
+        this.edits.push({ chat_id: Number(payload.chat_id), message_id: Number(payload.message_id), text: String(payload.text), payload })
+        return ok({ message_id: Number(payload.message_id), date: Math.floor(Date.now() / 1000), chat: { id: Number(payload.chat_id), type: 'private' }, from: { ...this.bot }, text: payload.text })
       }
       default:
         return { status: 400, json: { ok: false, error_code: 400, description: `Bad Request: the fake doesn't know ${method}` } }
     }
   }
+}
+
+function buttonData(markup: unknown): string[] {
+  const rows = (markup as { inline_keyboard?: Array<Array<{ callback_data?: string }>> } | undefined)?.inline_keyboard ?? []
+  return rows.flat().flatMap(b => (b.callback_data ? [b.callback_data] : []))
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
