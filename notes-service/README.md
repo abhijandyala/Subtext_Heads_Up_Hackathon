@@ -18,7 +18,7 @@ cd notes-service
 npm install
 npm run dev            # dev bot (.env)
 npm run demo           # demo bot (.env.demo)
-npm test               # 35 tests, fake Bot API, no network
+npm test               # 36 tests, fake Bot API, no network
 npm run typecheck
 npm run secret-scan    # no token-shaped string anywhere git can see; .env files ignored
 ```
@@ -87,7 +87,8 @@ The rules:
 - The tests kill a writer process with SIGKILL mid-session and check that every note and its state
   survive.
 
-## Not done yet
-T0's real check is still to do: **`npm run dev` replying to `/start` in a real Telegram chat.** It
-needs the bot token, which only you can create. Everything else in T0 and T1 is tested against the
-fake Bot API ([`tools/fake-telegram.ts`](tools/fake-telegram.ts)), which T11 grows into the scripted fake.
+## Checked for real
+T0 ran against real Telegram on Nov 26 with the dev bot **@speaking_cues_dev_bot**. `/start` got a reply,
+and a restart re-handled nothing. Details: [`evidence/t0/`](../evidence/t0/README.md). Everything else is
+tested against the fake Bot API ([`tools/fake-telegram.ts`](tools/fake-telegram.ts)), which T11 grows
+into the scripted fake.
