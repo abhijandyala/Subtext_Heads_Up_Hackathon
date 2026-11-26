@@ -2,7 +2,7 @@
 // machine (G11–G12): every input goes into SessionModel, and the lens shows
 // exactly session.view(). The raw event feed lives on the phone dev panel.
 import { bridgeKindFromUrl, createLensBridge, type MicSource } from './bridge'
-import { normalizeInput } from './input/normalize'
+import { InputAdapter } from './input/adapter'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
 import type { AdhvikToAbhi } from './contract/events'
 import { MicCapture } from './audio/capture'
@@ -122,10 +122,12 @@ gateway.onDevCommand(cmd => handleDev(cmd))
 
 // Gestures during a session (G14 refines focus and the double-tap/click
 // rollback; G15 decides the exit path). Never await in here.
+const input = new InputAdapter()
 bridge.onInput(raw => {
-  const intent = normalizeInput(raw)
+  const intent = input.accept(raw)
   if (!intent) return
-  push(`input ${intent.kind}`)
+  push(`input ${intent.kind}${intent.source !== 'unknown' ? ` (${intent.source})` : ''}`)
+  gateway.sendDevReport('dev_input', { kind: intent.kind, source: intent.source, wall: Date.now(), raw: JSON.parse(JSON.stringify({ sys: raw.sysEvent ?? null, text: raw.textEvent ?? null, list: raw.listEvent ?? null })) })
   const at = performance.now()
   if (intent.kind === 'tap') apply(session.dismiss(at), at)
   else if (intent.kind === 'double_tap') apply(session.recall(at), at)

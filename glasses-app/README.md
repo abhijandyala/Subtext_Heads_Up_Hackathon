@@ -58,6 +58,7 @@ npm run lens:bench         # G10: scheduler bursts + latency, plain and at 83 ms
 npm run gateway -- --sim http://127.0.0.1:9898
 npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 9898
 npm run lens:scenarios [-- 1 4]   # scenarios 1–6: every `expect` checked against the real lens → evidence/g12/
+npm run lens:gestures            # G13: every simulator gesture → exactly one intent → evidence/g13/
 ```
 With a dev gateway the app reports what the glasses show (`dev_lens`), and `/status` lists each
 scenario run's expect results. `?wearer=p-abhi` (or `VITE_WEARER_ID`) limits cues to one presenter.
@@ -70,7 +71,7 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 | Folder | Responsibility | Phase |
 |---|---|---|
 | `src/bridge/` | `LensBridge` interface (`types.ts`), the real SDK implementation (`real.ts`), and an in-memory fake (`fake.ts`). | G1 |
-| `src/input/` | Pure mapping from raw SDK envelopes to intents (tap, double_tap, …). | G1, G13 |
+| `src/input/` | `normalize.ts` raw SDK envelopes → intents; `adapter.ts` duplicate drop + double-after-tap rollback flag. | G1, G13 |
 | `src/contract/` | Event types, binary audio codec, inbound validator, and the sample exchange shared with Adhvik's service (`docs/contract.md`). | G2 |
 | `src/audio/` | `MicCapture` + `CaptureStats` (G4), `AudioTimeline` + `AudioUplink` (G5), `CaptureHealth` (G6), wired by `AudioSession`. | G4–G6 |
 | `src/app/`, `src/dev/` | Phone dev panel; `FaultInjectingBridge` for mic-loss tests. | G4, G6 |

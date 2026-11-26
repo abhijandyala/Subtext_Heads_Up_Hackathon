@@ -95,6 +95,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
   const log = opts.log ?? ((l: string) => console.log(l))
   let defaultScenario = opts.scenario
   const sessions: SessionState[] = []
+  /** Intents the app reported (dev_input), newest last, for gesture checks. */
+  const inputs: Array<{ kind: string; source: string; wall: number; receivedAt: number; raw: unknown }> = []
   if (opts.outDir) mkdirSync(opts.outDir, { recursive: true })
 
   const rel = (s: SessionState) => `+${String(Date.now() - s.startedAt).padStart(6)}ms`
@@ -197,6 +199,13 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         return log('[gw] ! non-JSON text frame')
       }
       // Dev-only side channel: what the app's lens shows right now.
+      if ((parsed as { type?: unknown })?.type === 'dev_input') {
+        const r = parsed as { kind: string; source: string; wall: number; raw: unknown }
+        inputs.push({ kind: r.kind, source: r.source, wall: r.wall, receivedAt: Date.now(), raw: r.raw })
+        if (inputs.length > 200) inputs.shift()
+        log(`[gw] input ${r.kind} (${r.source})`)
+        return
+      }
       if ((parsed as { type?: unknown })?.type === 'dev_lens') {
         const r = parsed as { shown?: Record<string, string | null>; focus?: string | null }
         if (session && r.shown) session.lens = { shown: r.shown, focus: r.focus ?? null, at: Date.now() }
@@ -289,6 +298,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         return send(200, {
           defaultScenario: defaultScenario ?? null,
           speed,
+          inputs: inputs.slice(-50),
           sessions: sessions.map(s => ({
             session_id: s.start.session_id,
             ended: s.ended,

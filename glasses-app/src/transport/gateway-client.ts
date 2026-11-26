@@ -110,7 +110,7 @@ export class GatewayClient {
 
   /** Dev-only report to the fake gateway (not part of the contract), e.g. what
    *  the lens shows, so scenario `expect` lines can be checked live. */
-  sendDevReport(type: 'dev_lens', payload: Record<string, unknown>): boolean {
+  sendDevReport(type: 'dev_lens' | 'dev_input', payload: Record<string, unknown>): boolean {
     if (!this.opts.acceptDevCommands || !this.ws || this.ws.readyState !== WebSocket.OPEN) return false
     this.ws.send(JSON.stringify({ v: CONTRACT_VERSION, type, msg_id: this.nextId(), ...payload }))
     return true

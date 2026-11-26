@@ -66,6 +66,18 @@ Sent through `POST /api/input`; the app logged exactly one event per action:
   the page rebuilds and input keeps working (`evidence/g1/after-reload.png`).
 - This probably also covers an Android WebView cold start mid-session. Unverified on hardware.
 
+## Input adapter — verified (G13)
+`src/input/adapter.ts` (`InputAdapter`, synchronous) sits on top of `normalizeInput`:
+- Drops an exact duplicate (same intent and source) within **100 ms**, for the reported firmware
+  repeat. A different source (ring vs temple) is never a duplicate.
+- A double tap within **350 ms** after a tap is flagged `rollbackTap`, so the app can undo that tap
+  (G14). Only matters on hardware that sends a click before the double.
+- `npm run lens:gestures`: every automation action, three rounds, during a live session →
+  **18/18** produce exactly one correct intent (`evidence/g13/report.md`). Again **no click before a
+  double click** in the simulator. Automation POST → app handler: 1–5 ms.
+- The simulator can't produce firmware duplicates, a click-before-double, or ring input; those
+  paths are unit-tested only (re-check on hardware in G20).
+
 ## Session state and cue rules — verified (G11–G12)
 `src/session/`: `SessionState` is plain JSON (phase, pauses, cue records, note records, hidden
 stack, cooldown times, health). `deriveView(state)` is the only source of the lens view, so the
