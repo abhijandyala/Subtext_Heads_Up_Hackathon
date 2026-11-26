@@ -23,6 +23,9 @@ import { deriveView, visibleMainCue, visibleNote, visibleStatusCue } from './der
 import { initialState, isVisibleCue, type CueRecord, type LinkState, type NoteRecord, type SessionState } from './state'
 
 export const REPEAT_COOLDOWN_MS = 30_000
+/** A pause_start this far behind our audio clock is over by now (G17): after
+ *  an outage, Adhvik's backlog must not open a pause and show its cues. */
+export const LATE_PAUSE_MS = 2500
 const MAX_CLOSED_PAUSES = 50
 const MAX_RECORDS = 300
 const MAX_HIDDEN = 20
@@ -85,6 +88,25 @@ export class SessionModel {
     return [{ type: 'phase', target: 'session', id: s.session_id ?? undefined, detail: 'ended' }]
   }
 
+  /** After an app restart mid-session (G16): continue from a persisted
+   *  snapshot. Messages may have been missed while the app was down (a
+   *  cue_clear, a pause_end), so no cue is trusted: everything that was
+   *  waiting, shown or hidden becomes stale and the lens starts clean. Teammate
+   *  notes stay (they're ours); the open pause is over. */
+  restore(snapshot: SessionState, nowMs: number): Change[] {
+    const out: Change[] = []
+    const keep = this.state
+    this.state = { ...structuredClone(snapshot), link: keep.link, capture: 'ok' }
+    const s = this.state
+    if (s.open_pause) this.closePause(s.open_pause.start_ms)
+    for (const c of s.cues) if (this.isLive(c)) this.makeStale(c, 'app restarted; may have missed updates', nowMs, out)
+    s.hidden = s.hidden.filter(h => h.kind === 'note')
+    s.last_dismiss = null
+    for (const n of s.notes) if (n.delivery === 'shown') n.delivery = 'queued'
+    out.push({ type: 'phase', target: 'session', id: s.session_id ?? undefined, detail: `restored (${s.phase})` })
+    return out
+  }
+
   setCapture(capture: SessionState['capture']) {
     this.state.capture = capture
   }
@@ -113,7 +135,9 @@ export class SessionModel {
 
   // ---- inbound ---------------------------------------------------------------
 
-  receive(m: AdhvikToAbhi, nowMs: number): Change[] {
+  /** `audioMs` = the app's current position on the audio timeline (ms since
+   *  Start); when given, pauses that are already over are not opened. */
+  receive(m: AdhvikToAbhi, nowMs: number, audioMs?: number): Change[] {
     const s = this.state
     const out: Change[] = []
     if ('session_id' in m && m.session_id !== s.session_id) return [{ type: 'ignored', target: 'session', detail: `${m.type} for another session` }]
@@ -130,6 +154,19 @@ export class SessionModel {
         this.goLive(out)
         if (s.open_pause) this.closePause(m.at_ms)
         this.advanceTurn(m.turn_id, nowMs, out)
+        if (audioMs !== undefined && audioMs - m.at_ms > LATE_PAUSE_MS) {
+          // The pause happened, but long ago (backlog after an outage). Apply
+          // what it implies (older turns are done) without showing anything.
+          s.pauses.push({ pause_id: m.pause_id, turn_id: m.turn_id, start_ms: m.at_ms, end_ms: m.at_ms, shown: [], dismissed: [] })
+          if (s.pauses.length > MAX_CLOSED_PAUSES) s.pauses.shift()
+          out.push({ type: 'ignored', target: 'pause', id: m.pause_id, detail: `late by ${Math.round(audioMs - m.at_ms)} ms, not opened` })
+          for (const c of s.cues) {
+            if (!this.isLive(c)) continue
+            if (c.line === 'main' && c.turn_id < s.turn) this.makeStale(c, `older turn ${c.turn_id} < ${s.turn}`, nowMs, out)
+            else if (c.state === 'pending' && c.pause_id === m.pause_id) this.makeStale(c, `its pause ${m.pause_id} is over`, nowMs, out)
+          }
+          return out
+        }
         s.open_pause = { pause_id: m.pause_id, turn_id: m.turn_id, start_ms: m.at_ms, end_ms: null, shown: [], dismissed: [] }
         out.push({ type: 'pause', target: 'pause', id: m.pause_id, detail: `start (turn ${m.turn_id})` })
         // Rule 3: anything from an older turn can't be needed now, including

@@ -1,13 +1,19 @@
 // App-side connection to Adhvik's service (or the fake gateway).
 // Validates inbound messages, drops duplicate msg_ids, and owns the
-// session_start / session_end handshake. Reconnect logic arrives in G17.
+// session_start / session_end handshake.
+//
+// G17: when the socket drops (not closed by us), it reconnects with backoff
+// (250 ms doubling to 2 s: a talk can't wait long). On the new socket it re-announces a running
+// session (session_start with the same session_id and resumed: 'reconnect')
+// before anything else, so the audio and messages that follow land in the
+// right session. msg_id dedupe survives reconnects.
 import { CONTRACT_VERSION, type AbhiToAdhvik, type AdhvikToAbhi, type TeammateNote } from '../contract/events'
 import { validateInbound, validateMessage } from '../contract/validate'
 
 export type ConnectionState = 'idle' | 'connecting' | 'open' | 'closed' | 'error'
 
 /** Dev-only remote control from the fake gateway (not part of the contract). */
-export const DEV_COMMANDS = ['start', 'start_phone', 'end', 'mic_fault_on', 'mic_fault_off', 'mic_hard_stop', 'mic_restart', 'stats'] as const
+export const DEV_COMMANDS = ['start', 'start_phone', 'end', 'mic_fault_on', 'mic_fault_off', 'mic_hard_stop', 'mic_restart', 'stats', 'reload', 'sim_fg_exit', 'sim_fg_enter'] as const
 export type DevCommand = (typeof DEV_COMMANDS)[number]
 
 export interface GatewayClientOptions {
@@ -16,6 +22,8 @@ export interface GatewayClientOptions {
   acceptTeammateNotes?: boolean
   /** Accept `{type:'dev', cmd}` remote-control messages. Fake gateway only. */
   acceptDevCommands?: boolean
+  /** Reconnect after an unexpected close. Default on. */
+  reconnect?: false | { initialMs?: number; maxMs?: number }
   /** Inject for tests; defaults to the global WebSocket. */
   WebSocketImpl?: typeof WebSocket
   log?: (line: string) => void
@@ -32,6 +40,15 @@ export class GatewayClient {
   private counter = 0
   private seen = new Set<string>()
   private ended = false
+  private closedByUs = false
+  private everOpened = false
+  private attempts = 0
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private start: { talkId: string; micSource: 'glasses' | 'phone'; startedWall: string } | null = null
+  private pendingResume: 'app_restart' | null = null
+  private devQueue: string[] = []
+  /** Successful reconnects so far (for logs and tests). */
+  reconnects = 0
   private messageListeners = new Set<Listener<AdhvikToAbhi>>()
   private noteListeners = new Set<Listener<TeammateNote>>()
   private stateListeners = new Set<Listener<ConnectionState>>()
@@ -45,41 +62,90 @@ export class GatewayClient {
     this.log = opts.log ?? (line => console.log(line))
   }
 
+  /** First connection. Rejects if it fails, but keeps retrying in the
+   *  background (unless reconnect is off), so the app comes online later. */
   connect(): Promise<void> {
+    this.closedByUs = false
+    return this.openSocket()
+  }
+
+  private openSocket(): Promise<void> {
     const Impl = this.opts.WebSocketImpl ?? globalThis.WebSocket
     this.setState('connecting')
     return new Promise((resolve, reject) => {
       const ws = new Impl(this.url)
       ws.binaryType = 'arraybuffer'
       this.ws = ws
+      let opened = false
       ws.onopen = () => {
+        opened = true
+        this.attempts = 0
+        if (this.everOpened) this.reconnects += 1
+        const isReconnect = this.everOpened
+        this.everOpened = true
+        // Re-announce a running session before anything else is sent.
+        if (this.sessionId && !this.ended && (isReconnect || this.pendingResume)) this.sendStart(this.pendingResume ?? 'reconnect')
+        this.pendingResume = null
+        this.flushDev()
         this.setState('open')
         resolve()
       }
       ws.onerror = () => {
-        this.setState('error')
-        reject(new Error(`cannot reach gateway at ${this.url}`))
+        if (!opened) reject(new Error(`cannot reach gateway at ${this.url}`))
       }
-      ws.onclose = () => this.setState('closed')
+      ws.onclose = () => {
+        if (this.ws !== ws) return
+        this.setState(opened ? 'closed' : 'error')
+        this.scheduleReconnect()
+      }
       ws.onmessage = ev => this.receive(ev.data)
     })
+  }
+
+  private scheduleReconnect() {
+    if (this.closedByUs || this.opts.reconnect === false || this.retryTimer) return
+    const cfg = this.opts.reconnect || {}
+    const delay = Math.min(cfg.maxMs ?? 2000, (cfg.initialMs ?? 250) * 2 ** this.attempts)
+    this.attempts += 1
+    this.log(`[gateway] reconnecting in ${delay} ms (attempt ${this.attempts})`)
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      this.openSocket().catch(() => {})
+    }, delay)
   }
 
   /** Sends session_start. Call once per Start press. */
   startSession(talkId: string, micSource: 'glasses' | 'phone' = 'glasses'): string {
     this.sessionId = `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
     this.ended = false
+    this.start = { talkId, micSource, startedWall: new Date().toISOString() }
+    this.sendStart()
+    return this.sessionId
+  }
+
+  /** After an app restart mid-session (G16): continue the persisted session.
+   *  Announced now if connected, otherwise as soon as the socket opens. */
+  resumeSession(sessionId: string, talkId: string, micSource: 'glasses' | 'phone', startedWall: string) {
+    this.sessionId = sessionId
+    this.ended = false
+    this.start = { talkId, micSource, startedWall }
+    if (this.isOpen()) this.sendStart('app_restart')
+    else this.pendingResume = 'app_restart'
+  }
+
+  private sendStart(resumed?: 'reconnect' | 'app_restart') {
+    if (!this.sessionId || !this.start) return
     this.send({
       v: CONTRACT_VERSION,
       type: 'session_start',
       msg_id: this.nextId(),
-      talk_id: talkId,
+      talk_id: this.start.talkId,
       session_id: this.sessionId,
-      started_wall: new Date().toISOString(),
+      started_wall: this.start.startedWall,
       audio: { encoding: 's16le', sample_rate: 16000, channels: 1 },
-      mic_source: micSource,
+      mic_source: this.start.micSource,
+      ...(resumed ? { resumed } : {}),
     })
-    return this.sessionId
   }
 
   /** Idempotent: a second End is a no-op, as the contract requires. */
@@ -111,9 +177,20 @@ export class GatewayClient {
   /** Dev-only report to the fake gateway (not part of the contract), e.g. what
    *  the lens shows, so scenario `expect` lines can be checked live. */
   sendDevReport(type: 'dev_lens' | 'dev_input', payload: Record<string, unknown>): boolean {
-    if (!this.opts.acceptDevCommands || !this.ws || this.ws.readyState !== WebSocket.OPEN) return false
-    this.ws.send(JSON.stringify({ v: CONTRACT_VERSION, type, msg_id: this.nextId(), ...payload }))
+    if (!this.opts.acceptDevCommands) return false
+    const json = JSON.stringify({ v: CONTRACT_VERSION, type, msg_id: this.nextId(), wall: Date.now(), ...payload })
+    if (!this.isOpen()) {
+      // Kept through an outage so the dev gateway can check what the lens showed meanwhile.
+      this.devQueue.push(json)
+      if (this.devQueue.length > 300) this.devQueue.shift()
+      return false
+    }
+    this.ws!.send(json)
     return true
+  }
+
+  private flushDev() {
+    for (const json of this.devQueue.splice(0)) this.ws?.send(json)
   }
 
   sendAudio(frame: Uint8Array): boolean {
@@ -137,6 +214,9 @@ export class GatewayClient {
   }
 
   close() {
+    this.closedByUs = true
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
     this.ws?.close()
   }
 

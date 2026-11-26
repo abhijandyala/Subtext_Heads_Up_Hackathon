@@ -16,7 +16,8 @@ export type ExitAction =
   | 'open_exit_dialog' // double tap on idle/ended: call shutDownPageContainer(1)
   | 'dialog_shown' // fg_enter while the dialog is up: nothing to do
   | 'dialog_cancelled' // "No": back to the app as it was
-  | 'shutdown' // the app is closing: end the session, stop the mic, close the socket
+  | 'shutdown' // the wearer is closing the app: end the session, stop the mic, close the socket
+  | 'crashed' // abnormal exit: save the session so the next start resumes it (G16)
   | 'backgrounded' // real foreground exit (G16 marks a capture gap)
   | 'foregrounded' // real foreground enter (G16 re-arms the mic)
   | 'none'
@@ -52,10 +53,14 @@ export class ExitFlow {
         }
         return 'backgrounded'
       case 'system_exit':
-      case 'abnormal_exit':
         this.exiting = false
         this.closed = true
         return 'shutdown'
+      case 'abnormal_exit':
+        // Not the wearer's choice: keep the session resumable instead of ending it.
+        this.exiting = false
+        this.closed = true
+        return 'crashed'
       default:
         return 'none'
     }

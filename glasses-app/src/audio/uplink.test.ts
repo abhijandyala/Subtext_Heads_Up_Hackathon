@@ -132,3 +132,45 @@ describe('AudioUplink', () => {
     expect(kinds).toEqual(['audio', 'audio', 'capture_status', 'audio'])
   })
 })
+
+describe('AudioUplink across a dropped socket (G17)', () => {
+  it('resends the last 2 s with original seq, before frames queued during the outage', () => {
+    const sink = new FakeSink()
+    const tl = new AudioTimeline(T0)
+    let now = 0
+    const up = new AudioUplink(sink, 's-1', { now: () => now })
+    for (let i = 0; i < 30; i++) {
+      now = 100 + i * 100
+      const pcm = synthPcm(100)
+      up.enqueueFrame(tl.place(pcm, now), pcm, meta)
+    }
+    sink.open = false // the socket dies; frames 25..29 might not have arrived
+    for (let i = 30; i < 40; i++) {
+      now = 100 + i * 100
+      const pcm = synthPcm(100)
+      up.enqueueFrame(tl.place(pcm, now), pcm, meta)
+    }
+    expect(sink.frames()).toHaveLength(30)
+    sink.open = true
+    up.socketReopened()
+    const seqs = sink.frames().slice(30).map(f => f.seq)
+    // frames sent in the 2 s before the socket died (sent at 1000..3000 ms = seq 9..29)
+    // again, then the 10 queued during the outage
+    expect(seqs).toEqual([...Array(21).keys()].map(i => i + 9).concat([...Array(10).keys()].map(i => i + 30)))
+    expect(up.stats).toMatchObject({ resent: 21, dropped: 0, gapsReported: 0 })
+  })
+
+  it('continues numbering after an app restart', () => {
+    const sink = new FakeSink()
+    const tl = new AudioTimeline(T0)
+    tl.resumeAt(5000, 2, 'app_restarted')
+    const up = new AudioUplink(sink, 's-1')
+    up.resumeFrom(150, 2)
+    const pcm = synthPcm(100)
+    const placement = tl.place(pcm, 9000)
+    up.enqueueFrame(placement, pcm, meta)
+    expect(placement).toMatchObject({ segmentId: 3, gap: { fromMs: 5000, toMs: 8900, reason: 'app_restarted' } })
+    expect(sink.gaps()[0]).toMatchObject({ from_ms: 5000, to_ms: 8900, reason: 'app_restarted' })
+    expect(sink.frames()[0]).toMatchObject({ seq: 150, segment: 3 })
+  })
+})

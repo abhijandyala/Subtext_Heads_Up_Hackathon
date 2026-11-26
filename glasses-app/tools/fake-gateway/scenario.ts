@@ -17,6 +17,9 @@ export type ScenarioLine =
   | { kind: 'expect'; t_ms: number; expect: Expectation; note?: string }
   /** Remote-controls the app (dev only), e.g. "mic_fault_on" or "end". */
   | { kind: 'dev'; t_ms: number; cmd: string; note?: string }
+  /** The gateway drops the app's socket and refuses connections for `ms`;
+   *  messages due meanwhile are held and sent late, after the app reconnects. */
+  | { kind: 'outage'; t_ms: number; ms: number; note?: string }
 
 export interface Scenario {
   id: string // "01"
@@ -71,6 +74,8 @@ export function loadScenario(ref: string, dir = SCENARIO_DIR): Scenario {
         lines.push({ kind: 'gesture', t_ms, gesture: raw.gesture as Gesture, note })
       } else if (raw.expect) {
         lines.push({ kind: 'expect', t_ms, expect: raw.expect as Expectation, note })
+      } else if (typeof raw.outage_ms === 'number') {
+        lines.push({ kind: 'outage', t_ms, ms: raw.outage_ms, note })
       } else if (typeof raw.dev === 'string') {
         lines.push({ kind: 'dev', t_ms, cmd: raw.dev, note })
       } else {
@@ -83,12 +88,15 @@ export function loadScenario(ref: string, dir = SCENARIO_DIR): Scenario {
 }
 
 /** Fill placeholders and make msg_ids unique per run, so replaying a scenario
- *  twice in one session isn't swallowed by the receiver's msg_id dedupe. */
-export function bindMessage(msg: ContractMessage, sessionId: string, runId: string, now = new Date()): ContractMessage {
+ *  twice in one session isn't swallowed by the receiver's msg_id dedupe.
+ *  `offsetMs` moves audio-timeline fields (at_ms, start_ms, end_ms) from
+ *  scenario time to session time, for scenarios played mid-session. */
+export function bindMessage(msg: ContractMessage, sessionId: string, runId: string, now = new Date(), offsetMs = 0): ContractMessage {
   const json = JSON.stringify(msg)
     .replaceAll('"$SESSION"', JSON.stringify(sessionId))
     .replaceAll('"$NOW"', JSON.stringify(now.toISOString()))
-  const bound = JSON.parse(json) as ContractMessage
+  const bound = JSON.parse(json) as ContractMessage & Record<string, unknown>
   bound.msg_id = `${runId}:${bound.msg_id}`
+  if (offsetMs) for (const f of ['at_ms', 'start_ms', 'end_ms']) if (typeof bound[f] === 'number') bound[f] = (bound[f] as number) + offsetMs
   return bound
 }

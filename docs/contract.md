@@ -64,6 +64,22 @@ codec, `validate.ts` runtime checks, `samples/first-customer-48h.jsonl` sample e
 | `service_status` | live | `degraded` or `down`. The app shows a visible degraded state instead of pretending. |
 | `session_review` | after End | Transcript, gaps and debrief. Every item links to `utterance_ids` and/or `sources`. |
 
+## 4b. Reconnects and restarts (added Nov 26, G16–G17)
+- **Same session, new socket.** After a dropped connection, or after the app restarts mid-session,
+  the app sends `session_start` again with the **same `session_id`** and
+  `resumed: "reconnect" | "app_restart"`. Please treat it as "this socket now carries that session",
+  not as a new session.
+- **Audio resend.** After a reconnect the app resends the last ~2 s of frames with their **original
+  `seq`**, because frames written to a dying socket may never arrive. **Receivers ignore audio
+  frames whose `seq` they already have.** After an app restart, `seq` jumps by 50, because the saved
+  position may be up to a second old.
+- **Missing audio** is always reported with `capture_gap`. The new reason `app_restarted` covers a
+  restart; `network` and `queue_overflow` cover an outage longer than the app's 10 s buffer.
+- **Your messages during an outage:** if you send them late after a reconnect, the app drops
+  anything stale. That covers a cue for an older turn, a `pause_start` whose `at_ms` is more than
+  **2.5 s** behind the app's audio clock, and that pause's cues. A late pause still retires older-turn
+  cues.
+
 ## 5. Binary audio frame
 32-byte little-endian header, then PCM s16le 16 kHz mono (normally 3,200 bytes = 100 ms).
 
@@ -137,6 +153,10 @@ goes backwards. Adhvik can use the same file as a replay fixture.
    `speaker_role` and `direction` hints?
 6. **`ui_feedback`:** useful for ranking, or should we drop it?
 7. **Anything missing** for timing warnings, handoffs, or Q&A answers?
+8. **Reconnects (§4b):** OK to resume a session with `session_start` + `resumed`, and to dedupe audio
+   by `seq`? Will you hold your messages during an outage and send them on reconnect, or drop them?
+9. **`pause_start.at_ms`:** is it the start of the silence or the moment you decided? The app treats a
+   pause more than 2.5 s behind its audio clock as over.
 
 ## 9. Changing the contract
 Changes to message meanings, cue IDs or timing ownership need both of us. Bump `v` on breaking

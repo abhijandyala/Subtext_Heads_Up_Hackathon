@@ -41,10 +41,12 @@ function replay(ref: string) {
   return { sc, results }
 }
 
-// Every scenario with expect lines and no dev remote-control (07/08 are mic tests).
+// Every scenario with expect lines and no dev remote-control or outage
+// (07/08 are mic tests; 10 needs a real socket: tests/network-loss.test.ts
+// and the simulator run).
 const CUE_SCENARIOS = listScenarioFiles().filter(f => {
   const lines = loadScenario(f.slice(0, 2)).lines
-  return lines.some(l => l.kind === 'expect') && !lines.some(l => l.kind === 'dev')
+  return lines.some(l => l.kind === 'expect') && !lines.some(l => l.kind === 'dev' || l.kind === 'outage')
 })
 
 describe('cue and gesture scenarios through the session model', () => {

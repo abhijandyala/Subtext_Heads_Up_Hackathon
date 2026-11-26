@@ -4,6 +4,7 @@
 import { bridgeKindFromUrl, createLensBridge, type MicSource } from './bridge'
 import { DOUBLE_AFTER_TAP_MS, InputAdapter } from './input/adapter'
 import { ExitFlow } from './session/exit'
+import { RESUME_SEQ_MARGIN, SessionStore, type PersistedSession } from './session/persist'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
 import type { AdhvikToAbhi } from './contract/events'
 import { MicCapture } from './audio/capture'
@@ -19,6 +20,7 @@ const params = new URLSearchParams(location.search)
 const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session'
 const AUTOSTART = params.get('autostart') !== '0'
 const STATS_EVERY_MS = 2000
+const TALK_ID = 'talk-demo'
 /** Presenter wearing these glasses. Set by prep (section 3); null = accept all cues. */
 const WEARER = params.get('wearer') ?? import.meta.env.VITE_WEARER_ID ?? null
 
@@ -59,6 +61,7 @@ function apply(changes: Change[], requestedAt?: number) {
     }
   }
   render(requestedAt)
+  persist()
 }
 
 function push(line: string) {
@@ -95,7 +98,14 @@ const panel = mountDevPanel(document.getElementById('app')!, {
 
 // ---- gateway -----------------------------------------------------------------
 const gateway = new GatewayClient(GATEWAY_URL, { acceptTeammateNotes: true, acceptDevCommands: true })
+let wasOpen = false
 gateway.onState(state => {
+  // G17: the socket came back mid-session: resend audio that may have died with the old one.
+  if (state === 'open' && !wasOpen && audio && gateway.reconnects > 0) {
+    audio.socketReopened()
+    push(`gateway reconnected (#${gateway.reconnects}); session resumed`)
+  }
+  wasOpen = state === 'open'
   header = `gateway: ${state}${gateway.sessionId ? ` · ${gateway.sessionId}` : ''}`
   panel.setStatus(header)
   session.setLink(state)
@@ -105,7 +115,7 @@ gateway.onState(state => {
 gateway.onMessage(m => {
   const at = performance.now()
   push(describe(m))
-  apply(session.receive(m, at), at)
+  apply(session.receive(m, at, audio?.elapsedMs(at)), at)
 })
 gateway.onTeammateNote(n => {
   const at = performance.now()
@@ -157,14 +167,30 @@ bridge.onInput(raw => {
     case 'fg_enter':
     case 'fg_exit':
     case 'system_exit':
-    case 'abnormal_exit': {
-      const action = exitFlow.lifecycle(intent.kind)
-      push(`lifecycle ${intent.kind} → ${action}`)
-      if (action === 'shutdown') void shutdown()
-      return
-    }
+    case 'abnormal_exit':
+      return lifecycle(intent.kind)
   }
 })
+
+/** Foreground/exit events (G15–G16). Also reachable by dev command, since the
+ *  simulator's automation API can't send them. */
+function lifecycle(kind: 'fg_enter' | 'fg_exit' | 'system_exit' | 'abnormal_exit') {
+  const action = exitFlow.lifecycle(kind)
+  push(`lifecycle ${kind} → ${action}`)
+  switch (action) {
+    case 'shutdown':
+      return void shutdown()
+    case 'backgrounded':
+    case 'crashed':
+      // Android may suspend or kill us next: make sure the host copy is current.
+      return persist(true)
+    case 'foregrounded':
+      // The host may have stopped our audio push; re-enable it and let the
+      // timeline report any span that went missing as app_backgrounded.
+      audio?.foregrounded()
+      return
+  }
+}
 
 /** The app is closing (exit dialog "Yes", system menu Close, or a crash
  *  report): end the session so audio is finished and never left running. */
@@ -180,6 +206,59 @@ const mic = new MicCapture(bridge)
 let sessionStartedAt: number | null = null
 let audio: AudioSession | null = null
 let statsTimer: ReturnType<typeof setInterval> | null = null
+let startedWallMs = 0
+let micSource: MicSource = 'glasses'
+let saveTimer: ReturnType<typeof setInterval> | null = null
+
+// ---- persistence (G16) --------------------------------------------------------
+const store = new SessionStore(bridge)
+
+/** Save the running session (cheap; the host copy is throttled to 1/s). */
+function persist(force = false) {
+  if (!audio || !gateway.sessionId) return
+  const phase = session.state.phase
+  if (phase !== 'armed' && phase !== 'live') return
+  store.save(
+    { session_id: gateway.sessionId, talk_id: TALK_ID, mic_source: micSource, started_wall_ms: startedWallMs, audio: audio.progress(), model: session.snapshot() },
+    { force },
+  )
+}
+
+function makeAudioSession(sessionId: string, startedAt: number) {
+  return new AudioSession(mic, gateway, sessionId, startedAt, {
+    onStatus: () => updateStatusLine(),
+    onHealthEvent: e => {
+      if (e.type === 'broken') push(`mic BROKEN (${e.reason})`)
+      if (e.type === 'resumed') push(`mic resumed after ${Math.round(e.at - e.brokenAt)}ms`)
+      if (e.type === 'rearm') push(`re-arming mic #${e.attempt}`)
+    },
+  })
+}
+
+function sessionRunning() {
+  panel.setRunning(true)
+  statsTimer = setInterval(reportStats, STATS_EVERY_MS)
+  // Audio progress moves every frame; keep the saved copy within ~1 s.
+  saveTimer = setInterval(() => persist(), 1000)
+}
+
+/** The app restarted mid-session (reload, Android cold start, crash): carry on
+ *  with the same session_id. The missing span is reported as app_restarted;
+ *  cues from before are not trusted (the model starts the lens clean). */
+async function resume(saved: PersistedSession) {
+  const elapsed = Date.now() - saved.started_wall_ms
+  micSource = saved.mic_source
+  startedWallMs = saved.started_wall_ms
+  gateway.resumeSession(saved.session_id, saved.talk_id, saved.mic_source, new Date(saved.started_wall_ms).toISOString())
+  sessionStartedAt = performance.now() - elapsed
+  audio = makeAudioSession(saved.session_id, sessionStartedAt)
+  audio.resumeFrom(saved.audio, RESUME_SEQ_MARGIN)
+  apply(session.restore(saved.model, performance.now()))
+  const ok = await audio.start(saved.mic_source)
+  push(`session ${saved.session_id} RECOVERED after restart (${Math.round(elapsed / 1000)} s since Start, audio saved to ${saved.audio.endMs} ms) · mic ${ok ? 'on' : 'FAILED'}`)
+  render()
+  sessionRunning()
+}
 
 mic.onFrame(frame => panel.setLevel(Math.max(-60, levelOf(frame.pcm))))
 
@@ -214,22 +293,16 @@ function reportStats(session: AudioSession | null = audio) {
 async function start(source: MicSource = 'glasses') {
   if (audio) return
   if (gateway.state !== 'open') return push('cannot start: gateway not connected')
-  const sessionId = gateway.startSession('talk-demo', source)
+  const sessionId = gateway.startSession(TALK_ID, source)
   sessionStartedAt = performance.now()
-  audio = new AudioSession(mic, gateway, sessionId, sessionStartedAt, {
-    onStatus: () => updateStatusLine(),
-    onHealthEvent: e => {
-      if (e.type === 'broken') push(`mic BROKEN (${e.reason})`)
-      if (e.type === 'resumed') push(`mic resumed after ${Math.round(e.at - e.brokenAt)}ms`)
-      if (e.type === 'rearm') push(`re-arming mic #${e.attempt}`)
-    },
-  })
+  startedWallMs = Date.now()
+  micSource = source
+  audio = makeAudioSession(sessionId, sessionStartedAt)
   apply(session.start(sessionId))
   const ok = await audio.start(source)
   push(ok ? `session started · ${source} mic on` : `session started · ${source} mic FAILED`)
   render()
-  panel.setRunning(true)
-  statsTimer = setInterval(reportStats, STATS_EVERY_MS)
+  sessionRunning()
 }
 
 async function end() {
@@ -237,6 +310,8 @@ async function end() {
   const current = audio
   audio = null
   const atMs = current.elapsedMs() // End pressed now
+  if (saveTimer) clearInterval(saveTimer)
+  store.clear() // ended: nothing to resume
   const { drained } = await current.stop()
   if (statsTimer) clearInterval(statsTimer)
   reportStats(current)
@@ -291,19 +366,30 @@ function handleDev(cmd: DevCommand) {
       return void mic.rearm().then(ok => push(`dev: mic re-armed (${ok})`))
     case 'stats':
       return reportStats()
+    case 'reload':
+      // G16 test: a forced reload mid-session, like an Android WebView cold start.
+      persist(true)
+      return location.reload()
+    case 'sim_fg_exit':
+      return lifecycle('fg_exit')
+    case 'sim_fg_enter':
+      return lifecycle('fg_enter')
   }
 }
 
 // ---- boot --------------------------------------------------------------------
+const saved = await store.load()
 try {
   await gateway.connect()
-  if (AUTOSTART) await start('glasses')
 } catch (err) {
+  // Keeps retrying in the background (G17); the lens says "Service offline" meanwhile.
   header = `gateway offline (${GATEWAY_URL})`
   panel.setStatus(header)
   session.setLink('error')
   render()
   console.warn('[app]', (err as Error).message)
 }
+if (saved) await resume(saved)
+else if (AUTOSTART && gateway.state === 'open') await start('glasses')
 
 if (bridge.kind === 'fake') (globalThis as Record<string, unknown>).__lens = bridge

@@ -15,23 +15,40 @@ export class AudioStats {
   segments = new Set<number>()
   issues: AudioIssue[] = []
   lastFrameAt: number | null = null
+  /** Frames whose seq we already had (the app resends ~2 s after a reconnect). Ignored. */
+  duplicates = 0
+  /** seq numbers skipped on purpose after an app restart (allowJump). */
+  seqSkipped = 0
+  private jumpAllowed = false
   private lastSeq: number | null = null
   private expectedOffset: number | null = null
   private lastSegment: number | null = null
   /** sample offset → PCM chunk, for gap-aware WAV output */
   private chunks: Array<{ offset: number; pcm: Uint8Array }> = []
 
+  /** After an app restart the app continues seq with a safety margin. */
+  allowJump() {
+    this.jumpAllowed = true
+  }
+
   add(frame: DecodedAudioFrame, now = Date.now()) {
+    this.lastFrameAt = now
+    // Contract: receivers ignore audio frames whose seq they already have.
+    if (this.lastSeq !== null && frame.seq <= this.lastSeq) {
+      this.duplicates += 1
+      return
+    }
     this.frames += 1
     this.bytes += frame.pcm.length
     this.segments.add(frame.segmentId)
-    this.lastFrameAt = now
 
     if (this.lastSeq !== null) {
-      if (frame.seq === this.lastSeq) this.issues.push({ kind: 'seq_repeat', atSeq: frame.seq, detail: 'duplicate seq' })
-      else if (frame.seq !== this.lastSeq + 1)
-        this.issues.push({ kind: 'seq_gap', atSeq: frame.seq, detail: `expected ${this.lastSeq + 1}` })
+      if (frame.seq !== this.lastSeq + 1) {
+        if (this.jumpAllowed) this.seqSkipped += frame.seq - this.lastSeq - 1
+        else this.issues.push({ kind: 'seq_gap', atSeq: frame.seq, detail: `expected ${this.lastSeq + 1}` })
+      }
     }
+    this.jumpAllowed = false
     // Offset jumps are only legitimate when a new segment starts (after a reported gap).
     if (this.expectedOffset !== null && frame.segmentId === this.lastSegment) {
       if (frame.sampleOffset > this.expectedOffset)
@@ -64,7 +81,7 @@ export class AudioStats {
 
   summary(): string {
     const missingMs = Math.round(this.timelineMs - this.audioMs - this.leadInMs)
-    return `frames=${this.frames} audio=${(this.audioMs / 1000).toFixed(1)}s timeline=${(this.timelineMs / 1000).toFixed(1)}s lead-in=${Math.round(this.leadInMs)}ms gaps=${missingMs}ms segments=${this.segments.size} issues=${this.issues.length}`
+    return `frames=${this.frames} audio=${(this.audioMs / 1000).toFixed(1)}s timeline=${(this.timelineMs / 1000).toFixed(1)}s lead-in=${Math.round(this.leadInMs)}ms gaps=${missingMs}ms segments=${this.segments.size} issues=${this.issues.length}${this.duplicates ? ` resent-dupes=${this.duplicates}` : ''}${this.seqSkipped ? ` seq-skipped=${this.seqSkipped}` : ''}`
   }
 
   /** Mono s16le WAV on the session timeline; gaps are written as silence. */

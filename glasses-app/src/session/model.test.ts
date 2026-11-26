@@ -605,3 +605,56 @@ describe('G14 one intent: a click sent before a double tap is undone', () => {
     expect(m.view().cue).toBeNull()
   })
 })
+
+describe('G17 late messages after an outage', () => {
+  it('does not open a pause that is already over, and drops its cues', () => {
+    const m = live()
+    m.receive(cue('c1', { pause_id: 'p1' }), 0, 9000)
+    m.receive(pause('p1', 1, 4000), 0, 9000) // 5 s late
+    expect(m.state.open_pause).toBeNull()
+    expect(m.view().cue).toBeNull()
+    expect(m.state.cues[0].state).toBe('stale')
+    m.receive(pauseEnd('p1', 5000), 0, 9000)
+    expect(m.view().cue).toBeNull()
+  })
+
+  it('a late pause of a newer turn still retires the old cue on the lens', () => {
+    const m = live()
+    m.receive(cue('c1'), 0, 1000)
+    m.receive(pause('p1', 1, 1000), 0, 1100)
+    expect(m.view().cue).toBe('text of c1')
+    m.receive(speech(2, 'other'), 0, 2000)
+    m.receive(cue('late', { turn_id: 1, text: 'late answer' }), 0, 8000)
+    m.receive(pause('p2', 2, 4000), 0, 8000)
+    expect(m.view().cue).toBeNull()
+    expect(m.state.cues.map(c => c.state)).toEqual(['stale', 'stale'])
+  })
+
+  it('a timely pause (within 2.5 s) opens as usual', () => {
+    const m = live()
+    m.receive(cue('c1'), 0, 3000)
+    m.receive(pause('p1', 1, 1000), 0, 3000)
+    expect(m.view().cue).toBe('text of c1')
+  })
+})
+
+describe('G16 restore after an app restart', () => {
+  it('keeps the session and notes, but trusts no cue', () => {
+    const m = live()
+    m.receiveNote(note('n1'), 0)
+    m.receive(cue('c1'), 0)
+    m.receive(cue('c2', { priority: 1 }), 0)
+    m.receive(pause('p1'), 0)
+    const saved = JSON.parse(JSON.stringify(m.snapshot()))
+    const m2 = new SessionModel({ wearerPresenterId: 'p-abhi' })
+    m2.setLink('open')
+    m2.restore(saved, 0)
+    expect(m2.state).toMatchObject({ phase: 'live', session_id: S, open_pause: null })
+    expect(m2.state.cues.every(c => c.state === 'stale')).toBe(true)
+    expect(m2.view()).toMatchObject({ cue: null, mate: null, status: 'Listening' })
+    // the note shows again at the next pause; the session keeps working
+    m2.receive(cue('c3', { text: 'fresh' }), 0)
+    m2.receive(pause('p2'), 0)
+    expect(m2.view()).toMatchObject({ cue: 'fresh', mate: { text: 'Mention the pilot' } })
+  })
+})

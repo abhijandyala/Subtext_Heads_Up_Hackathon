@@ -37,9 +37,9 @@ describe('G15 option (a): double tap and the exit dialog', () => {
     expect(f.lifecycle('fg_enter')).toBe('none')
   })
 
-  it('a system or abnormal exit mid-session shuts down too (system menu Close)', () => {
+  it('a system exit mid-session shuts down (system menu Close); an abnormal exit keeps it resumable', () => {
     expect(new ExitFlow().lifecycle('system_exit')).toBe('shutdown')
-    expect(new ExitFlow().lifecycle('abnormal_exit')).toBe('shutdown')
+    expect(new ExitFlow().lifecycle('abnormal_exit')).toBe('crashed')
   })
 
   it('a failed dialog request leaves the app usable', () => {

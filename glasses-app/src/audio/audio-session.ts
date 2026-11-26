@@ -9,6 +9,13 @@ import { CaptureHealth, type HealthEvent, type HealthOptions } from './health'
 import { AudioTimeline, type TimelineOptions } from './timeline'
 import { AudioUplink, type UplinkOptions, type UplinkSink } from './uplink'
 
+export interface AudioProgress {
+  endMs: number
+  segmentId: number
+  seq: number
+  wireSegment: number
+}
+
 /** What the wearer should be told about capture. */
 export type CaptureStatus = 'listening' | 'mic_disconnected'
 
@@ -67,6 +74,32 @@ export class AudioSession {
     const ok = await this.mic.start(source)
     if (!ok) this.log(`[audio] mic start refused (${source}); health will report and keep re-arming`)
     return ok
+  }
+
+  /** The gateway socket came back (G17): resend audio that may have died with the old one. */
+  socketReopened() {
+    this.uplink.socketReopened()
+  }
+
+  /** Back in the foreground (G16). The host may have stopped pushing audio
+   *  while we were away (Android suspends the WebView), so re-enable it and
+   *  start a new segment: if frames stopped, the missing span is reported as
+   *  app_backgrounded; if they kept flowing (iOS), no gap is reported. */
+  foregrounded() {
+    this.timeline.newSegment('app_backgrounded')
+    void this.mic.rearm()
+  }
+
+  /** What an app restart needs to continue this session's audio. */
+  progress(): AudioProgress {
+    return { endMs: Math.round(this.timeline.endMs), segmentId: this.timeline.segmentId, ...this.uplink.position }
+  }
+
+  /** Continue a persisted session after an app restart. `seqMargin` skips seq
+   *  numbers that may have been sent after the last save. */
+  resumeFrom(p: AudioProgress, seqMargin: number) {
+    this.timeline.resumeAt(p.endMs, p.segmentId, 'app_restarted')
+    this.uplink.resumeFrom(p.seq + seqMargin, p.wireSegment)
   }
 
   /** ms since session start, on the same clock as the audio timeline. */

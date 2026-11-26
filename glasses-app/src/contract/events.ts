@@ -116,6 +116,12 @@ export interface SessionStart extends Base<'session_start'> {
   started_wall: string
   audio: { encoding: 's16le'; sample_rate: 16000; channels: 1 }
   mic_source: 'glasses' | 'phone'
+  /** Set when the app re-opens a session that is already running (same
+   *  session_id): after a dropped socket ('reconnect') or after the app was
+   *  restarted mid-session ('app_restart'). Audio continues in a new segment;
+   *  any missing span is reported with capture_gap. Receivers must ignore audio
+   *  frames whose seq they already have (the app resends the last ~2 s). */
+  resumed?: 'reconnect' | 'app_restart'
 }
 
 /** Live: audio is missing for this span. Never treat the span as silence. */
@@ -123,7 +129,7 @@ export interface CaptureGap extends Base<'capture_gap'> {
   session_id: string
   from_ms: number
   to_ms: number
-  reason: 'mic_stalled' | 'mic_lost' | 'app_backgrounded' | 'network' | 'queue_overflow'
+  reason: 'mic_stalled' | 'mic_lost' | 'app_backgrounded' | 'app_restarted' | 'network' | 'queue_overflow'
 }
 
 /** Live: capture health changes. 'broken' means no frames are arriving. */

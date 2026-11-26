@@ -10,6 +10,9 @@
 //   the next frame, which starts a new wire segment so the receiver sees a
 //   legitimate jump instead of corrupted continuity.
 // - seq is assigned at send time, so it is contiguous for everything sent.
+// - Frames handed to a socket that then dies may never arrive. The last
+//   `resendWindowMs` of sent frames are kept, and after a reconnect they go
+//   out again with their ORIGINAL seq; the receiver ignores seqs it has (G17).
 import { encodeAudioFrame, samplesToMs, type AudioSpeakerRole } from '../contract/audio-frame'
 import { CONTRACT_VERSION, type AbhiToAdhvik, type CaptureGap } from '../contract/events'
 import type { MicSource } from '../bridge/types'
@@ -36,6 +39,9 @@ type Item =
 export interface UplinkOptions {
   maxQueueMs?: number
   maxBufferedBytes?: number
+  /** How much recently sent audio to resend after a reconnect. */
+  resendWindowMs?: number
+  now?: () => number
 }
 
 export interface UplinkStats {
@@ -45,11 +51,17 @@ export interface UplinkStats {
   maxQueued: number
   maxBuffered: number
   gapsReported: number
+  resent: number
 }
 
 export class AudioUplink {
-  readonly stats: UplinkStats = { sent: 0, dropped: 0, queued: 0, maxQueued: 0, maxBuffered: 0, gapsReported: 0 }
+  readonly stats: UplinkStats = { sent: 0, dropped: 0, queued: 0, maxQueued: 0, maxBuffered: 0, gapsReported: 0, resent: 0 }
   private queue: Item[] = []
+  /** Encoded frames already sent, newest last, for resending after a reconnect. */
+  private recent: Array<{ at: number; bytes: Uint8Array }> = []
+  private resendQueue: Uint8Array[] = []
+  private readonly resendWindowMs: number
+  private readonly now: () => number
   private queuedFrames = 0
   private seq = 0
   private wireSegment = -1
@@ -66,6 +78,31 @@ export class AudioUplink {
   ) {
     this.maxQueueFrames = Math.max(1, Math.round((opts.maxQueueMs ?? 10_000) / 100))
     this.maxBufferedBytes = opts.maxBufferedBytes ?? 64 * 1024
+    this.resendWindowMs = opts.resendWindowMs ?? 2000
+    this.now = opts.now ?? (() => Date.now())
+  }
+
+  /** Next seq to be assigned and the current wire segment, for persisting. */
+  get position(): { seq: number; wireSegment: number } {
+    return { seq: this.seq, wireSegment: this.wireSegment }
+  }
+
+  /** After an app restart: continue numbering after what was persisted. The
+   *  caller adds a margin when the persisted seq may be stale. */
+  resumeFrom(seq: number, wireSegment: number) {
+    this.seq = seq
+    this.wireSegment = wireSegment
+  }
+
+  /** The socket came back: resend recent frames that may have died with the
+   *  old socket, ahead of everything queued since. */
+  socketReopened() {
+    // The window is the last audio sent before the socket died, however long the outage was.
+    const lastSent = this.recent.at(-1)?.at ?? this.now()
+    const cutoff = lastSent - this.resendWindowMs
+    this.resendQueue = this.recent.filter(r => r.at >= cutoff).map(r => r.bytes)
+    this.recent = []
+    this.flush()
   }
 
   enqueueFrame(placement: Placement, pcm: Uint8Array, meta: UplinkFrameMeta) {
@@ -89,7 +126,15 @@ export class AudioUplink {
 
   /** Sends as much as the socket accepts right now. Safe to call often. */
   flush() {
-    while (this.queue.length > 0 && this.sink.isOpen()) {
+    while (this.resendQueue.length > 0 && this.sink.isOpen()) {
+      if (this.sink.bufferedAmount > this.maxBufferedBytes) break
+      const bytes = this.resendQueue[0]
+      if (!this.sink.sendAudio(bytes)) break
+      this.resendQueue.shift()
+      this.remember(bytes)
+      this.stats.resent += 1
+    }
+    while (this.resendQueue.length === 0 && this.queue.length > 0 && this.sink.isOpen()) {
       const item = this.queue[0]
       if (item.kind === 'control') {
         if (!this.sink.send(item.msg)) break
@@ -111,7 +156,7 @@ export class AudioUplink {
     const deadline = Date.now() + timeoutMs
     for (;;) {
       this.flush()
-      if (this.queue.length === 0 && this.sink.bufferedAmount === 0) return true
+      if (this.queue.length === 0 && this.resendQueue.length === 0 && this.sink.bufferedAmount === 0) return true
       if (Date.now() >= deadline) return false
       await new Promise(r => setTimeout(r, pollMs))
     }
@@ -144,9 +189,17 @@ export class AudioUplink {
       item.pcm,
     )
     if (!this.sink.sendAudio(bytes)) return false
+    this.remember(bytes)
     this.seq += 1
     this.stats.sent += 1
     return true
+  }
+
+  private remember(bytes: Uint8Array) {
+    const now = this.now()
+    this.recent.push({ at: now, bytes })
+    const cutoff = now - this.resendWindowMs
+    while (this.recent.length && this.recent[0].at < cutoff) this.recent.shift()
   }
 
   private dropOldestFrame() {

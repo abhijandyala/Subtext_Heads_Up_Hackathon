@@ -335,12 +335,58 @@ Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pau
   - Evidence: `evidence/g6/`.
 - Simulator quirk: `audioControl(false)` returned `false` even though it stopped the audio.
 
+## Session lifecycle — verified (G16)
+- **Persistence** (`src/session/persist.ts`): the running session is saved on every change to
+  browser localStorage. It is also saved to the host's storage (`setLocalStorage`) at most once a
+  second, and at once on foreground exit or abnormal exit. The saved data is the session id,
+  start time, audio position and model snapshot. On boot, the newer copy wins. A session that has
+  ended or is more than 15 minutes old is not resumed. End clears it.
+- **Resume:** same `session_id`, `session_start` with `resumed: app_restart`. The timeline continues
+  from the saved end, so the missing span is reported as `app_restarted`. `seq` continues with a
+  margin of 50. The model keeps notes but marks every cue stale, since a `cue_clear` may have been
+  missed, so the lens starts clean.
+- **Foreground:** on exit, save at once. On enter, re-enable `audioControl` and start a new segment.
+  If frames stopped, the gap is reported as `app_backgrounded`; if they kept flowing (iOS), there
+  is no gap.
+- **Abnormal exit** no longer ends the session; it saves it so the next start resumes it. System
+  exit (the wearer's choice) still ends it.
+- `npm run lens:lifecycle` checks, in the simulator: Start, a cue on the lens, then a forced
+  `location.reload()` mid-session. **The same session resumed**, the 84 ms restart gap was
+  reported, the lens came back with no stale cue, and audio kept flowing. Then foreground exit and
+  enter (sent by dev command, since automation can't send them) gave a new segment with no false
+  gap. End and End again gave **one** `session_end` and one session, with no seq or offset issues
+  and a length difference of 37 ms. **8/8** (`evidence/g16/`).
+- Not testable here: real foreground events from the host, an Android WebView suspension, a real
+  abnormal exit, and the host's storage surviving an app restart. Re-check in G20.
+
+## Network loss — verified (G17)
+- `GatewayClient` reconnects on any close it didn't ask for, with backoff from 250 ms doubling to a
+  2 s cap. The first send on the new socket is `session_start` with the same id and
+  `resumed: reconnect`. Then queued dev reports go out, and then audio.
+- The uplink keeps the last 2 s of sent frames, counted back from the last send before the drop, and
+  resends them with their original `seq`. The fake gateway ignores the duplicates. Frames captured
+  during the outage wait in the 10 s queue.
+- The lens shows `Reconnecting` (mic problems still win) and keeps what it was showing.
+- Late backlog: `SessionModel.receive(m, now, audioMs)` doesn't open a pause more than 2.5 s behind
+  the audio clock. It still retires older-turn cues and that pause's cues.
+- Scenario `10-network-drop` (`npm run lens:scenarios -- 10`) drops the gateway for 4 s while a judge
+  asks a question. **5/5 expects pass:** `Reconnecting` during the drop, the late old-turn cue,
+  pause and answer all dropped, then a clean lens and new cues showing normally. The app reconnected
+  about 150 ms after the outage ended. Audio had no gap, 20 resent duplicates were ignored, and the
+  length difference was under 100 ms. The full suite is now **26/26** (`evidence/g12/report.md`).
+- `tests/network-loss.test.ts` runs the same flow in Node, with the real client, uplink and gateway.
+- **Harness bug found and fixed:** scenario msg_ids were prefixed per session (`r1:`), so a replay in
+  a later session was dropped by the app's msg_id dedupe. Run ids are now unique for the gateway's
+  lifetime.
+
 ## Page reloads break simulator audio (found in G6)
 - After a Vite hot reload inside a running simulator, the page rebuilds and the gateway reconnects,
   and `audioControl(true)` returns true, but **no audio frames arrive**. The simulator's console
   capture also stops.
 - **For reliable test runs, restart the simulator after code changes.** Hot reload is fine for
   layout work, not for audio.
+- **Update (G16):** a plain `location.reload()` mid-session (`--dev reload`) did *not* lose audio.
+  Frames resumed within about 100 ms. The break seems specific to Vite hot reloads.
 - This may mirror an Android WebView cold start, where the host's audio binding belongs to the old
   page. G16 must verify that frames actually flow after a reload. Health already catches it: no
   audio after Start leads to broken and re-arm.

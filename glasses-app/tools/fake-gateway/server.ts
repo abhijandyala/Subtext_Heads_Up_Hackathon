@@ -75,8 +75,13 @@ interface SessionState {
   received: ContractMessage[]
   gapsReported: CaptureGap[]
   lens: LensReport | null
-  /** Expect results of the latest scenario run. */
-  expects: { scenario: string; run: string; results: ExpectResult[] } | null
+  /** Every lens report, by the app's wall time (so outages can be checked afterwards). */
+  lensLog: LensReport[]
+  /** Expect lines of the latest scenario run, with the wall time they apply to. */
+  expects: { scenario: string; run: string; pending: Array<{ t_ms: number; wall: number; expect: Expectation; note?: string }> } | null
+  /** Messages due while the app was disconnected; sent (late) when it comes back. */
+  backlog: ContractMessage[]
+  resumes: string[]
   lengthCheck?: { sessionMs: number; wavMs: number; diffMs: number }
 }
 
@@ -87,6 +92,10 @@ export interface Gateway {
   play(ref: string): Scenario
   sessions(): SessionState[]
   setDefaultScenario(ref: string | undefined): void
+  /** Drop app sockets and refuse connections for `ms` (G17). */
+  outage(ms: number): void
+  /** Send now, or hold it until the session's app reconnects. */
+  sendLater(sessionId: string, msg: ContractMessage): void
 }
 
 export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
@@ -107,28 +116,41 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     s.timers.forEach(clearTimeout)
     s.timers = []
     s.runCount += 1
-    const runId = `r${s.runCount}`
+    // Unique across sessions and gateway restarts: the app dedupes msg_ids for
+    // its whole lifetime, so a per-session counter would make replays vanish.
+    const runId = `r${s.runCount}-${Date.now().toString(36)}`
     log(`[gw] ▶ scenario ${scenario.id}-${scenario.name} (${runId}, speed ×${speed}): ${scenario.description}`)
-    s.expects = { scenario: `${scenario.id}-${scenario.name}`, run: runId, results: [] }
-    const results = s.expects.results
+    s.expects = { scenario: `${scenario.id}-${scenario.name}`, run: runId, pending: [] }
+    const pending = s.expects.pending
+    // Audio-timeline fields in the scenario are relative to its own start.
+    const offsetMs = Math.round(origin - s.startedAt)
 
     for (const line of scenario.lines) {
       const delay = Math.max(0, origin + line.t_ms / speed - Date.now())
       const timer = setTimeout(() => {
-        if (s.ended || s.ws.readyState !== s.ws.OPEN) return
+        if (s.ended) return
+        const open = s.ws.readyState === s.ws.OPEN && Date.now() >= outageUntil
         if (line.kind === 'message') {
-          const msg = bindMessage(line.msg, s.start.session_id, runId)
-          s.ws.send(JSON.stringify(msg))
+          const msg = bindMessage(line.msg, s.start.session_id, runId, new Date(), offsetMs)
           const text = 'text' in msg ? ` "${msg.text}"` : ''
+          if (!open) {
+            s.backlog.push(msg)
+            return log(`[gw] ${rel(s)}   (app offline) held ${msg.type}${text}`)
+          }
+          s.ws.send(JSON.stringify(msg))
           log(`[gw] ${rel(s)} → ${line.from === 'telegram' ? 'tg ' : ''}${msg.type}${text}`)
+        } else if (line.kind === 'outage') {
+          startOutage(line.ms)
         } else if (line.kind === 'gesture') {
           void performGesture(line.gesture, s)
         } else if (line.kind === 'dev') {
+          if (!open) return log(`[gw] ${rel(s)}   DEV ${line.cmd} skipped (app offline)`)
           sendDev(s.ws, line.cmd)
           log(`[gw] ${rel(s)}   DEV ${line.cmd}${line.note ? `  (${line.note})` : ''}`)
         } else {
+          pending.push({ t_ms: line.t_ms, wall: Date.now(), expect: line.expect, note: line.note })
+          if (!open) return log(`[gw] ${rel(s)}   EXPECT ${JSON.stringify(line.expect)} (checked after reconnect)`)
           const { pass, got } = checkExpectation(line.expect, s.lens)
-          results.push({ t_ms: line.t_ms, pass, expect: line.expect, got, note: line.note })
           log(`[gw] ${rel(s)}   EXPECT ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify(line.expect)}${pass ? '' : ` got ${JSON.stringify(got)}`}${line.note ? `  (${line.note})` : ''}`)
         }
       }, delay)
@@ -154,6 +176,26 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     }
   }
 
+  /** Expect results, judged on the lens reports by the app's wall clock
+   *  (reports made during an outage arrive after the reconnect). */
+  function expectResults(s: SessionState): ExpectResult[] {
+    return (s.expects?.pending ?? []).map(p => {
+      const before = s.lensLog.filter(r => r.at <= p.wall)
+      const { pass, got } = checkExpectation(p.expect, before.at(-1) ?? null)
+      return { t_ms: p.t_ms, pass, expect: p.expect, got, note: p.note }
+    })
+  }
+
+  // ---- outages (G17) ---------------------------------------------------------
+  let outageUntil = 0
+  function startOutage(ms: number) {
+    outageUntil = Date.now() + ms
+    const open = [...sockets].filter(ws => ws.readyState === ws.OPEN)
+    log(`[gw] OUTAGE for ${ms} ms: dropping ${open.length} app socket(s), refusing connections`)
+    open.forEach(ws => ws.terminate())
+    setTimeout(() => log('[gw] outage over: accepting connections'), ms)
+  }
+
   let devCounter = 0
   function sendDev(ws: WebSocket, cmd: string) {
     devCounter += 1
@@ -167,6 +209,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
 
   http.on('upgrade', (req, socket, head) => {
     if (!req.url?.startsWith('/session')) return socket.destroy()
+    if (Date.now() < outageUntil) return socket.destroy()
     wss.handleUpgrade(req, socket, head, ws => onSocket(ws))
   })
 
@@ -207,14 +250,38 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         return
       }
       if ((parsed as { type?: unknown })?.type === 'dev_lens') {
-        const r = parsed as { shown?: Record<string, string | null>; focus?: string | null }
-        if (session && r.shown) session.lens = { shown: r.shown, focus: r.focus ?? null, at: Date.now() }
+        const r = parsed as { session_id?: string | null; shown?: Record<string, string | null>; focus?: string | null; wall?: number }
+        const target = sessions.find(x => x.start.session_id === r.session_id) ?? session
+        if (target && r.shown) {
+          const report = { shown: r.shown, focus: r.focus ?? null, at: r.wall ?? Date.now() }
+          target.lensLog.push(report)
+          if (target.lensLog.length > 5000) target.lensLog.shift()
+          if (!target.lens || report.at >= target.lens.at) target.lens = report
+        }
         return
       }
       const check = validateMessage(parsed)
       if (!check.ok) return log(`[gw] ! invalid message: ${check.error}`)
       const msg = check.message
 
+      if (msg.type === 'session_start' && msg.resumed) {
+        const existing = sessions.find(x => x.start.session_id === msg.session_id && !x.ended)
+        if (existing) {
+          existing.ws = ws
+          existing.resumes.push(msg.resumed)
+          existing.seenMsgIds.add(msg.msg_id)
+          existing.received.push(msg)
+          if (msg.resumed === 'app_restart') existing.stats.allowJump()
+          session = existing
+          log(`[gw] ${rel(existing)} session ${msg.session_id} RESUMED (${msg.resumed}); sending ${existing.backlog.length} held message(s) late`)
+          for (const m of existing.backlog.splice(0)) {
+            ws.send(JSON.stringify(m))
+            log(`[gw] ${rel(existing)} → (late) ${m.type}${'text' in m ? ` "${m.text}"` : ''}`)
+          }
+          return
+        }
+        log(`[gw] ! resume of unknown session ${msg.session_id} (gateway restarted?): starting it fresh`)
+      }
       if (msg.type === 'session_start') {
         session = {
           ws,
@@ -229,7 +296,10 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           received: [msg],
           gapsReported: [],
           lens: null,
+          lensLog: [],
           expects: null,
+          backlog: [],
+          resumes: [],
         }
         sessions.push(session)
         log(`[gw] session ${msg.session_id} started (talk ${msg.talk_id}, mic ${msg.mic_source})`)
@@ -248,10 +318,9 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
 
     ws.on('close', () => {
       log('[gw] app disconnected')
-      if (session && !session.ended) {
-        session.timers.forEach(clearTimeout)
-        log(`[gw] audio so far: ${session.stats.summary()}`)
-      }
+      // Keep the scenario running: messages due while the app is away are
+      // held and sent late when it resumes, as a real service would.
+      if (session && !session.ended && session.ws === ws) log(`[gw] audio so far: ${session.stats.summary()}`)
     })
   }
 
@@ -309,7 +378,9 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
             gapsReported: s.gapsReported.map(g => ({ from_ms: g.from_ms, to_ms: g.to_ms, reason: g.reason })),
             received: s.received.map(m => m.type),
             lens: lensAsExpectation(s.lens),
-            expects: s.expects,
+            expects: s.expects ? { scenario: s.expects.scenario, run: s.expects.run, results: expectResults(s) } : null,
+            resumes: s.resumes,
+            audioDuplicates: s.stats.duplicates,
           })),
         })
       }
@@ -330,6 +401,11 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         open.forEach(ws => sendDev(ws, cmd))
         log(`[gw] DEV ${cmd} → ${open.length} app(s)`)
         return send(200, { sent: cmd, apps: open.length })
+      }
+      if (req.method === 'POST' && url.pathname === '/outage') {
+        const ms = Number(url.searchParams.get('ms') ?? 3000)
+        startOutage(ms)
+        return send(200, { outage_ms: ms })
       }
       if (req.method === 'POST' && url.pathname === '/default') {
         const ref = url.searchParams.get('scenario')
@@ -358,6 +434,13 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     sessions: () => sessions,
     setDefaultScenario(ref) {
       defaultScenario = ref
+    },
+    outage: ms => startOutage(ms),
+    sendLater(sessionId, msg) {
+      const s = sessions.find(x => x.start.session_id === sessionId)
+      if (!s) throw new Error(`no session ${sessionId}`)
+      if (s.ws.readyState === s.ws.OPEN && Date.now() >= outageUntil) s.ws.send(JSON.stringify(msg))
+      else s.backlog.push(msg)
     },
     async close() {
       clearInterval(watchdog)

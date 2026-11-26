@@ -3,7 +3,7 @@
 // the app reports on the lens, and screenshot the glasses at each expect.
 //   npm run gateway -- --sim http://127.0.0.1:9898
 //   npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 9898
-//   npm run lens:scenarios [-- 1 2 3]      (default: 1–6 and 9)
+//   npm run lens:scenarios [-- 1 2 3]      (default: 1–6, 9, 10)
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { loadScenario } from './scenario'
@@ -13,10 +13,21 @@ const GW = process.env.GATEWAY_HTTP ?? 'http://localhost:8787'
 const SIM = process.env.SIM_URL ?? 'http://127.0.0.1:9898'
 const OUT = fileURLToPath(new URL('../../../evidence/g12/', import.meta.url))
 mkdirSync(OUT, { recursive: true })
-const refs = process.argv.slice(2).length ? process.argv.slice(2) : ['1', '2', '3', '4', '5', '6', '9']
+const refs = process.argv.slice(2).length ? process.argv.slice(2) : ['1', '2', '3', '4', '5', '6', '9', '10']
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-type Status = { sessions: Array<{ session_id: string; ended: boolean; expects: { scenario: string; run: string; results: ExpectResult[] } | null }> }
+type Status = {
+  sessions: Array<{
+    session_id: string
+    ended: boolean
+    expects: { scenario: string; run: string; results: ExpectResult[] } | null
+    audio: string
+    audioIssues: unknown[]
+    gapsReported: unknown[]
+    resumes: string[]
+    lengthCheck: { diffMs: number } | null
+  }>
+}
 const status = async (): Promise<Status> => (await fetch(`${GW}/status`)).json() as Promise<Status>
 const post = async (path: string) => {
   const res = await fetch(`${GW}${path}`, { method: 'POST' })
@@ -83,6 +94,15 @@ for (const ref of refs) {
     if (!r.pass) console.log(`[scenarios]   FAIL t=${r.t_ms} expected ${JSON.stringify(r.expect)} got ${JSON.stringify(r.got)}`)
   }
   if (results.length < expected) report.push(`| | ${expected - results.length} expect(s) never evaluated | | **FAIL** | |`)
+  if (sc.lines.some(l => l.kind === 'outage')) {
+    await post('/dev?cmd=end')
+    await sleep(1500)
+    const after = (await status()).sessions.find(x => x.session_id === sessionId)
+    const line = `Audio: ${after?.audio} · resumes: ${JSON.stringify(after?.resumes)} · gaps reported: ${JSON.stringify(after?.gapsReported)} · issues: ${after?.audioIssues.length} · length diff: ${after?.lengthCheck?.diffMs ?? '?'} ms`
+    console.log(`[scenarios]   ${line}`)
+    report.push('', line)
+    if (!after || after.resumes.length === 0 || after.audioIssues.length > 0) failures += 1
+  }
   report.push('')
 }
 await post('/dev?cmd=end').catch(() => {})

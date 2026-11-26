@@ -1,0 +1,18 @@
+{"note":"G17: the connection drops while a judge asks a question and comes back after the answer moment. Adhvik's held messages arrive late; none may reach the lens. Audio queued during the outage is sent after reconnect, with no gap."}
+{"t_ms":1000,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-10a","session_id":"$SESSION","cue_id":"c-10a","kind":"finish","label":"DECK · SLIDE 4","text":"First customer · 48 hours","sources":[{"source_id":"deck","revision":1,"ref":"slide 4"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":1500,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-10a","session_id":"$SESSION","pause_id":"pz-1","at_ms":1500,"turn_id":1}}
+{"t_ms":1800,"expect":{"cue":"First customer · 48 hours"}}
+{"t_ms":2200,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-10a","session_id":"$SESSION","pause_id":"pz-1","at_ms":2200}}
+{"t_ms":2600,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-10","session_id":"$SESSION","utterance_id":"u-10","text":"Is anyone paying?","final":true,"start_ms":2300,"end_ms":2550,"speaker":"other","turn_id":2}}
+{"t_ms":3000,"outage_ms":4000,"note":"Gateway unreachable 3.0–7.0 s; the app retries with backoff."}
+{"t_ms":3500,"expect":{"cue":"First customer · 48 hours","status":"Reconnecting"},"note":"The wearer is told the link is down, distinct from Mic disconnected."}
+{"t_ms":3600,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-10b","session_id":"$SESSION","cue_id":"c-10b","kind":"finish","label":"DECK · SLIDE 2","text":"Problem · speakers lose their place","sources":[{"source_id":"deck","revision":1,"ref":"slide 2"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":9,"simulated":true}}
+{"t_ms":3700,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-10b","session_id":"$SESSION","pause_id":"pz-2","at_ms":3700,"turn_id":2}}
+{"t_ms":3800,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-10c","session_id":"$SESSION","cue_id":"c-10c","kind":"answer","label":"ANSWER · SLIDE 4","text":"First customer · $30/month","sources":[{"source_id":"deck","revision":1,"ref":"slide 4"}],"turn_id":2,"pause_id":"pz-2","recipient_presenter_id":"p-abhi","priority":8,"simulated":true}}
+{"t_ms":4600,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-10b","session_id":"$SESSION","pause_id":"pz-2","at_ms":4600}}
+{"t_ms":5000,"expect":{"status":"Reconnecting"}}
+{"t_ms":9800,"expect":{"label":null,"cue":null,"status":"Listening"},"note":"After reconnect the late backlog is dropped: old-turn cue, a pause that is long over, and its answer. The turn-1 cue left with that pause."}
+{"t_ms":10000,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-10d","session_id":"$SESSION","cue_id":"c-10d","kind":"next","label":"NEXT · SLIDE 6","text":"The ask · two introductions","sources":[{"source_id":"deck","revision":1,"ref":"slide 6"}],"turn_id":2,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":10500,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-10c","session_id":"$SESSION","pause_id":"pz-3","at_ms":10500,"turn_id":2}}
+{"t_ms":10800,"expect":{"cue":"The ask · two introductions","status":"Listening"},"note":"Live again: new cues show normally."}
+{"t_ms":11300,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-10c","session_id":"$SESSION","pause_id":"pz-3","at_ms":11300}}

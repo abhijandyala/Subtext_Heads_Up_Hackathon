@@ -1,4 +1,4 @@
-# G12/G14 cue rules and gestures in the simulator (2026-11-26T17:47:43.118Z)
+# G12/G14 cue rules and gestures in the simulator (2026-11-26T18:57:00.334Z)
 
 Each scenario runs in a fresh session of the real app in the Even simulator. The fake
 gateway plays the scenario (gestures go to the simulator), and at every `expect` line
@@ -75,4 +75,18 @@ PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap 
 | 4300 | cue: "Recurring revenue · $30/month"<br>focus: "cue" | cue: "Recurring revenue · $30/month"<br>focus: "cue" | PASS | [png](09-t04300.png) |
 | 5300 | cue: —<br>mate: "Adhvik · Mention the pilot" | cue: —<br>mate: "Adhvik · Mention the pilot" | PASS | [png](09-t05300.png) |
 
-**21/21 expects passed.**
+## 10-network-drop
+
+G17: the connection drops while a judge asks a question and comes back after the answer moment. Adhvik's held messages arrive late; none may reach the lens. Audio queued during the outage is sent after reconnect, with no gap.
+
+| t (ms) | Expected | Lens showed | | Screenshot |
+|---|---|---|---|---|
+| 1800 | cue: "First customer · 48 hours" | cue: "First customer · 48 hours" | PASS | [png](10-t01800.png) |
+| 3500 | cue: "First customer · 48 hours"<br>status: "Reconnecting" | cue: "First customer · 48 hours"<br>status: "Reconnecting" | PASS | [png](10-t03500.png) |
+| 5000 | status: "Reconnecting" | status: "Reconnecting" | PASS | [png](10-t05000.png) |
+| 9800 | label: —<br>cue: —<br>status: "Listening" | label: —<br>cue: —<br>status: "Listening" | PASS | [png](10-t09800.png) |
+| 10800 | cue: "The ask · two introductions"<br>status: "Listening" | cue: "The ask · two introductions"<br>status: "Listening" | PASS | [png](10-t10800.png) |
+
+Audio: frames=121 audio=12.1s timeline=12.3s lead-in=164ms gaps=0ms segments=1 issues=0 resent-dupes=21 · resumes: ["reconnect"] · gaps reported: [] · issues: 0 · length diff: -60 ms
+
+**26/26 expects passed.**

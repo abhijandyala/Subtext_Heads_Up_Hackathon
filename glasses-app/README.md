@@ -16,7 +16,9 @@ npm run replay -- 1                               # play scenario 1 into the app
 npm run replay -- --default 3                     # auto-play scenario 3 whenever a session starts
 npm run replay -- --list
 npm run replay -- --dev start                     # remote-control the app: start | start_phone | end |
-                                                  #   mic_fault_on | mic_fault_off | mic_hard_stop | mic_restart | stats
+                                                  #   mic_fault_on | mic_fault_off | mic_hard_stop | mic_restart | stats |
+                                                  #   reload | sim_fg_exit | sim_fg_enter
+curl -X POST 'localhost:8787/outage?ms=4000'      # drop the app's socket and refuse connections (G17)
 curl localhost:8787/status                        # sessions, audio stats, gaps, length check
 ```
 Other flags: `--scenario N` (auto-play), `--speed 2`, `--port`. The app connects to
@@ -28,6 +30,7 @@ start) and one of:
 - `from: "adhvik"` + `msg`: a contract message sent to the app
 - `from: "telegram"` + `msg`: a fake teammate note
 - `gesture`: performed on the simulator when `--sim` is set
+- `outage_ms`: the gateway drops the app for that long; messages due meanwhile are sent late
 - `expect`: the lens state required at that moment (checked live by the gateway and by
   `tests/scenarios.test.ts`)
 
@@ -57,8 +60,9 @@ npm run lens:bench         # G10: scheduler bursts + latency, plain and at 83 ms
 ```
 npm run gateway -- --sim http://127.0.0.1:9898
 npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 9898
-npm run lens:scenarios [-- 1 4]   # scenarios 1–6: every `expect` checked against the real lens → evidence/g12/
+npm run lens:scenarios [-- 1 4]   # scenarios 1–6, 9, 10: every `expect` checked against the real lens → evidence/g12/
 npm run lens:gestures            # G13: every simulator gesture → exactly one intent → evidence/g13/
+npm run lens:lifecycle           # G16: reload mid-session → same session + reported gap; End ×2 → one end
 ```
 With a dev gateway the app reports what the glasses show (`dev_lens`), and `/status` lists each
 scenario run's expect results. `?wearer=p-abhi` (or `VITE_WEARER_ID`) limits cues to one presenter.
@@ -77,9 +81,9 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 | `src/app/`, `src/dev/` | Phone dev panel; `FaultInjectingBridge` for mic-loss tests. | G4, G6 |
 | `src/lens/` | `text.ts` sanitize + measure (G7/G9), `layout.ts` 4 slots (G8), `renderer.ts` LensView → frame, `fit.ts` meaning-preserving one-line fit (G9), `scheduler.ts` + `lens.ts` writes (G10). | G7–G10 |
 | `tools/lens-probe/` | Simulator measurement tools driving `probe.html` (PNG decoder, audits, checks, bench). | G7–G10 |
-| `src/session/` | `state.ts` plain session data, `derive.ts` state → `LensView`, `model.ts` the cue rules (hold until pause, stale guard, dismiss/recall, cooldown, notes, status line). | G11–G12 |
+| `src/session/` | `state.ts` plain session data, `derive.ts` state → `LensView`, `model.ts` the cue rules (hold until pause, stale guard, dismiss/recall, cooldown, notes, status line, late pauses, restore), `exit.ts` double tap / exit dialog, `persist.ts` resumable sessions. | G11–G17 |
 | `src/phone/` | Phone DOM screens. | section 3 |
-| `src/transport/` | `GatewayClient`: session handshake, inbound validation, msg_id dedupe. | G3, G5, G17 |
+| `src/transport/` | `GatewayClient`: session handshake, inbound validation, msg_id dedupe, reconnect with backoff + session resume. | G3, G5, G17 |
 | `tools/fake-gateway/` | Stand-in for Adhvik's service: scenarios, audio stats + WAV, stall detection, HTTP control. | G3 |
 | `tests/` | Cross-cutting tests (architecture rules). | G1 |
 
@@ -97,7 +101,12 @@ Folders are created when their phase starts.
   unit-tested, but only hardware can confirm them (G20).
 - **Lifecycle events** (foreground enter/exit, system exit) can't be sent from the simulator's
   automation API. A system exit mid-session ends the session, stops the mic and closes the socket;
-  this path is unit-tested only.
+  this path is unit-tested only. The app's reactions can be exercised with `--dev sim_fg_exit` /
+  `sim_fg_enter`.
+- **Recovery:** a session is resumed after a reload or restart within 15 minutes. Cues from before
+  the restart are dropped (a clear may have been missed); teammate notes are kept.
+- **Contract additions** (`resumed` on `session_start`, `app_restarted` gaps, dedupe by `seq`, late
+  pauses dropped) still need Adhvik's agreement: `docs/contract.md` §4b, questions 8–9.
 
 ## Rules
 1. **Only `src/bridge/real.ts` imports `@evenrealities/even_hub_sdk`.** `tests/architecture.test.ts`

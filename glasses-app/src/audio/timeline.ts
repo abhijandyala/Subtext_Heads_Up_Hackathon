@@ -13,7 +13,7 @@
 // - A new segment never starts before the previous one ended (no overlap).
 import { SAMPLE_RATE, BYTES_PER_SAMPLE } from './pcm'
 
-export type GapReason = 'mic_stalled' | 'mic_lost' | 'app_backgrounded' | 'network' | 'queue_overflow'
+export type GapReason = 'mic_stalled' | 'mic_lost' | 'app_backgrounded' | 'app_restarted' | 'network' | 'queue_overflow'
 
 export interface Placement {
   segmentId: number
@@ -58,6 +58,15 @@ export class AudioTimeline {
    *  reason. Before the first frame, it makes the missing lead-in a reported
    *  gap (audio never arrived after Start). */
   newSegment(reason: GapReason) {
+    this.pending = reason
+  }
+
+  /** After an app restart mid-session: continue the persisted timeline. The
+   *  next frame opens a new segment and the time since `endMs` is reported as
+   *  a gap with `reason`. */
+  resumeAt(endMs: number, segmentId: number, reason: GapReason) {
+    this.nextOffset = msToSamples(endMs)
+    this.segmentId = segmentId
     this.pending = reason
   }
 
