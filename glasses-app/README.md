@@ -85,6 +85,20 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 
 Folders are created when their phase starts.
 
+## Known limits
+- **Double tap (G15, option a, decided Nov 26):** during a session (after Start, before End) a
+  double tap brings back the last hidden cue, as the PRD asks. Before Start and after End it opens
+  Even's exit dialog (`shutDownPageContainer(1)`), as Even's QA rule requires on the root page. To
+  leave during a session, use the system menu's Close or End on the phone. This departs from the
+  store rule while a session runs; option (b) (recall on swipe up) would be needed for store review.
+- **Exit in the simulator:** `shutDownPageContainer(1)` closes the lens page at once, with no dialog
+  and no foreground/system-exit events, and later input no longer reaches the app. The dialog's
+  inverted foreground events ("No" = foreground exit, "Yes" = system exit) are handled and
+  unit-tested, but only hardware can confirm them (G20).
+- **Lifecycle events** (foreground enter/exit, system exit) can't be sent from the simulator's
+  automation API. A system exit mid-session ends the session, stops the mic and closes the socket;
+  this path is unit-tested only.
+
 ## Rules
 1. **Only `src/bridge/real.ts` imports `@evenrealities/even_hub_sdk`.** `tests/architecture.test.ts`
    fails otherwise. Everything else uses `LensBridge`, so it runs under Vitest and in a plain browser.

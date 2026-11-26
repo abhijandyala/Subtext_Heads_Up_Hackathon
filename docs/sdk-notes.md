@@ -66,6 +66,37 @@ Sent through `POST /api/input`; the app logged exactly one event per action:
   the page rebuilds and input keeps working (`evidence/g1/after-reload.png`).
 - This probably also covers an Android WebView cold start mid-session. Unverified on hardware.
 
+## Exit path — decided and checked (G15)
+Option (a), decided Nov 26: double tap = recall while a session is armed or live; on idle and ended
+it calls `shutDownPageContainer(1)`. `src/session/exit.ts` (`ExitFlow`, pure) arms the `exiting`
+flag synchronously before the request and reads foreground events through it (dialog up =
+foreground enter, "No" = foreground exit, "Yes" = system exit). A system or abnormal exit runs
+`shutdown()`: End (mic off, uplink drained, `session_end`), stop the mic again, close the socket.
+
+Simulator (0.9.5), double tap after End:
+- The app logged `exit dialog requested`; `shutDownPageContainer(1)` returned true.
+- **No dialog is drawn and no lifecycle event arrives.** The lens goes blank
+  (`evidence/g15/after-exit-double-tap.png`), and later clicks and double clicks no longer reach the app.
+  The WebView keeps running.
+- **No stuck audio:** zero audio events after `session ended` (`evidence/g15/console-after-end.txt`).
+- Not testable here: the real dialog, "No"/"Yes" events, system menu Close mid-session. Re-check in G20.
+
+## Focus, dismiss and recall — verified (G14)
+- **Focus** is derived, not stored: the AI cue when it is visible, otherwise the teammate line. A tap
+  hides the focused line, so focus moves to the other one by itself. **No marker glyph:** `›` renders
+  in the simulator but is outside Latin-1, so it may not exist on the hardware font (G7); with both
+  lines up, the cue is brightness 4 and the teammate line 3, which is the hint.
+- **One intent:** if a double tap follows a tap within 350 ms (`rollbackTap`, G13), the model's
+  `undoLastDismiss` restores exactly what that tap hid (state, hidden stack, cooldown time) before
+  recalling, so a double tap never hides something first. Unit-tested; the simulator never sends
+  the leading click, so this path waits for hardware (G20).
+- **Recall** returns the newest version of the cue (updates while hidden are kept), never a cleared,
+  older-turn or removed-source cue. Taps and recalls send `ui_feedback`, never "spoken".
+- **PRD pass condition** as scenario `09-tap-and-recall` (`npm run lens:scenarios -- 9`), with real
+  simulator click/double click: both lines → tap → teammate line remains; double tap → AI cue back
+  with its label; `cue_clear spoken` → cleared; tap 1.2 s into a pause + late `cue_update` → still
+  hidden at 1.3 s. **6/6**, and scenarios 1–6 still 15/15 (`evidence/g12/`, files `09-*`).
+
 ## Input adapter — verified (G13)
 `src/input/adapter.ts` (`InputAdapter`, synchronous) sits on top of `normalizeInput`:
 - Drops an exact duplicate (same intent and source) within **100 ms**, for the reported firmware

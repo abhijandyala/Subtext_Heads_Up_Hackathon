@@ -99,6 +99,14 @@ export interface SessionState {
   notes: NoteRecord[]
   /** Manually hidden items, most recent last; double tap recalls from the end. */
   hidden: Array<{ kind: 'cue' | 'note'; id: string }>
+  /** The latest tap, so it can be undone if it was the first half of a double tap (G14). */
+  last_dismiss: {
+    kind: 'cue' | 'note'
+    id: string
+    at_ms: number
+    prev_state: 'shown' | 'recalled'
+    prev_last_visible: number | null
+  } | null
   /** Cue key (label + text) → when it was last visible (ms). For the repeat cooldown (rule 5). */
   last_visible: Record<string, number>
   /** Latest known revision per source; removed sources retire every cue citing them. */
@@ -123,6 +131,7 @@ export function initialState(wearer: string | null = null): SessionState {
     cues: [],
     notes: [],
     hidden: [],
+    last_dismiss: null,
     last_visible: {},
     sources: {},
     capture: 'ok',

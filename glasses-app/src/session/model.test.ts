@@ -563,3 +563,45 @@ describe('recall relevance (G14 groundwork)', () => {
     expect(m.recall(0)[0]).toMatchObject({ type: 'recalled', target: 'cue', id: 'c1' })
   })
 })
+
+describe('G14 one intent: a click sent before a double tap is undone', () => {
+  it('restores exactly what the tap hid, then recall works as for a clean double tap', () => {
+    const m = live()
+    m.receiveNote(note('n1'), 0)
+    m.receive(cue('c1'), 0)
+    m.receive(pause('p1'), 0)
+    const before = m.snapshot()
+    m.dismiss(1000) // the click half
+    const undo = m.undoLastDismiss(1200, 350)
+    expect(undo[0]).toMatchObject({ type: 'recalled', id: 'c1' })
+    expect(m.snapshot()).toEqual({ ...before, counter: m.state.counter, last_dismiss: null })
+    // nothing was hidden before, so the double tap itself has nothing to recall
+    expect(m.recall(1200)[0].type).toBe('ignored')
+    expect(m.view()).toMatchObject({ cue: 'text of c1', mate: { text: 'Mention the pilot' } })
+  })
+
+  it('with an earlier hidden cue, the double tap recalls that one instead', () => {
+    const m = live()
+    m.receive(cue('c1', { text: 'one' }), 0)
+    m.receive(pause('p1'), 0)
+    m.dismiss(0)
+    m.receive(pauseEnd('p1'), 0)
+    m.receive(cue('c2', { text: 'two' }), 0)
+    m.receive(pause('p2'), 0)
+    m.dismiss(5000) // click half of a double tap hides "two"
+    m.undoLastDismiss(5200, 350)
+    m.recall(5200)
+    expect(m.view().cue).toBe('one')
+    m.recall(6000)
+    expect(m.view().cue).toBe('two')
+  })
+
+  it('a tap older than the window is not undone', () => {
+    const m = live()
+    m.receive(cue('c1'), 0)
+    m.receive(pause('p1'), 0)
+    m.dismiss(0)
+    expect(m.undoLastDismiss(1000, 350)).toEqual([])
+    expect(m.view().cue).toBeNull()
+  })
+})

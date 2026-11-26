@@ -1,0 +1,20 @@
+{"note":"PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap brings the AI cue back; cue_clear spoken clears it; a tap 1.2 s into a pause plus a late cue_update leaves the cue hidden at 1.3 s."}
+{"t_ms":500,"from":"telegram","msg":{"v":0,"type":"teammate_note","msg_id":"tn-9","session_id":"$SESSION","note_id":"tg-9","revision":1,"sender":{"presenter_id":"p-adhvik","name":"Adhvik"},"recipient_presenter_id":"p-abhi","text":"Mention the pilot","sent_wall":"$NOW"}}
+{"t_ms":600,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-9","session_id":"$SESSION","cue_id":"c-9","kind":"finish","label":"DECK · SLIDE 4","text":"First customer · 48 hours","sources":[{"source_id":"deck","revision":1,"ref":"slide 4"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":1000,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-9a","session_id":"$SESSION","pause_id":"pz-1","at_ms":1000,"turn_id":1}}
+{"t_ms":1300,"expect":{"cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"},"note":"Both lines visible, focus on the AI cue."}
+{"t_ms":1600,"from":"wearer","gesture":"click"}
+{"t_ms":1900,"expect":{"cue":null,"mate":"Adhvik · Mention the pilot","focus":"mate"},"note":"1. Tap hides the AI cue; the teammate line remains."}
+{"t_ms":2200,"from":"wearer","gesture":"double_click"}
+{"t_ms":2500,"expect":{"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"},"note":"2. Double tap brings the AI cue back with its label."}
+{"t_ms":2800,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-9a","session_id":"$SESSION","pause_id":"pz-1","at_ms":2800}}
+{"t_ms":3200,"from":"adhvik","msg":{"v":0,"type":"transcript_update","msg_id":"tr-9","session_id":"$SESSION","utterance_id":"u-9","text":"we signed our first customer in two days","final":true,"start_ms":2800,"end_ms":3150,"speaker":"wearer","turn_id":1}}
+{"t_ms":3300,"from":"adhvik","msg":{"v":0,"type":"cue_clear","msg_id":"cc-9","session_id":"$SESSION","cue_id":"c-9","reason":"spoken","evidence_utterance_id":"u-9"}}
+{"t_ms":3600,"expect":{"cue":null,"mate":"Adhvik · Mention the pilot"},"note":"3. cue_clear spoken clears the AI cue; the note stays until it is said."}
+{"t_ms":3800,"from":"adhvik","msg":{"v":0,"type":"cue_show","msg_id":"cs-9b","session_id":"$SESSION","cue_id":"c-9b","kind":"next","label":"DECK · SLIDE 5","text":"Recurring revenue · $30/month","sources":[{"source_id":"deck","revision":1,"ref":"slide 5"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":4000,"from":"adhvik","msg":{"v":0,"type":"pause_start","msg_id":"ps-9b","session_id":"$SESSION","pause_id":"pz-2","at_ms":4000,"turn_id":1}}
+{"t_ms":4300,"expect":{"cue":"Recurring revenue · $30/month","focus":"cue"}}
+{"t_ms":5200,"from":"wearer","gesture":"click","note":"Dismiss 1.2 s into the pause."}
+{"t_ms":5250,"from":"adhvik","msg":{"v":0,"type":"cue_update","msg_id":"cu-9b","session_id":"$SESSION","cue_id":"c-9b","kind":"next","label":"DECK · SLIDE 5","text":"Paid monthly · $30/month","sources":[{"source_id":"deck","revision":1,"ref":"slide 5"}],"turn_id":1,"recipient_presenter_id":"p-abhi","priority":5,"simulated":true}}
+{"t_ms":5300,"expect":{"cue":null,"mate":"Adhvik · Mention the pilot"},"note":"4. Late cue_update after the dismiss: still hidden at 1.3 s."}
+{"t_ms":5600,"from":"adhvik","msg":{"v":0,"type":"pause_end","msg_id":"pe-9b","session_id":"$SESSION","pause_id":"pz-2","at_ms":5600}}

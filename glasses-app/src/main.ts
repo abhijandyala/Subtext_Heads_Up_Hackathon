@@ -2,7 +2,8 @@
 // machine (G11–G12): every input goes into SessionModel, and the lens shows
 // exactly session.view(). The raw event feed lives on the phone dev panel.
 import { bridgeKindFromUrl, createLensBridge, type MicSource } from './bridge'
-import { InputAdapter } from './input/adapter'
+import { DOUBLE_AFTER_TAP_MS, InputAdapter } from './input/adapter'
+import { ExitFlow } from './session/exit'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
 import type { AdhvikToAbhi } from './contract/events'
 import { MicCapture } from './audio/capture'
@@ -120,18 +121,59 @@ lens.onWrite((slot, text) => {
 })
 gateway.onDevCommand(cmd => handleDev(cmd))
 
-// Gestures during a session (G14 refines focus and the double-tap/click
-// rollback; G15 decides the exit path). Never await in here.
+// Gestures (G13–G15). Tap hides the focused line (AI cue first, then the
+// teammate line). Double tap recalls during a session and opens Even's exit
+// dialog before Start / after End (G15 option a). Swipes and long press are
+// unused (long press may belong to the system menu). Never await in here: the
+// host drops input while a handler is busy.
 const input = new InputAdapter()
+const exitFlow = new ExitFlow()
 bridge.onInput(raw => {
   const intent = input.accept(raw)
   if (!intent) return
   push(`input ${intent.kind}${intent.source !== 'unknown' ? ` (${intent.source})` : ''}`)
   gateway.sendDevReport('dev_input', { kind: intent.kind, source: intent.source, wall: Date.now(), raw: JSON.parse(JSON.stringify({ sys: raw.sysEvent ?? null, text: raw.textEvent ?? null, list: raw.listEvent ?? null })) })
   const at = performance.now()
-  if (intent.kind === 'tap') apply(session.dismiss(at), at)
-  else if (intent.kind === 'double_tap') apply(session.recall(at), at)
+  switch (intent.kind) {
+    case 'tap':
+      if (!exitFlow.exiting) apply(session.dismiss(at), at)
+      return
+    case 'double_tap': {
+      const action = exitFlow.doubleTap(session.state.phase)
+      if (action === 'recall') {
+        // Hardware that sends a click first: undo that click so one double tap is one intent.
+        const undo = intent.rollbackTap ? session.undoLastDismiss(at, DOUBLE_AFTER_TAP_MS) : []
+        apply([...undo, ...session.recall(at)], at)
+      } else if (action === 'open_exit_dialog') {
+        push('exit dialog requested')
+        void bridge.exit('confirm').then(ok => {
+          if (ok) return
+          exitFlow.dialogFailed()
+          push('exit dialog request failed')
+        })
+      }
+      return
+    }
+    case 'fg_enter':
+    case 'fg_exit':
+    case 'system_exit':
+    case 'abnormal_exit': {
+      const action = exitFlow.lifecycle(intent.kind)
+      push(`lifecycle ${intent.kind} → ${action}`)
+      if (action === 'shutdown') void shutdown()
+      return
+    }
+  }
 })
+
+/** The app is closing (exit dialog "Yes", system menu Close, or a crash
+ *  report): end the session so audio is finished and never left running. */
+async function shutdown() {
+  await end()
+  await bridge.stopMic().catch(() => false)
+  gateway.close()
+  push('shut down: session ended, mic off, socket closed')
+}
 
 // ---- audio -------------------------------------------------------------------
 const mic = new MicCapture(bridge)

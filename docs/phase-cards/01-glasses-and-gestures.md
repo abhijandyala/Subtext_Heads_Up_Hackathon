@@ -302,7 +302,7 @@ Label the AI cue as simulated on screen and in narration. A real Telegram note r
 ---
 
 ## Open decisions for Abhi
-1. **G15:** keep double tap = recall (option a), or follow Even's store rule (option b)?
+1. ~~**G15:** keep double tap = recall (option a), or follow Even's store rule (option b)?~~ **Decided Nov 26: option (a).**
 2. **Hardware:** is a physical G2 available this week? If not, G20 is skipped and the demo says "official simulator, live Mac audio".
 3. **Mic source:** glasses mic by default; is the phone mic (`AudioInputSource.Phone`) worth a toggle for loud rooms?
 4. **Plugin:** install Even's `everything-evenhub` Claude Code plugin before G0?

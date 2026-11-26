@@ -1,0 +1,7 @@
+[app] session ended
+[Simulator] Flutter Bridge intercepted: evenAppMessage
+[Simulator] Flutter Bridge intercepted: evenAppMessage
+[app] input double_tap (temple_r)
+[app] exit dialog requested
+[Simulator] Flutter Bridge intercepted: evenAppMessage
+[EvenAppBridge] EvenHub event: {"jsonData":{"eventType":3,"eventSource":1},"sysEvent":{"eventType":3,"eventSource":1}}

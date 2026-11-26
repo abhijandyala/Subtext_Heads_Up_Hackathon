@@ -1,4 +1,4 @@
-# G12 cue rules in the simulator (2026-11-24T22:19:44.372Z)
+# G12/G14 cue rules and gestures in the simulator (2026-11-26T17:47:43.118Z)
 
 Each scenario runs in a fresh session of the real app in the Even simulator. The fake
 gateway plays the scenario (gestures go to the simulator), and at every `expect` line
@@ -62,4 +62,17 @@ A timing cue goes on the status line beside the existing cue, never replacing it
 |---|---|---|---|---|
 | 3900 | cue: "The ask · two introductions"<br>status: "20 s left · move to ask" | cue: "The ask · two introductions"<br>status: "20 s left · move to ask" | PASS | [png](06-t03900.png) |
 
-**15/15 expects passed.**
+## 09-tap-and-recall
+
+PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap brings the AI cue back; cue_clear spoken clears it; a tap 1.2 s into a pause plus a late cue_update leaves the cue hidden at 1.3 s.
+
+| t (ms) | Expected | Lens showed | | Screenshot |
+|---|---|---|---|---|
+| 1300 | cue: "First customer · 48 hours"<br>mate: "Adhvik · Mention the pilot"<br>focus: "cue" | cue: "First customer · 48 hours"<br>mate: "Adhvik · Mention the pilot"<br>focus: "cue" | PASS | [png](09-t01300.png) |
+| 1900 | cue: —<br>mate: "Adhvik · Mention the pilot"<br>focus: "mate" | cue: —<br>mate: "Adhvik · Mention the pilot"<br>focus: "mate" | PASS | [png](09-t01900.png) |
+| 2500 | label: "DECK · SLIDE 4"<br>cue: "First customer · 48 hours"<br>mate: "Adhvik · Mention the pilot"<br>focus: "cue" | label: "DECK · SLIDE 4"<br>cue: "First customer · 48 hours"<br>mate: "Adhvik · Mention the pilot"<br>focus: "cue" | PASS | [png](09-t02500.png) |
+| 3600 | cue: —<br>mate: "Adhvik · Mention the pilot" | cue: —<br>mate: "Adhvik · Mention the pilot" | PASS | [png](09-t03600.png) |
+| 4300 | cue: "Recurring revenue · $30/month"<br>focus: "cue" | cue: "Recurring revenue · $30/month"<br>focus: "cue" | PASS | [png](09-t04300.png) |
+| 5300 | cue: —<br>mate: "Adhvik · Mention the pilot" | cue: —<br>mate: "Adhvik · Mention the pilot" | PASS | [png](09-t05300.png) |
+
+**21/21 expects passed.**

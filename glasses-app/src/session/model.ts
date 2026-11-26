@@ -230,15 +230,51 @@ export class SessionModel {
     const pauseId = s.open_pause?.pause_id ?? null
     const cue = visibleMainCue(s)
     if (cue) {
+      const key = cueKey(cue.label, cue.text)
+      s.last_dismiss = { kind: 'cue', id: cue.cue_id, at_ms: nowMs, prev_state: cue.state as 'shown' | 'recalled', prev_last_visible: s.last_visible[key] ?? null }
       this.hideCue(cue, pauseId, nowMs)
       return [{ type: 'dismissed', target: 'cue', id: cue.cue_id, detail: pauseId ?? 'during speech' }]
     }
     const note = visibleNote(s)
     if (note) {
+      s.last_dismiss = { kind: 'note', id: note.note_id, at_ms: nowMs, prev_state: 'shown', prev_last_visible: null }
       this.hideNote(note, pauseId, nowMs)
       return [{ type: 'dismissed', target: 'note', id: note.note_id, detail: pauseId ?? 'during speech' }]
     }
     return [{ type: 'ignored', target: 'session', detail: 'tap with nothing to hide' }]
+  }
+
+  /** Undo the latest tap if it happened within `withinMs`: hardware that sends
+   *  a click before a double tap must not make a double tap hide something
+   *  first (G14 "one intent"). Puts the item back exactly as it was. */
+  undoLastDismiss(nowMs: number, withinMs: number): Change[] {
+    const s = this.state
+    const d = s.last_dismiss
+    s.last_dismiss = null
+    if (!d || nowMs - d.at_ms > withinMs) return []
+    const unhide = () => {
+      s.hidden = s.hidden.filter(h => !(h.kind === d.kind && h.id === d.id))
+      if (s.open_pause) s.open_pause.dismissed = s.open_pause.dismissed.filter(x => x !== d.id)
+    }
+    if (d.kind === 'cue') {
+      const c = s.cues.find(x => x.cue_id === d.id)
+      if (!c || c.state !== 'dismissed') return []
+      const current = c.line === 'main' ? visibleMainCue(s) : visibleStatusCue(s)
+      if (current) return [] // something else took the line meanwhile; leave it
+      unhide()
+      c.state = d.prev_state
+      c.dismissed_in_pause = null
+      const key = cueKey(c.label, c.text)
+      if (d.prev_last_visible === null) delete s.last_visible[key]
+      else s.last_visible[key] = d.prev_last_visible
+      return [{ type: 'recalled', target: 'cue', id: c.cue_id, detail: 'tap undone (part of a double tap)' }]
+    }
+    const n = s.notes.find(x => x.note_id === d.id)
+    if (!n || n.delivery !== 'dismissed' || visibleNote(s)) return []
+    unhide()
+    n.delivery = 'shown'
+    n.dismissed_in_pause = null
+    return [{ type: 'recalled', target: 'note', id: n.note_id, detail: 'tap undone (part of a double tap)' }]
   }
 
   /** Double tap: bring back the most recently hidden item that is still

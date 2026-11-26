@@ -1,4 +1,4 @@
-// G12 done-when (unit half): replay scenarios 1–6 through the session model on
+// G12/G14 done-when (unit half): replay scenarios 1–6 and 9 through the session model on
 // their own timeline and check every `expect` line. The same files drive the
 // simulator replay (npm run lens:scenarios) and the G18 harness.
 import { describe, expect, it } from 'vitest'
@@ -41,10 +41,14 @@ function replay(ref: string) {
   return { sc, results }
 }
 
-const CUE_SCENARIOS = listScenarioFiles().filter(f => Number(f.slice(0, 2)) <= 6)
+// Every scenario with expect lines and no dev remote-control (07/08 are mic tests).
+const CUE_SCENARIOS = listScenarioFiles().filter(f => {
+  const lines = loadScenario(f.slice(0, 2)).lines
+  return lines.some(l => l.kind === 'expect') && !lines.some(l => l.kind === 'dev')
+})
 
-describe('scenarios 1–6 through the session model', () => {
-  it('covers all six', () => expect(CUE_SCENARIOS).toHaveLength(6))
+describe('cue and gesture scenarios through the session model', () => {
+  it('covers 1–6 and 9', () => expect(CUE_SCENARIOS.map(f => f.slice(0, 2))).toEqual(['01', '02', '03', '04', '05', '06', '09']))
   for (const file of CUE_SCENARIOS) {
     it(file, () => {
       const { results } = replay(file.slice(0, 2))
