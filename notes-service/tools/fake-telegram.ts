@@ -1,0 +1,136 @@
+// A small fake of the Telegram Bot API for tests (T0/T1; T11 grows it into
+// the scripted fake). It keeps Telegram's update semantics: updates stay
+// queued until a getUpdates with offset > update_id confirms them, so a
+// service that forgets its offset gets them again.
+import { createServer, type IncomingMessage, type Server } from 'node:http'
+
+export interface FakeUser { id: number; first_name: string; username?: string }
+export interface Call { method: string; payload: Record<string, unknown> }
+
+export class FakeTelegram {
+  readonly calls: Call[] = []
+  /** Every message the bot sent, in order. */
+  readonly sent: Array<{ chat_id: number; text: string; message_id: number; payload: Record<string, unknown> }> = []
+  /** Answer getUpdates with 409, as Telegram does when a second process polls. */
+  conflict = false
+  /** Fail the next call to a method once: 429 (with retry_after) or 5xx. */
+  readonly failNext = new Map<string, { status: number; retryAfterS?: number }>()
+  private queue: Array<Record<string, unknown> & { update_id: number }> = []
+  private nextUpdateId = 1000
+  private nextMessageId = 1
+  private waiters = new Set<() => void>()
+  private server: Server | null = null
+  url = ''
+
+  constructor(
+    readonly token: string,
+    readonly bot = { id: Number(token.split(':')[0]), is_bot: true, first_name: 'Speaking Cues (test)', username: 'speaking_cues_test_bot' },
+  ) {}
+
+  async start(port = 0) {
+    this.server = createServer((req, res) => void this.handle(req).then(body => res.writeHead(body.status, { 'content-type': 'application/json' }).end(JSON.stringify(body.json))))
+    await new Promise<void>(resolve => this.server!.listen(port, '127.0.0.1', () => resolve()))
+    this.url = `http://127.0.0.1:${(this.server.address() as { port: number }).port}`
+    return this
+  }
+
+  async stop() {
+    for (const w of this.waiters) w()
+    await new Promise<void>(resolve => (this.server ? this.server.close(() => resolve()) : resolve()))
+    this.server?.closeAllConnections()
+  }
+
+  /** Queue a raw update; returns its update_id. */
+  push(update: Record<string, unknown>): number {
+    const update_id = this.nextUpdateId++
+    this.queue.push({ update_id, ...update })
+    for (const w of this.waiters) w()
+    return update_id
+  }
+
+  /** Re-queue an update exactly as before (same update_id), like a redelivery. */
+  replay(update: Record<string, unknown> & { update_id: number }) {
+    this.queue.push(update)
+    this.queue.sort((a, b) => a.update_id - b.update_id)
+    for (const w of this.waiters) w()
+  }
+
+  /** A private-chat text message from `from`. Returns the full update. */
+  text(from: FakeUser, text: string) {
+    const entities = text.startsWith('/') ? [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }] : undefined
+    const update = { message: { message_id: this.nextMessageId++, date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...from, is_bot: false }, text, entities } }
+    const update_id = this.push(update)
+    return { update_id, ...update }
+  }
+
+  pending() {
+    return this.queue.map(u => u.update_id)
+  }
+
+  callsTo(method: string) {
+    return this.calls.filter(c => c.method === method)
+  }
+
+  private async handle(req: IncomingMessage): Promise<{ status: number; json: unknown }> {
+    const m = /^\/bot([^/]+)\/(\w+)/.exec(req.url ?? '')
+    if (!m) return { status: 404, json: { ok: false, error_code: 404, description: 'Not Found' } }
+    if (m[1] !== this.token) return { status: 401, json: { ok: false, error_code: 401, description: 'Unauthorized' } }
+    const method = m[2]
+    const payload = await readJson(req)
+    this.calls.push({ method, payload })
+    const ok = (result: unknown) => ({ status: 200, json: { ok: true, result } })
+    const fail = this.failNext.get(method)
+    if (fail) {
+      this.failNext.delete(method)
+      const json =
+        fail.status === 429
+          ? { ok: false, error_code: 429, description: `Too Many Requests: retry after ${fail.retryAfterS ?? 1}`, parameters: { retry_after: fail.retryAfterS ?? 1 } }
+          : { ok: false, error_code: fail.status, description: 'Internal Server Error' }
+      return { status: fail.status, json }
+    }
+    switch (method) {
+      case 'getMe':
+        return ok({ ...this.bot, can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false })
+      case 'deleteWebhook':
+      case 'setMyCommands':
+      case 'setMyDescription':
+      case 'setMyShortDescription':
+      case 'answerCallbackQuery':
+        return ok(true)
+      case 'getUpdates': {
+        if (this.conflict) return { status: 409, json: { ok: false, error_code: 409, description: 'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running' } }
+        const offset = typeof payload.offset === 'number' ? payload.offset : undefined
+        if (offset !== undefined) this.queue = this.queue.filter(u => u.update_id >= offset)
+        if (!this.queue.length && Number(payload.timeout ?? 0) > 0) {
+          await new Promise<void>(resolve => {
+            const done = () => (this.waiters.delete(done), clearTimeout(t), resolve())
+            const t = setTimeout(done, Math.min(Number(payload.timeout) * 1000, 2000))
+            this.waiters.add(done)
+            req.once('close', done)
+          })
+        }
+        return ok(this.queue.slice(0, Number(payload.limit ?? 100)))
+      }
+      case 'sendMessage': {
+        const message_id = this.nextMessageId++
+        const chat_id = Number(payload.chat_id)
+        this.sent.push({ chat_id, text: String(payload.text), message_id, payload })
+        return ok({ message_id, date: Math.floor(Date.now() / 1000), chat: { id: chat_id, type: 'private' }, from: { ...this.bot }, text: payload.text })
+      }
+      default:
+        return { status: 400, json: { ok: false, error_code: 400, description: `Bad Request: the fake doesn't know ${method}` } }
+    }
+  }
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = []
+  for await (const c of req) chunks.push(c as Buffer)
+  const raw = Buffer.concat(chunks).toString('utf8')
+  if (!raw) return {}
+  try {
+    return JSON.parse(raw) as Record<string, unknown>
+  } catch {
+    return Object.fromEntries(new URLSearchParams(raw))
+  }
+}

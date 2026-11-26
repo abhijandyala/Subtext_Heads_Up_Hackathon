@@ -1,0 +1,49 @@
+// T0: settings come from the environment (.env for the dev bot, .env.demo for
+// the demo bot). The token never leaves this process: not in logs, not in the
+// glasses app, not in git.
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+export interface Config {
+  token: string
+  /** Bot API root; tests point it at a fake server (T11). */
+  apiRoot: string
+  dbPath: string
+  port: number
+  /** Long-poll timeout in seconds (Telegram holds the request open this long). */
+  pollTimeoutS: number
+}
+
+/** A Telegram bot token: `<bot id>:<35-ish chars>`. */
+export const TOKEN_PATTERN = /\b\d{6,12}:[A-Za-z0-9_-]{30,}\b/
+
+export function loadEnvFile(path: string) {
+  if (existsSync(path)) process.loadEnvFile(path)
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const token = (env.TELEGRAM_BOT_TOKEN ?? '').trim()
+  if (!token) {
+    throw new Error(
+      'TELEGRAM_BOT_TOKEN is not set. Create a bot with @BotFather (/newbot), then put the token in ' +
+        'notes-service/.env (see .env.example). Never commit it.',
+    )
+  }
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) throw new Error('TELEGRAM_BOT_TOKEN does not look like a bot token (expected <digits>:<letters>)')
+  return {
+    token,
+    apiRoot: env.TELEGRAM_API_ROOT?.trim() || 'https://api.telegram.org',
+    // One database per bot by default: the poll offset and pairings belong to that bot.
+    dbPath: resolve(env.NOTES_DB?.trim() || `data/bot-${botIdOf(token)}.db`),
+    port: Number(env.NOTES_PORT ?? 8790),
+    pollTimeoutS: Number(env.NOTES_POLL_TIMEOUT_S ?? 30),
+  }
+}
+
+/** The bot's numeric ID is the part of the token before the colon (public, safe to log). */
+export const botIdOf = (token: string) => Number(token.split(':')[0])
+
+/** Replace the token wherever it appears (grammY and fetch errors can carry the request URL). */
+export function redactor(token: string) {
+  return (text: string) => (token ? text.split(token).join('<token>') : text).replace(new RegExp(TOKEN_PATTERN, 'g'), '<token>')
+}

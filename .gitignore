@@ -19,3 +19,6 @@ glasses-app/tools/fake-gateway/out/
 # sim-test audio is the Mac microphone: keep it local
 evidence/sim-test/audio/
 glasses-app/tools/demo/out/
+
+# notes-service: per-bot databases and the single-instance lock
+notes-service/data/

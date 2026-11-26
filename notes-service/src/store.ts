@@ -1,0 +1,414 @@
+// T1: everything the notes service knows, in one SQLite file (node:sqlite, no
+// native module). Every write is idempotent: replaying the same Telegram update
+// or the same app report changes nothing the second time.
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { canMove, canRevise, isNoteState, type NoteState, type StateSource } from './states.ts'
+
+const SCHEMA_V1 = `
+CREATE TABLE talks (
+  talk_id     TEXT PRIMARY KEY,
+  title       TEXT NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+CREATE TABLE presenters (
+  presenter_id  TEXT PRIMARY KEY,
+  talk_id       TEXT NOT NULL REFERENCES talks(talk_id),
+  name          TEXT NOT NULL,
+  wears_glasses INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE invites (
+  token                  TEXT PRIMARY KEY,
+  talk_id                TEXT NOT NULL REFERENCES talks(talk_id),
+  recipient_presenter_id TEXT NOT NULL REFERENCES presenters(presenter_id),
+  sender_presenter_id    TEXT REFERENCES presenters(presenter_id),
+  display_name           TEXT,
+  created_at             INTEGER NOT NULL,
+  expires_at             INTEGER NOT NULL,
+  used_at                INTEGER,
+  used_by                INTEGER,
+  revoked_at             INTEGER
+);
+CREATE TABLE pairings (
+  telegram_user_id       INTEGER PRIMARY KEY,
+  chat_id                INTEGER NOT NULL,
+  talk_id                TEXT NOT NULL REFERENCES talks(talk_id),
+  display_name           TEXT NOT NULL,
+  recipient_presenter_id TEXT NOT NULL REFERENCES presenters(presenter_id),
+  invite_token           TEXT REFERENCES invites(token),
+  paired_at              INTEGER NOT NULL,
+  revoked_at             INTEGER,
+  revoked_reason         TEXT
+);
+CREATE TABLE sessions (
+  session_id  TEXT PRIMARY KEY,
+  talk_id     TEXT NOT NULL REFERENCES talks(talk_id),
+  state       TEXT NOT NULL CHECK (state IN ('live', 'ended')),
+  started_at  INTEGER NOT NULL,
+  ended_at    INTEGER
+);
+CREATE TABLE notes (
+  note_id                TEXT PRIMARY KEY,
+  session_id             TEXT NOT NULL REFERENCES sessions(session_id),
+  chat_id                INTEGER NOT NULL,
+  message_id             INTEGER NOT NULL,
+  sender_user_id         INTEGER NOT NULL,
+  sender_name            TEXT NOT NULL,
+  recipient_presenter_id TEXT NOT NULL REFERENCES presenters(presenter_id),
+  revision               INTEGER NOT NULL,
+  text                   TEXT NOT NULL,
+  state                  TEXT NOT NULL,
+  status_message_id      INTEGER,
+  created_at             INTEGER NOT NULL,
+  updated_at             INTEGER NOT NULL,
+  UNIQUE (chat_id, message_id)
+);
+CREATE INDEX notes_by_session ON notes(session_id);
+CREATE TABLE note_revisions (
+  note_id   TEXT NOT NULL REFERENCES notes(note_id),
+  revision  INTEGER NOT NULL,
+  text      TEXT NOT NULL,
+  at        INTEGER NOT NULL,
+  PRIMARY KEY (note_id, revision)
+);
+CREATE TABLE delivery_events (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id   TEXT NOT NULL REFERENCES notes(note_id),
+  revision  INTEGER NOT NULL,
+  state     TEXT NOT NULL,
+  at        INTEGER NOT NULL,
+  source    TEXT NOT NULL
+);
+CREATE INDEX events_by_note ON delivery_events(note_id);
+CREATE TABLE processed_updates (
+  update_id  INTEGER PRIMARY KEY,
+  at         INTEGER NOT NULL
+);
+CREATE TABLE kv (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL
+);
+`
+const MIGRATIONS = [SCHEMA_V1]
+export const TABLES = ['talks', 'presenters', 'invites', 'pairings', 'sessions', 'notes', 'note_revisions', 'delivery_events', 'processed_updates', 'kv'] as const
+
+export interface Talk { talk_id: string; title: string; created_at: number }
+export interface Presenter { presenter_id: string; talk_id: string; name: string; wears_glasses: boolean }
+export interface Invite {
+  token: string
+  talk_id: string
+  recipient_presenter_id: string
+  sender_presenter_id: string | null
+  display_name: string | null
+  created_at: number
+  expires_at: number
+  used_at: number | null
+  used_by: number | null
+  revoked_at: number | null
+}
+export interface Pairing {
+  telegram_user_id: number
+  chat_id: number
+  talk_id: string
+  display_name: string
+  recipient_presenter_id: string
+  invite_token: string | null
+  paired_at: number
+  revoked_at: number | null
+  revoked_reason: string | null
+}
+export interface Session { session_id: string; talk_id: string; state: 'live' | 'ended'; started_at: number; ended_at: number | null }
+export interface Note {
+  note_id: string
+  session_id: string
+  chat_id: number
+  message_id: number
+  sender_user_id: number
+  sender_name: string
+  recipient_presenter_id: string
+  revision: number
+  text: string
+  state: NoteState
+  status_message_id: number | null
+  created_at: number
+  updated_at: number
+}
+export interface DeliveryEvent { id: number; note_id: string; revision: number; state: NoteState; at: number; source: StateSource }
+export interface Revision { note_id: string; revision: number; text: string; at: number }
+
+/** Our note ID: one Telegram message is one note, whatever happens to it later. */
+export const noteIdFor = (chatId: number, messageId: number) => `tg-${chatId}-${messageId}`
+
+export class Store {
+  readonly db: DatabaseSync
+
+  constructor(
+    readonly path: string,
+    private readonly now: () => number = Date.now,
+  ) {
+    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+    this.db = new DatabaseSync(path)
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000;')
+    this.migrate()
+  }
+
+  close() {
+    if (this.db.isOpen) this.db.close()
+  }
+
+  private migrate() {
+    const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
+    for (let v = version; v < MIGRATIONS.length; v++) {
+      this.tx(() => {
+        this.db.exec(MIGRATIONS[v])
+        this.db.exec(`PRAGMA user_version = ${v + 1}`)
+      })
+    }
+  }
+
+  /** Run `fn` atomically. Nested calls join the outer transaction. */
+  tx<T>(fn: () => T): T {
+    if (this.db.isTransaction) return fn()
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const out = fn()
+      this.db.exec('COMMIT')
+      return out
+    } catch (err) {
+      this.db.exec('ROLLBACK')
+      throw err
+    }
+  }
+
+  private run(sql: string, ...params: SQLInputValue[]) {
+    return this.db.prepare(sql).run(...params)
+  }
+  private one<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
+    return this.db.prepare(sql).get(...params) as T | undefined
+  }
+  private all<T>(sql: string, ...params: SQLInputValue[]): T[] {
+    return this.db.prepare(sql).all(...params) as T[]
+  }
+
+  counts(): Record<(typeof TABLES)[number], number> {
+    return Object.fromEntries(TABLES.map(t => [t, (this.one<{ n: number }>(`SELECT count(*) AS n FROM ${t}`) ?? { n: 0 }).n])) as Record<
+      (typeof TABLES)[number],
+      number
+    >
+  }
+
+  // ── key/value: poll offset, which bot owns this database ──────────────────
+  getKv(key: string): string | undefined {
+    return this.one<{ value: string }>('SELECT value FROM kv WHERE key = ?', key)?.value
+  }
+  setKv(key: string, value: string) {
+    this.run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value)
+  }
+  deleteKv(key: string) {
+    this.run('DELETE FROM kv WHERE key = ?', key)
+  }
+
+  // ── Telegram updates ───────────────────────────────────────────────────────
+  /**
+   * Claim an update before handling it. Returns false if it was seen before,
+   * so the caller does nothing: no rows, no sends. Handling is at most once.
+   */
+  claimUpdate(updateId: number): boolean {
+    return this.run('INSERT OR IGNORE INTO processed_updates (update_id, at) VALUES (?, ?)', updateId, this.now()).changes === 1
+  }
+
+  // ── talks and presenters (the phone owns these; T10) ──────────────────────
+  upsertTalk(talkId: string, title: string): Talk {
+    this.run('INSERT INTO talks (talk_id, title, created_at) VALUES (?, ?, ?) ON CONFLICT(talk_id) DO UPDATE SET title = excluded.title', talkId, title, this.now())
+    return this.getTalk(talkId)!
+  }
+  getTalk(talkId: string): Talk | undefined {
+    return this.one<Talk>('SELECT * FROM talks WHERE talk_id = ?', talkId)
+  }
+  upsertPresenter(p: Presenter): Presenter {
+    this.run(
+      `INSERT INTO presenters (presenter_id, talk_id, name, wears_glasses) VALUES (?, ?, ?, ?)
+       ON CONFLICT(presenter_id) DO UPDATE SET name = excluded.name, wears_glasses = excluded.wears_glasses`,
+      p.presenter_id,
+      p.talk_id,
+      p.name,
+      p.wears_glasses ? 1 : 0,
+    )
+    return this.getPresenter(p.presenter_id)!
+  }
+  getPresenter(presenterId: string): Presenter | undefined {
+    const row = this.one<Omit<Presenter, 'wears_glasses'> & { wears_glasses: number }>('SELECT * FROM presenters WHERE presenter_id = ?', presenterId)
+    return row && { ...row, wears_glasses: row.wears_glasses === 1 }
+  }
+  listPresenters(talkId: string): Presenter[] {
+    return this.all<Omit<Presenter, 'wears_glasses'> & { wears_glasses: number }>('SELECT * FROM presenters WHERE talk_id = ? ORDER BY presenter_id', talkId).map(r => ({
+      ...r,
+      wears_glasses: r.wears_glasses === 1,
+    }))
+  }
+
+  // ── invites (T2) ───────────────────────────────────────────────────────────
+  insertInvite(i: Omit<Invite, 'used_at' | 'used_by' | 'revoked_at'>) {
+    this.run(
+      `INSERT INTO invites (token, talk_id, recipient_presenter_id, sender_presenter_id, display_name, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      i.token,
+      i.talk_id,
+      i.recipient_presenter_id,
+      i.sender_presenter_id,
+      i.display_name,
+      i.created_at,
+      i.expires_at,
+    )
+  }
+  getInvite(token: string): Invite | undefined {
+    return this.one<Invite>('SELECT * FROM invites WHERE token = ?', token)
+  }
+  /** Single use: true only for the first caller. */
+  useInvite(token: string, telegramUserId: number): boolean {
+    return this.run('UPDATE invites SET used_at = ?, used_by = ? WHERE token = ? AND used_at IS NULL AND revoked_at IS NULL', this.now(), telegramUserId, token).changes === 1
+  }
+  revokeInvite(token: string) {
+    this.run('UPDATE invites SET revoked_at = ? WHERE token = ? AND revoked_at IS NULL', this.now(), token)
+  }
+
+  // ── pairings (T2): one active talk per Telegram user ───────────────────────
+  pair(p: Omit<Pairing, 'paired_at' | 'revoked_at' | 'revoked_reason'>): Pairing {
+    this.run(
+      `INSERT INTO pairings (telegram_user_id, chat_id, talk_id, display_name, recipient_presenter_id, invite_token, paired_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id = excluded.chat_id, talk_id = excluded.talk_id,
+         display_name = excluded.display_name, recipient_presenter_id = excluded.recipient_presenter_id,
+         invite_token = excluded.invite_token, paired_at = excluded.paired_at, revoked_at = NULL, revoked_reason = NULL`,
+      p.telegram_user_id,
+      p.chat_id,
+      p.talk_id,
+      p.display_name,
+      p.recipient_presenter_id,
+      p.invite_token,
+      this.now(),
+    )
+    return this.getPairing(p.telegram_user_id)!
+  }
+  getPairing(telegramUserId: number): Pairing | undefined {
+    return this.one<Pairing>('SELECT * FROM pairings WHERE telegram_user_id = ?', telegramUserId)
+  }
+  /** The pairing only if it is still active. */
+  activePairing(telegramUserId: number): Pairing | undefined {
+    return this.one<Pairing>('SELECT * FROM pairings WHERE telegram_user_id = ? AND revoked_at IS NULL', telegramUserId)
+  }
+  revokePairing(telegramUserId: number, reason: string): boolean {
+    return this.run('UPDATE pairings SET revoked_at = ?, revoked_reason = ? WHERE telegram_user_id = ? AND revoked_at IS NULL', this.now(), reason, telegramUserId).changes === 1
+  }
+  listPairings(talkId: string): Pairing[] {
+    return this.all<Pairing>('SELECT * FROM pairings WHERE talk_id = ? ORDER BY paired_at', talkId)
+  }
+
+  // ── sessions, mirrored from the glasses app (T4) ───────────────────────────
+  startSession(sessionId: string, talkId: string): Session {
+    this.run('INSERT OR IGNORE INTO sessions (session_id, talk_id, state, started_at) VALUES (?, ?, ?, ?)', sessionId, talkId, 'live', this.now())
+    return this.getSession(sessionId)!
+  }
+  endSession(sessionId: string): boolean {
+    return this.run("UPDATE sessions SET state = 'ended', ended_at = ? WHERE session_id = ? AND state = 'live'", this.now(), sessionId).changes === 1
+  }
+  getSession(sessionId: string): Session | undefined {
+    return this.one<Session>('SELECT * FROM sessions WHERE session_id = ?', sessionId)
+  }
+  liveSession(talkId: string): Session | undefined {
+    return this.one<Session>("SELECT * FROM sessions WHERE talk_id = ? AND state = 'live' ORDER BY started_at DESC LIMIT 1", talkId)
+  }
+
+  // ── notes ──────────────────────────────────────────────────────────────────
+  /** One Telegram message → one note. A second call for the same message returns the existing note. */
+  addNote(n: {
+    session_id: string
+    chat_id: number
+    message_id: number
+    sender_user_id: number
+    sender_name: string
+    recipient_presenter_id: string
+    text: string
+  }): { note: Note; created: boolean } {
+    return this.tx(() => {
+      const noteId = noteIdFor(n.chat_id, n.message_id)
+      const existing = this.getNote(noteId)
+      if (existing) return { note: existing, created: false }
+      const at = this.now()
+      this.run(
+        `INSERT INTO notes (note_id, session_id, chat_id, message_id, sender_user_id, sender_name, recipient_presenter_id, revision, text, state, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'received', ?, ?)`,
+        noteId,
+        n.session_id,
+        n.chat_id,
+        n.message_id,
+        n.sender_user_id,
+        n.sender_name,
+        n.recipient_presenter_id,
+        n.text,
+        at,
+        at,
+      )
+      this.run('INSERT INTO note_revisions (note_id, revision, text, at) VALUES (?, 1, ?, ?)', noteId, n.text, at)
+      this.logEvent(noteId, 1, 'received', 'telegram', at)
+      return { note: this.getNote(noteId)!, created: true }
+    })
+  }
+
+  /**
+   * A correction (T7): the newest text wins and starts again at `received`.
+   * Returns null when nothing changes: same text, unknown note, or a final state.
+   */
+  reviseNote(noteId: string, text: string): Note | null {
+    return this.tx(() => {
+      const note = this.getNote(noteId)
+      if (!note || note.text === text || !canRevise(note.state)) return null
+      const at = this.now()
+      const revision = note.revision + 1
+      this.run("UPDATE notes SET revision = ?, text = ?, state = 'received', updated_at = ? WHERE note_id = ?", revision, text, at, noteId)
+      this.run('INSERT INTO note_revisions (note_id, revision, text, at) VALUES (?, ?, ?, ?)', noteId, revision, text, at)
+      this.logEvent(noteId, revision, 'received', 'telegram', at)
+      return this.getNote(noteId)!
+    })
+  }
+
+  /**
+   * Move a note to `to`. A repeat of the current state, a report for an older
+   * revision, or a move the state machine doesn't allow is a no-op (null).
+   */
+  setNoteState(noteId: string, to: NoteState, source: StateSource, revision?: number): Note | null {
+    return this.tx(() => {
+      const note = this.getNote(noteId)
+      if (!note || note.state === to || !canMove(note.state, to)) return null
+      if (revision !== undefined && revision !== note.revision) return null
+      const at = this.now()
+      this.run('UPDATE notes SET state = ?, updated_at = ? WHERE note_id = ?', to, at, noteId)
+      this.logEvent(noteId, note.revision, to, source, at)
+      return this.getNote(noteId)!
+    })
+  }
+
+  setStatusMessage(noteId: string, messageId: number) {
+    this.run('UPDATE notes SET status_message_id = ? WHERE note_id = ?', messageId, noteId)
+  }
+
+  getNote(noteId: string): Note | undefined {
+    const row = this.one<Note>('SELECT * FROM notes WHERE note_id = ?', noteId)
+    if (row && !isNoteState(row.state)) throw new Error(`note ${noteId} has unknown state ${row.state}`)
+    return row
+  }
+  listNotes(sessionId: string): Note[] {
+    return this.all<Note>('SELECT * FROM notes WHERE session_id = ? ORDER BY created_at, note_id', sessionId)
+  }
+  revisions(noteId: string): Revision[] {
+    return this.all<Revision>('SELECT * FROM note_revisions WHERE note_id = ? ORDER BY revision', noteId)
+  }
+  events(noteId: string): DeliveryEvent[] {
+    return this.all<DeliveryEvent>('SELECT * FROM delivery_events WHERE note_id = ? ORDER BY id', noteId)
+  }
+
+  private logEvent(noteId: string, revision: number, state: NoteState, source: StateSource, at: number) {
+    this.run('INSERT INTO delivery_events (note_id, revision, state, at, source) VALUES (?, ?, ?, ?, ?)', noteId, revision, state, at, source)
+  }
+}

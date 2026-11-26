@@ -1,0 +1,34 @@
+// Everything the bot says, in one place (bot wording is Abhi's call).
+// Plain text: no Markdown, so names and notes never need escaping.
+
+export const COMMANDS = [
+  { command: 'start', description: 'Pair with a talk (open the invite link)' },
+  { command: 'status', description: 'Which talk your notes go to' },
+  { command: 'withdraw', description: 'Take back a note (reply to it)' },
+  { command: 'help', description: 'How notes reach the presenter' },
+] as const
+
+/** Shown on the bot's profile before anyone presses Start (setMyDescription, up to 512 chars). */
+export const DESCRIPTION =
+  'Send a short note to a presenter wearing Even G2 glasses while they speak. ' +
+  'It appears on their lens, with your name, at their next pause.\n\n' +
+  'You need an invite link from the presenter first.'
+
+/** Profile "about" text and share preview (setMyShortDescription, up to 120 chars). */
+export const SHORT_DESCRIPTION = 'Live teammate notes on a presenter’s G2 glasses, shown at the next pause.'
+
+export const copy = {
+  welcome: 'Hi! I pass your notes to a presenter’s glasses while they speak.\n\nTo start, open the invite link the presenter sent you.',
+  inviteInvalid: 'That invite link isn’t valid any more. Ask the presenter for a new one.',
+  notPaired: 'You’re not paired with a talk yet. Open the invite link the presenter sent you.',
+  statusNotPaired: 'You’re not paired with a talk. Open an invite link from the presenter to pair.',
+  withdrawNothing: 'You have no notes to withdraw.',
+  textOnly: 'Text only for now: send your note as a message.',
+  help:
+    'How it works\n' +
+    '1. Open the invite link from the presenter and press Join.\n' +
+    '2. During the talk, send a short message, for example “Mention the pilot”.\n' +
+    '3. It shows on their glasses with your name at their next pause. I’ll tell you when it’s shown.\n\n' +
+    'Edit your message to correct the note. To take it back, press Withdraw or reply /withdraw to it. ' +
+    'Deleting the message in Telegram does not remove it: Telegram doesn’t tell bots about deletions.',
+} as const

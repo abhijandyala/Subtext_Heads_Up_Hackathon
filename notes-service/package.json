@@ -1,0 +1,28 @@
+{
+  "name": "speaking-cues-notes-service",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Telegram live notes for the speaking-cues glasses app (section 2)",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tsx --disable-warning=ExperimentalWarning src/main.ts",
+    "demo": "NOTES_ENV_FILE=.env.demo tsx --disable-warning=ExperimentalWarning src/main.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "secret-scan": "tsx tools/secret-scan.ts"
+  },
+  "dependencies": {
+    "@grammyjs/auto-retry": "^2.0.2",
+    "grammy": "^1.48.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.12",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

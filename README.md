@@ -8,6 +8,7 @@ Built for the DoraHacks Heads Up hackathon (Nov 2026).
 | Path | What |
 |---|---|
 | `glasses-app/` | Even Hub web app: lens, gestures, mic capture, gateway client (Abhi). See its README. |
+| `notes-service/` | Telegram bot + notes storage for live teammate notes (Abhi, section 2). See its README. |
 | `docs/phase-cards/` | Build plan for each section. |
 | `docs/contract.md` | Event contract between the app and the AI/speech service (draft, pending review). |
 | `docs/sdk-notes.md` | Verified Even Hub SDK and simulator behaviour. |
