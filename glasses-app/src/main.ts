@@ -17,7 +17,13 @@ import { SLOT_ORDER } from './lens/layout'
 import { SessionModel, type Change } from './session/model'
 
 const params = new URLSearchParams(location.search)
-const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session'
+// `?gateway=` lets the test harness (G18) point the app at its own fake
+// gateway. Only local addresses are accepted.
+const gatewayParam = params.get('gateway')
+const GATEWAY_URL =
+  gatewayParam && /^ws:\/\/(localhost|127\.0\.0\.1):\d+\//.test(gatewayParam)
+    ? gatewayParam
+    : (import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session')
 const AUTOSTART = params.get('autostart') !== '0'
 const STATS_EVERY_MS = 2000
 const TALK_ID = 'talk-demo'

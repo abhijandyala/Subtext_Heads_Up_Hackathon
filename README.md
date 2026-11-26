@@ -11,7 +11,7 @@ Built for the DoraHacks Heads Up hackathon (Nov 2026).
 | `docs/phase-cards/` | Build plan for each section. |
 | `docs/contract.md` | Event contract between the app and the AI/speech service (draft, pending review). |
 | `docs/sdk-notes.md` | Verified Even Hub SDK and simulator behaviour. |
-| `evidence/` | Simulator screenshots that back up each phase. |
+| `evidence/` | Simulator screenshots that back up each phase. **Start with [`evidence/sim-test/`](evidence/sim-test/README.md)**: one unattended run of every check, with a screenshot after every step. |
 
 The AI, listening and speech service is built separately by Adhvik and talks to the app through `docs/contract.md`.
 
@@ -23,4 +23,5 @@ npm run dev
 npm run sim:auto
 npm run gateway -- --sim http://127.0.0.1:9898
 npm test
+npm run sim-test   # all simulator checks, unattended → evidence/sim-test/
 ```

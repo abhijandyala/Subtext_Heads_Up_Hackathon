@@ -335,6 +335,20 @@ Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pau
   - Evidence: `evidence/g6/`.
 - Simulator quirk: `audioControl(false)` returned `false` even though it stopped the audio.
 
+## Simulator harness — verified (G18)
+`npm run sim-test` (`tools/sim-test.ts`): it uses or starts Vite, then starts its own fake gateway and
+simulator (`?gateway=` points the app at it; only localhost is accepted). It waits until the app logs
+`page created` *and* is connected, because input sent before the lens page exists is dropped. Then
+it runs `lens:gestures`, `lens:scenarios` and `lens:lifecycle` with `EVIDENCE_DIR`, stops everything,
+and scrubs absolute paths from the evidence.
+- Two consecutive unattended runs: **gestures 18/18, scenarios 26/26, lifecycle 8/8**, about 97 s each.
+- Every scenario step has a glasses screenshot (`NN-tTTTTT-<step>.png`). Each session's `log.txt`
+  has the messages, gestures, every lens change (from `dev_lens`) and each expectation's result.
+- **Restart gap:** a reload loses about 0–85 ms of audio here. When that is smaller than the frame
+  timing jitter, the timeline sees no missing time and no `capture_gap` is sent. The restart is
+  still explicit: `session_start` with `resumed: app_restart`, and a new segment. The lifecycle
+  check was relaxed from "a gap message is always sent" to that, after a run with a 0 ms loss.
+
 ## Session lifecycle — verified (G16)
 - **Persistence** (`src/session/persist.ts`): the running session is saved on every change to
   browser localStorage. It is also saved to the host's storage (`setLocalStorage`) at most once a

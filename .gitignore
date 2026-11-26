@@ -15,3 +15,6 @@ dist/
 # Local outputs
 glasses-app/tools/fake-gateway/out/
 *.ehpk
+
+# sim-test audio is the Mac microphone: keep it local
+evidence/sim-test/audio/

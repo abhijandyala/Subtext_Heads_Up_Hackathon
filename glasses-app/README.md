@@ -8,7 +8,13 @@ npm run dev        # vite on :5173
 npm run sim:auto   # Even simulator + automation HTTP server on :9898
 npm test           # unit + architecture tests (no simulator needed)
 npm run typecheck  # app code (browser types) + tests (node types)
+npm run sim-test   # G18: everything below, unattended, in its own simulator → ../evidence/sim-test/
 ```
+`sim-test` needs only `npm run dev` (it starts Vite itself if it isn't running). It runs its own fake
+gateway (:8797) and simulator (automation :9899), so it doesn't disturb a dev setup on :8787/:9898.
+It runs the gesture audit, every scenario with a screenshot after every step, and the lifecycle
+check. Then it writes `evidence/sim-test/README.md` (with no absolute paths) and exits non-zero on
+any failure. It takes about 100 s.
 ### Fake gateway (stand-in for Adhvik's service)
 ```
 npm run gateway -- --sim http://127.0.0.1:9898   # ws://localhost:8787/session; --sim lets scenarios tap the simulator

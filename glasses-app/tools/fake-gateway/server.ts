@@ -82,6 +82,8 @@ interface SessionState {
   /** Messages due while the app was disconnected; sent (late) when it comes back. */
   backlog: ContractMessage[]
   resumes: string[]
+  /** This session's log lines (GET /log?session=), for evidence folders. */
+  log: string[]
   lengthCheck?: { sessionMs: number; wavMs: number; diffMs: number }
 }
 
@@ -109,6 +111,12 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
   if (opts.outDir) mkdirSync(opts.outDir, { recursive: true })
 
   const rel = (s: SessionState) => `+${String(Date.now() - s.startedAt).padStart(6)}ms`
+  /** Log a line and keep it with the session it belongs to. */
+  const slog = (s: SessionState, line: string) => {
+    s.log.push(line)
+    if (s.log.length > 5000) s.log.shift()
+    log(line)
+  }
 
   // ---- scenario playback ---------------------------------------------------
   function play(s: SessionState, ref: string, origin: number): Scenario {
@@ -119,7 +127,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     // Unique across sessions and gateway restarts: the app dedupes msg_ids for
     // its whole lifetime, so a per-session counter would make replays vanish.
     const runId = `r${s.runCount}-${Date.now().toString(36)}`
-    log(`[gw] ▶ scenario ${scenario.id}-${scenario.name} (${runId}, speed ×${speed}): ${scenario.description}`)
+    slog(s, `[gw] ▶ scenario ${scenario.id}-${scenario.name} (${runId}, speed ×${speed}): ${scenario.description}`)
     s.expects = { scenario: `${scenario.id}-${scenario.name}`, run: runId, pending: [] }
     const pending = s.expects.pending
     // Audio-timeline fields in the scenario are relative to its own start.
@@ -135,23 +143,23 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           const text = 'text' in msg ? ` "${msg.text}"` : ''
           if (!open) {
             s.backlog.push(msg)
-            return log(`[gw] ${rel(s)}   (app offline) held ${msg.type}${text}`)
+            return slog(s, `[gw] ${rel(s)}   (app offline) held ${msg.type}${text}`)
           }
           s.ws.send(JSON.stringify(msg))
-          log(`[gw] ${rel(s)} → ${line.from === 'telegram' ? 'tg ' : ''}${msg.type}${text}`)
+          slog(s, `[gw] ${rel(s)} → ${line.from === 'telegram' ? 'tg ' : ''}${msg.type}${text}`)
         } else if (line.kind === 'outage') {
           startOutage(line.ms)
         } else if (line.kind === 'gesture') {
           void performGesture(line.gesture, s)
         } else if (line.kind === 'dev') {
-          if (!open) return log(`[gw] ${rel(s)}   DEV ${line.cmd} skipped (app offline)`)
+          if (!open) return slog(s, `[gw] ${rel(s)}   DEV ${line.cmd} skipped (app offline)`)
           sendDev(s.ws, line.cmd)
-          log(`[gw] ${rel(s)}   DEV ${line.cmd}${line.note ? `  (${line.note})` : ''}`)
+          slog(s, `[gw] ${rel(s)}   DEV ${line.cmd}${line.note ? `  (${line.note})` : ''}`)
         } else {
           pending.push({ t_ms: line.t_ms, wall: Date.now(), expect: line.expect, note: line.note })
-          if (!open) return log(`[gw] ${rel(s)}   EXPECT ${JSON.stringify(line.expect)} (checked after reconnect)`)
+          if (!open) return slog(s, `[gw] ${rel(s)}   EXPECT ${JSON.stringify(line.expect)} (checked after reconnect)`)
           const { pass, got } = checkExpectation(line.expect, s.lens)
-          log(`[gw] ${rel(s)}   EXPECT ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify(line.expect)}${pass ? '' : ` got ${JSON.stringify(got)}`}${line.note ? `  (${line.note})` : ''}`)
+          slog(s, `[gw] ${rel(s)}   EXPECT ${pass ? 'PASS' : 'FAIL'} ${JSON.stringify(line.expect)}${pass ? '' : ` got ${JSON.stringify(got)}`}${line.note ? `  (${line.note})` : ''}`)
         }
       }, delay)
       s.timers.push(timer)
@@ -161,7 +169,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
 
   async function performGesture(gesture: string, s: SessionState) {
     if (!opts.simUrl) {
-      log(`[gw] ${rel(s)}   GESTURE ${gesture} (do it by hand: no --sim URL)`)
+      slog(s, `[gw] ${rel(s)}   GESTURE ${gesture} (do it by hand: no --sim URL)`)
       return
     }
     try {
@@ -170,9 +178,9 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: gesture }),
       })
-      log(`[gw] ${rel(s)}   GESTURE ${gesture} → simulator HTTP ${res.status}`)
+      slog(s, `[gw] ${rel(s)}   GESTURE ${gesture} → simulator HTTP ${res.status}`)
     } catch (err) {
-      log(`[gw] ${rel(s)}   GESTURE ${gesture} failed: ${(err as Error).message}`)
+      slog(s, `[gw] ${rel(s)}   GESTURE ${gesture} failed: ${(err as Error).message}`)
     }
   }
 
@@ -227,7 +235,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           session.stats.add(frame)
           if (session.stalled) {
             session.stalled = false
-            log(`[gw] ${rel(session)} AUDIO RESUMED (segment ${frame.segmentId})`)
+            slog(session, `[gw] ${rel(session)} AUDIO RESUMED (segment ${frame.segmentId})`)
           }
         } catch (err) {
           log(`[gw] ! bad audio frame: ${(err as Error).message}`)
@@ -256,7 +264,11 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           const report = { shown: r.shown, focus: r.focus ?? null, at: r.wall ?? Date.now() }
           target.lensLog.push(report)
           if (target.lensLog.length > 5000) target.lensLog.shift()
+          const prev = target.lens ? lensAsExpectation(target.lens) : null
           if (!target.lens || report.at >= target.lens.at) target.lens = report
+          const now = lensAsExpectation(report)
+          if (JSON.stringify(prev) !== JSON.stringify(now))
+            target.log.push(`[lens] ${rel(target)} label=${JSON.stringify(now.label)} cue=${JSON.stringify(now.cue)} mate=${JSON.stringify(now.mate)} status=${JSON.stringify(now.status)}`)
         }
         return
       }
@@ -273,10 +285,10 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           existing.received.push(msg)
           if (msg.resumed === 'app_restart') existing.stats.allowJump()
           session = existing
-          log(`[gw] ${rel(existing)} session ${msg.session_id} RESUMED (${msg.resumed}); sending ${existing.backlog.length} held message(s) late`)
+          slog(existing, `[gw] ${rel(existing)} session ${msg.session_id} RESUMED (${msg.resumed}); sending ${existing.backlog.length} held message(s) late`)
           for (const m of existing.backlog.splice(0)) {
             ws.send(JSON.stringify(m))
-            log(`[gw] ${rel(existing)} → (late) ${m.type}${'text' in m ? ` "${m.text}"` : ''}`)
+            slog(existing, `[gw] ${rel(existing)} → (late) ${m.type}${'text' in m ? ` "${m.text}"` : ''}`)
           }
           return
         }
@@ -300,6 +312,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           expects: null,
           backlog: [],
           resumes: [],
+          log: [],
         }
         sessions.push(session)
         log(`[gw] session ${msg.session_id} started (talk ${msg.talk_id}, mic ${msg.mic_source})`)
@@ -307,11 +320,11 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         return
       }
       if (!session) return log(`[gw] ! ${msg.type} before session_start`)
-      if (session.seenMsgIds.has(msg.msg_id)) return log(`[gw] ${rel(session)} ← duplicate ${msg.msg_id} ignored`)
+      if (session.seenMsgIds.has(msg.msg_id)) return slog(session, `[gw] ${rel(session)} ← duplicate ${msg.msg_id} ignored`)
       session.seenMsgIds.add(msg.msg_id)
       session.received.push(msg)
       if (msg.type === 'capture_gap') session.gapsReported.push(msg)
-      log(`[gw] ${rel(session)} ← ${msg.type} ${summarize(msg)}`)
+      slog(session, `[gw] ${rel(session)} ← ${msg.type} ${summarize(msg)}`)
 
       if (msg.type === 'session_end') endSession(session, msg.at_ms)
     })
@@ -350,7 +363,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       if (s.ended || s.stalled || last === null) continue
       if (Date.now() - last > stallMs) {
         s.stalled = true
-        log(`[gw] ${rel(s)} AUDIO STALLED: no frames for ${stallMs}ms (expect capture_status/capture_gap from the app)`)
+        slog(s, `[gw] ${rel(s)} AUDIO STALLED: no frames for ${stallMs}ms (expect capture_status/capture_gap from the app)`)
       }
     }
   }, 250)
@@ -367,6 +380,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         return send(200, {
           defaultScenario: defaultScenario ?? null,
           speed,
+          apps: [...sockets].filter(ws => ws.readyState === ws.OPEN).length,
           inputs: inputs.slice(-50),
           sessions: sessions.map(s => ({
             session_id: s.start.session_id,
@@ -385,6 +399,12 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         })
       }
       if (req.method === 'GET' && url.pathname === '/scenarios') return send(200, listScenarioFiles())
+      if (req.method === 'GET' && url.pathname === '/log') {
+        const s = sessions.find(x => x.start.session_id === url.searchParams.get('session'))
+        if (!s) return send(404, { error: 'unknown session' })
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+        return res.end(s.log.join('\n') + '\n')
+      }
       if (req.method === 'POST' && url.pathname === '/play') {
         const ref = url.searchParams.get('scenario')
         if (!ref) return send(400, { error: 'missing ?scenario=' })

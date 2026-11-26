@@ -1,6 +1,8 @@
 // G12 done-when (simulator half): play scenarios through the running app in
 // the simulator, let the fake gateway check every `expect` line against what
-// the app reports on the lens, and screenshot the glasses at each expect.
+// the app reports on the lens. Each scenario gets a folder with a glasses
+// screenshot after every step (NN-tTTTTT-kind.png) and the session's log.
+// EVIDENCE_DIR overrides the output folder (used by npm run sim-test).
 //   npm run gateway -- --sim http://127.0.0.1:9898
 //   npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 9898
 //   npm run lens:scenarios [-- 1 2 3]      (default: 1–6, 9, 10)
@@ -11,7 +13,7 @@ import type { ExpectResult } from './server'
 
 const GW = process.env.GATEWAY_HTTP ?? 'http://localhost:8787'
 const SIM = process.env.SIM_URL ?? 'http://127.0.0.1:9898'
-const OUT = fileURLToPath(new URL('../../../evidence/g12/', import.meta.url))
+const OUT = process.env.EVIDENCE_DIR ? `${process.env.EVIDENCE_DIR.replace(/\/$/, '')}/` : fileURLToPath(new URL('../../../evidence/g12/', import.meta.url))
 mkdirSync(OUT, { recursive: true })
 const refs = process.argv.slice(2).length ? process.argv.slice(2) : ['1', '2', '3', '4', '5', '6', '9', '10']
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -67,16 +69,20 @@ for (const ref of refs) {
   await sleep(300)
   const t0 = Date.now()
   await post(`/play?scenario=${sc.id}`)
-  const shots: Promise<void>[] = []
-  for (const line of sc.lines.filter(l => l.kind === 'expect')) {
-    shots.push(
-      (async () => {
-        await sleep(Math.max(0, t0 + line.t_ms + 40 - Date.now()))
-        const png = new Uint8Array(await (await fetch(`${SIM}/api/screenshot/glasses`)).arrayBuffer())
-        writeFileSync(`${OUT}${sc.id}-t${String(line.t_ms).padStart(5, '0')}.png`, png)
-      })(),
-    )
-  }
+  // A screenshot after every step: at the moment of an expect, ~250 ms after anything else.
+  const dir = `${sc.id}-${sc.name}/`
+  mkdirSync(`${OUT}${dir}`, { recursive: true })
+  const shotName = new Map<number, string>()
+  const shots = sc.lines.map((line, i) => {
+    const kind = line.kind === 'message' ? line.msg.type : line.kind === 'gesture' ? `gesture-${line.gesture}` : line.kind === 'dev' ? `dev-${line.cmd}` : line.kind
+    const name = `${dir}${String(i + 1).padStart(2, '0')}-t${String(line.t_ms).padStart(5, '0')}-${kind}.png`
+    if (line.kind === 'expect') shotName.set(line.t_ms, name)
+    return (async () => {
+      await sleep(Math.max(0, t0 + line.t_ms + (line.kind === 'expect' ? 40 : 250) - Date.now()))
+      const png = new Uint8Array(await (await fetch(`${SIM}/api/screenshot/glasses`)).arrayBuffer())
+      writeFileSync(`${OUT}${name}`, png)
+    })()
+  })
   await Promise.all(shots)
   await sleep(Math.max(0, t0 + sc.lines.at(-1)!.t_ms + 500 - Date.now()))
   const s = (await status()).sessions.find(x => x.session_id === sessionId)
@@ -89,7 +95,7 @@ for (const ref of refs) {
   report.push(`## ${sc.id}-${sc.name}`, '', sc.description, '', '| t (ms) | Expected | Lens showed | | Screenshot |', '|---|---|---|---|---|')
   for (const r of results) {
     const fmt = (e: object) => Object.entries(e).map(([k, v]) => `${k}: ${v === null ? '—' : `"${v}"`}`).join('<br>')
-    const png = `${sc.id}-t${String(r.t_ms).padStart(5, '0')}.png`
+    const png = shotName.get(r.t_ms) ?? ''
     report.push(`| ${r.t_ms} | ${fmt(r.expect)} | ${fmt(r.got)} | ${r.pass ? 'PASS' : '**FAIL**'} | [png](${png}) |`)
     if (!r.pass) console.log(`[scenarios]   FAIL t=${r.t_ms} expected ${JSON.stringify(r.expect)} got ${JSON.stringify(r.got)}`)
   }
@@ -103,7 +109,9 @@ for (const ref of refs) {
     report.push('', line)
     if (!after || after.resumes.length === 0 || after.audioIssues.length > 0) failures += 1
   }
-  report.push('')
+  const log = await (await fetch(`${GW}/log?session=${sessionId}`)).text()
+  writeFileSync(`${OUT}${dir}log.txt`, `# ${sc.id}-${sc.name}: ${sc.description}\n${log}`)
+  report.push('', `Every step: [${dir}](${dir}) (screenshots + log.txt)`, '')
 }
 await post('/dev?cmd=end').catch(() => {})
 report.push(`**${total - failures}/${total} expects passed.**`, '')

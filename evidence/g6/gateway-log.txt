@@ -26,4 +26,4 @@
 [gw] session s-mwuusinl-9xtu ended. frames=458 audio=45.8s timeline=55.0s gaps=9237ms segments=3 issues=0
 [gw]   length check: session 54992ms vs audio timeline 55037ms → diff -45ms OK (≤100ms)
 [gw]   gaps reported by app: 18609-23640ms mic_lost, 41240-45037ms mic_lost
-[gw]   wrote /Users/abhijandyala/Desktop/Dorahacks_HeadsUpHackathon/glasses-app/tools/fake-gateway/out/s-mwuusinl-9xtu.wav
+[gw]   wrote glasses-app/tools/fake-gateway/out/s-mwuusinl-9xtu.wav

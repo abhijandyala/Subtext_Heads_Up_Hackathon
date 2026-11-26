@@ -1,0 +1,13 @@
+# 05-stale-turn: A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown.
+[lens] +   132ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 05-stale-turn (r1-mwxyxcjq, speed ×1): A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown.
+[gw] +  3306ms → cue_show "How it works · one example"
+[gw] +  3504ms → transcript_update "Is anyone paying?"
+[gw] +  4507ms → cue_show "First customer · $30/month"
+[gw] +  4509ms → pause_start
+[lens] +  4525ms label=null cue="First customer · $30/month" mate=null status="Listening"
+[lens] +  4527ms label="ANSWER · SLIDE 4" cue="First customer · $30/month" mate=null status="Listening"
+[gw] +  4804ms   EXPECT PASS {"label":"ANSWER · SLIDE 4","cue":"First customer · $30/month"}
+[gw] +  5005ms → cue_show "Problem · speakers lose their place"
+[gw] +  5304ms   EXPECT PASS {"cue":"First customer · $30/month"}  (Turn-1 cue dropped even with higher priority.)
+[gw] +  5904ms → pause_end
