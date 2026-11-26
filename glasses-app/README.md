@@ -69,6 +69,7 @@ npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 989
 npm run lens:scenarios [-- 1 4]   # scenarios 1–6, 9, 10: every `expect` checked against the real lens → evidence/g12/
 npm run lens:gestures            # G13: every simulator gesture → exactly one intent → evidence/g13/
 npm run lens:lifecycle           # G16: reload mid-session → same session + reported gap; End ×2 → one end
+npm run lens:shots -- g19 glance  # G19: render the glance-test frames → readability/frames/ (simulator on probe.html)
 ```
 With a dev gateway the app reports what the glasses show (`dev_lens`), and `/status` lists each
 scenario run's expect results. `?wearer=p-abhi` (or `VITE_WEARER_ID`) limits cues to one presenter.
@@ -94,6 +95,22 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 | `tests/` | Cross-cutting tests (architecture rules). | G1 |
 
 Folders are created when their phase starts.
+
+## Readability glance test (G19)
+Open `http://localhost:5173/readability/` (needs only `npm run dev`). It shows 8 lens frames for 1 s
+each, in random order. They are real simulator renders (`readability/frames/`) of the cases in
+`src/lens/glance.ts`: the PRD example, the PRD p.11 worst case, a negation, "up to", fact plus timer,
+note only, over-long text after fitting, and "no figure". For each frame, the tester says the main
+line and the teammate's name, and the operator types it in. Scores are automatic by key words, and
+the operator can correct them. Save each tester; the page builds the Markdown table below. Results
+stay in that browser only.
+
+Pass condition: 3 people who haven't seen the frames each repeat every main fact and teammate name.
+If anyone misses, fix line breaks and wording first, then spacing, then brightness (PRD p.11), and
+re-render with `npm run lens:shots -- g19 glance` (simulator on `probe.html`).
+
+**Results: not run yet.** The test needs three real people. Paste the page's Markdown here once
+done. It is a laptop approximation (576 × 288 at 1×, green on black), not the glasses.
 
 ## Known limits
 - **Double tap (G15, option a, decided Nov 26):** during a session (after Start, before End) a

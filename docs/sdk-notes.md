@@ -335,6 +335,16 @@ Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pau
   - Evidence: `evidence/g6/`.
 - Simulator quirk: `audioControl(false)` returned `false` even though it stopped the audio.
 
+## Readability kit — built, not yet run with people (G19)
+- `src/lens/glance.ts` lists 8 frames, each with what a reader must say. A unit test checks that every
+  required word is still on the *fitted* lens line; for example "did not", "up to" and "13" survive
+  the over-long case.
+- The frames are rendered through the real lens path in the simulator (`lens:shots -- g19 glance`).
+  All slot checks pass: one line each, predicted width ≥ ink (`evidence/g19/fixtures.md`).
+- `/readability/` runs the 1 s glance test and scores it by key words. A dry run in the browser
+  pane confirmed the random order, the 576 px frames, and that a dropped negation scores as a miss.
+- **The human test itself is still to do.** It needs 3 people.
+
 ## Simulator harness — verified (G18)
 `npm run sim-test` (`tools/sim-test.ts`): it uses or starts Vite, then starts its own fake gateway and
 simulator (`?gateway=` points the app at it; only localhost is accepted). It waits until the app logs
