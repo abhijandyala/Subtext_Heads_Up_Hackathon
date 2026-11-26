@@ -335,6 +335,17 @@ Test: a 14.3 s track made with `say` (speech / 0.8 s breath / speech / 1.2 s pau
   - Evidence: `evidence/g6/`.
 - Simulator quirk: `audioControl(false)` returned `false` even though it stopped the audio.
 
+## Section demo — recorded (G21)
+- `npm run demo` (`tools/demo/record-demo.ts` + `compose.py`) uses the shared harness
+  (`tools/harness.ts`, also used by `sim-test`): its own gateway and simulator, with the Mac mic.
+- Scenario 11 runs about 41 s: cue and note → tap → double tap → spoken clear → note-only pause →
+  mic fault → recovery → End. **10/10 expectations pass.** The last one, after End, is read from
+  the gateway's status, because End stops a scenario's timers.
+- The clip is 45 s at 1280×720, 670 KB. It holds only lens frames, captured about 10/s through
+  `/api/screenshot/glasses`, plus captions and `say` narration (no overlaps).
+- In this run, the "Mic disconnected" notice appeared about 2 s after frames stopped (health declares
+  the mic broken 1.5 s after the last frame, plus check intervals). The caption says "about 2 s".
+
 ## Readability kit — built, not yet run with people (G19)
 - `src/lens/glance.ts` lists 8 frames, each with what a reader must say. A unit test checks that every
   required word is still on the *fitted* lens line; for example "did not", "up to" and "13" survive

@@ -14,7 +14,7 @@ describe('scenario files', () => {
   const files = listScenarioFiles()
 
   it('has the G3 scenarios plus the G6 hard-stop scenario', () => {
-    expect(files.map(f => f.slice(0, 2))).toEqual(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'])
+    expect(files.map(f => f.slice(0, 2))).toEqual(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'])
   })
 
   it.each(files)('%s is well-formed', file => {

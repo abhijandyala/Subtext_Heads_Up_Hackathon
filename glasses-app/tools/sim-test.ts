@@ -9,75 +9,27 @@
 //    (G12, G14, G17) and the lifecycle check (G16), with a glasses
 //    screenshot after every step and the session log per scenario.
 // 5. Writes evidence/sim-test/README.md and exits non-zero on any failure.
-import { spawn, execSync, type ChildProcess } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, execSync } from 'node:child_process'
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startGateway } from './fake-gateway/server'
+import { startHarness, ROOT, type Harness } from './harness'
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const EVIDENCE = fileURLToPath(new URL('../../evidence/sim-test/', import.meta.url))
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
-const VITE = 'http://localhost:5173'
-const GW_PORT = 8797
-const SIM_PORT = 9899
-const SIM = `http://127.0.0.1:${SIM_PORT}`
-const APP_URL = `${VITE}/?autostart=0&gateway=ws://localhost:${GW_PORT}/session`
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const say = (line: string) => console.log(`[sim-test] ${line}`)
 
 rmSync(EVIDENCE, { recursive: true, force: true }) // this tool's own output from the last run
 mkdirSync(EVIDENCE, { recursive: true })
 const started = new Date()
-const children: ChildProcess[] = []
-
-async function reachable(url: string) {
-  try {
-    return (await fetch(url)).ok
-  } catch {
-    return false
-  }
-}
-
-async function waitFor(what: string, check: () => Promise<boolean>, timeoutMs: number) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (await check()) return
-    await sleep(300)
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
-
-function background(cmd: string, args: string[], logFile: string) {
-  const child = spawn(cmd, args, { cwd: ROOT, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  child.stdout?.on('data', d => appendFileSync(logFile, d))
-  child.stderr?.on('data', d => appendFileSync(logFile, d))
-  children.push(child)
-  return child
-}
-
-function cleanup() {
-  for (const c of children) {
-    try {
-      if (c.pid) process.kill(-c.pid, 'SIGTERM') // the whole group: npx + the real binary
-    } catch {
-      /* already gone */
-    }
-  }
-}
-process.on('SIGINT', () => {
-  cleanup()
-  process.exit(130)
-})
-
 /** Runs one check tool against this harness's gateway and simulator. */
 function runTool(name: string, script: string, out: string, args: string[] = []): Promise<{ code: number; summary: string }> {
   mkdirSync(out, { recursive: true })
   return new Promise(resolve => {
     const child = spawn('npx', ['tsx', script, ...args], {
       cwd: ROOT,
-      env: { ...process.env, GATEWAY_HTTP: `http://localhost:${GW_PORT}`, SIM_URL: SIM, EVIDENCE_DIR: out },
+      env: { ...process.env, GATEWAY_HTTP: harness!.gwHttp, SIM_URL: harness!.simUrl, EVIDENCE_DIR: out },
     })
     let text = ''
     const take = (d: Buffer) => {
@@ -97,38 +49,9 @@ function runTool(name: string, script: string, out: string, args: string[] = [])
 
 let exitCode = 1
 const results: Array<{ name: string; folder: string; code: number; summary: string }> = []
+let harness: Harness | null = null
 try {
-  // 1. app server
-  if (!(await reachable(VITE))) {
-    say('starting Vite on :5173')
-    background('npx', ['vite', '--port', '5173', '--strictPort'], `${EVIDENCE}vite.log`)
-    await waitFor('Vite', () => reachable(VITE), 30_000)
-  } else say('using the Vite dev server already on :5173')
-
-  // 2. gateway (in process) and simulator
-  const gwLog = `${EVIDENCE}gateway.log`
-  const gw = await startGateway({ port: GW_PORT, simUrl: SIM, outDir: `${EVIDENCE}audio`, log: l => appendFileSync(gwLog, `${l}\n`) })
-  say(`fake gateway on :${GW_PORT}`)
-  background('npx', ['evenhub-simulator', APP_URL, '--automation-port', String(SIM_PORT)], `${EVIDENCE}simulator.log`)
-  say(`simulator → ${APP_URL}`)
-
-  // 3. ready = the lens page exists and the app is connected
-  await waitFor(
-    'the app page and its gateway connection',
-    async () => {
-      try {
-        const consoleText = await (await fetch(`${SIM}/api/console`)).text()
-        const status = (await (await fetch(`http://localhost:${GW_PORT}/status`)).json()) as { apps: number }
-        return consoleText.includes('[app] page created') && status.apps > 0
-      } catch {
-        return false
-      }
-    },
-    60_000,
-  )
-  say('app ready')
-  await sleep(1000)
-
+  harness = await startHarness({ logDir: EVIDENCE, audioDir: `${EVIDENCE}audio`, say })
   // 4. checks
   for (const [name, script, folder, args] of [
     ['Gestures (G13)', 'tools/fake-gateway/check-gestures.ts', 'gestures', []],
@@ -139,13 +62,12 @@ try {
     const r = await runTool(name, script, `${EVIDENCE}${folder}`, [...args])
     results.push({ name, folder, ...r })
   }
-  await gw.close()
   exitCode = results.every(r => r.code === 0) ? 0 : 1
 } catch (err) {
   say(`ERROR ${(err as Error).message}`)
   results.push({ name: 'Harness', folder: '', code: 1, summary: (err as Error).message })
 } finally {
-  cleanup()
+  await harness?.stop()
 }
 
 // 5. summary for judges

@@ -1,0 +1,37 @@
+{"note": "G21 section demo (brief p.2, minus live Telegram): cue + teammate note, tap/double tap, a pause with only the note, mic disconnect notice, clean End. The AI side is the fake gateway: every AI cue is simulated and the lens shows SIM. The teammate notes are replayed, not live Telegram."}
+{"t_ms": 0, "caption": "Speaking cues on Even G2 · glasses half. The AI is a stand-in: every AI cue here is SIMULATED (lens shows SIM).", "say": "This is the glasses half of Speaking Cues. The AI is simulated, so its cues are marked SIM."}
+{"t_ms": 1500, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "transcript_update", "msg_id": "d-tr1", "utterance_id": "u-1", "text": "We signed our first customer in", "final": false, "start_ms": 600, "end_ms": 1450, "speaker": "wearer", "turn_id": 1}}
+{"t_ms": 2000, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "cue_show", "msg_id": "d-cs1", "cue_id": "c-d1", "kind": "finish", "label": "DECK · SLIDE 4", "text": "First customer · 48 hours", "sources": [{"source_id": "deck", "revision": 1, "ref": "slide 4", "excerpt": "First customer within 48 hours at $30 per month."}], "turn_id": 1, "recipient_presenter_id": "p-abhi", "priority": 5, "simulated": true}}
+{"t_ms": 3000, "from": "telegram", "msg": {"v": 0, "type": "teammate_note", "msg_id": "d-tn1", "session_id": "$SESSION", "note_id": "tg-d1", "revision": 1, "sender": {"presenter_id": "p-adhvik", "name": "Adhvik"}, "recipient_presenter_id": "p-abhi", "text": "Mention the pilot", "sent_wall": "$NOW"}}
+{"t_ms": 4500, "expect": {"cue": null, "mate": null}, "note": "Both held while the speaker talks."}
+{"t_ms": 5500, "caption": "1 · The speaker pauses: the simulated AI cue and the teammate's note appear, on separate lines.", "say": "When the speaker pauses, the simulated cue and the teammate's note appear, on separate lines."}
+{"t_ms": 5500, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "pause_start", "msg_id": "d-ps1", "pause_id": "pz-1", "at_ms": 5500, "turn_id": 1}}
+{"t_ms": 6300, "expect": {"label": "DECK · SLIDE 4", "cue": "First customer · 48 hours", "mate": "Adhvik · Mention the pilot", "focus": "cue"}}
+{"t_ms": 11000, "caption": "2 · Tap (ring or temple): hides the AI cue. The teammate line stays.", "say": "A tap hides the cue. The teammate line stays."}
+{"t_ms": 11000, "from": "wearer", "gesture": "click"}
+{"t_ms": 11600, "expect": {"cue": null, "mate": "Adhvik · Mention the pilot", "focus": "mate"}}
+{"t_ms": 14500, "caption": "Double tap: brings the AI cue back.", "say": "A double tap brings it back."}
+{"t_ms": 14500, "from": "wearer", "gesture": "double_click"}
+{"t_ms": 15100, "expect": {"cue": "First customer · 48 hours", "mate": "Adhvik · Mention the pilot"}}
+{"t_ms": 17000, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "pause_end", "msg_id": "d-pe1", "pause_id": "pz-1", "at_ms": 17000}}
+{"t_ms": 17500, "caption": "The speaker says it (\"…in two days\"): the cue clears by itself. Later the pilot is mentioned: the note clears too.", "say": "Once the speaker says it, the cue clears. Then the pilot is mentioned, and the note clears too."}
+{"t_ms": 18000, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "transcript_update", "msg_id": "d-tr2", "utterance_id": "u-1", "text": "We signed our first customer in two days", "final": true, "start_ms": 600, "end_ms": 17900, "speaker": "wearer", "turn_id": 1}}
+{"t_ms": 18200, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "cue_clear", "msg_id": "d-cc1", "cue_id": "c-d1", "reason": "spoken", "evidence_utterance_id": "u-1"}}
+{"t_ms": 18700, "expect": {"cue": null, "mate": "Adhvik · Mention the pilot"}}
+{"t_ms": 21000, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "transcript_update", "msg_id": "d-tr3", "utterance_id": "u-2", "text": "and we're running a pilot with two clinics", "final": true, "start_ms": 18500, "end_ms": 20900, "speaker": "wearer", "turn_id": 1}}
+{"t_ms": 21200, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "note_spoken", "msg_id": "d-ns1", "note_id": "tg-d1", "evidence_utterance_id": "u-2"}}
+{"t_ms": 21700, "expect": {"mate": null}}
+{"t_ms": 23000, "caption": "3 · A teammate sends a note. The next pause has NO AI cue, and the note still shows.", "say": "Priya sends a note. The next pause has no AI cue, but the note still shows."}
+{"t_ms": 23500, "from": "telegram", "msg": {"v": 0, "type": "teammate_note", "msg_id": "d-tn2", "session_id": "$SESSION", "note_id": "tg-d2", "revision": 1, "sender": {"presenter_id": "p-priya", "name": "Priya"}, "recipient_presenter_id": "p-abhi", "text": "Slow down a little", "sent_wall": "$NOW"}}
+{"t_ms": 26000, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "pause_start", "msg_id": "d-ps2", "pause_id": "pz-2", "at_ms": 26000, "turn_id": 1}}
+{"t_ms": 26600, "expect": {"cue": null, "mate": "Priya · Slow down a little"}}
+{"t_ms": 29500, "from": "adhvik", "msg": {"v": 0, "session_id": "$SESSION", "type": "pause_end", "msg_id": "d-pe2", "pause_id": "pz-2", "at_ms": 29500}}
+{"t_ms": 30000, "caption": "4 · The mic drops out: the wearer is told within about 2 s.", "say": "If the mic drops out, the lens says so."}
+{"t_ms": 30000, "dev": "mic_fault_on", "note": "Frames stop reaching the app, like a dead mic."}
+{"t_ms": 32500, "expect": {"status": "Mic disconnected"}}
+{"t_ms": 34500, "caption": "Mic back: listening again.", "say": "When it comes back, listening resumes."}
+{"t_ms": 34500, "dev": "mic_fault_off"}
+{"t_ms": 36000, "expect": {"status": "Listening"}}
+{"t_ms": 37500, "caption": "5 · End: audio is finished and sent, the session closes cleanly.", "say": "Pressing End finishes the audio and closes the session."}
+{"t_ms": 37500, "dev": "end"}
+{"t_ms": 42000, "caption": "Lens frames captured from Even's official simulator (0.9.5) · gestures are real simulator input."}

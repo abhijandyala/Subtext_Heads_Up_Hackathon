@@ -134,6 +134,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     const offsetMs = Math.round(origin - s.startedAt)
 
     for (const line of scenario.lines) {
+      if (line.kind === 'caption') continue // demo recordings only
       const delay = Math.max(0, origin + line.t_ms / speed - Date.now())
       const timer = setTimeout(() => {
         if (s.ended) return

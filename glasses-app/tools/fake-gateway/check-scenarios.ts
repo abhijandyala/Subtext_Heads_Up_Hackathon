@@ -73,7 +73,7 @@ for (const ref of refs) {
   const dir = `${sc.id}-${sc.name}/`
   mkdirSync(`${OUT}${dir}`, { recursive: true })
   const shotName = new Map<number, string>()
-  const shots = sc.lines.map((line, i) => {
+  const shots = sc.lines.filter(l => l.kind !== 'caption').map((line, i) => {
     const kind = line.kind === 'message' ? line.msg.type : line.kind === 'gesture' ? `gesture-${line.gesture}` : line.kind === 'dev' ? `dev-${line.cmd}` : line.kind
     const name = `${dir}${String(i + 1).padStart(2, '0')}-t${String(line.t_ms).padStart(5, '0')}-${kind}.png`
     if (line.kind === 'expect') shotName.set(line.t_ms, name)

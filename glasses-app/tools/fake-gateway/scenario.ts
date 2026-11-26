@@ -20,6 +20,8 @@ export type ScenarioLine =
   /** The gateway drops the app's socket and refuses connections for `ms`;
    *  messages due meanwhile are held and sent late, after the app reconnects. */
   | { kind: 'outage'; t_ms: number; ms: number; note?: string }
+  /** Demo recordings only (G21): on-screen caption and optional narration. The gateway ignores it. */
+  | { kind: 'caption'; t_ms: number; text: string; say?: string; note?: string }
 
 export interface Scenario {
   id: string // "01"
@@ -74,6 +76,8 @@ export function loadScenario(ref: string, dir = SCENARIO_DIR): Scenario {
         lines.push({ kind: 'gesture', t_ms, gesture: raw.gesture as Gesture, note })
       } else if (raw.expect) {
         lines.push({ kind: 'expect', t_ms, expect: raw.expect as Expectation, note })
+      } else if (typeof raw.caption === 'string') {
+        lines.push({ kind: 'caption', t_ms, text: raw.caption, say: typeof raw.say === 'string' ? raw.say : undefined, note })
       } else if (typeof raw.outage_ms === 'number') {
         lines.push({ kind: 'outage', t_ms, ms: raw.outage_ms, note })
       } else if (typeof raw.dev === 'string') {

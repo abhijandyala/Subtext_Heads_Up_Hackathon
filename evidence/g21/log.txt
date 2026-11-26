@@ -1,0 +1,52 @@
+# 11-demo: G21 section demo (brief p.2, minus live Telegram): cue + teammate note, tap/double tap, a pause with only the note, mic disconnect notice, clean End. The AI side is the fake gateway: every AI cue is simulated and the lens shows SIM. The teammate notes are replayed, not live Telegram.
+[lens] +   178ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 11-demo (r1-mwxzxvej, speed ×1): G21 section demo (brief p.2, minus live Telegram): cue + teammate note, tap/double tap, a pause with only the note, mic disconnect notice, clean End. The AI side is the fake gateway: every AI cue is simulated and the lens shows SIM. The teammate notes are replayed, not live Telegram.
+[gw] +  2806ms → transcript_update "We signed our first customer in"
+[gw] +  3304ms → cue_show "First customer · 48 hours"
+[gw] +  4305ms → tg teammate_note "Mention the pilot"
+[gw] +  5804ms   EXPECT PASS {"cue":null,"mate":null}  (Both held while the speaker talks.)
+[gw] +  6804ms → pause_start
+[lens] +  6809ms label=null cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  6810ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  6810ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  7605ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}
+[gw] + 12310ms   GESTURE click → simulator HTTP 200
+[gw] + 12311ms ← ui_feedback dismiss c-d1
+[lens] + 12312ms label="DECK · SLIDE 4" cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[lens] + 12312ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[gw] + 12904ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot","focus":"mate"}
+[gw] + 15808ms   GESTURE double_click → simulator HTTP 200
+[gw] + 15810ms ← ui_feedback recall c-d1
+[lens] + 15813ms label=null cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
+[lens] + 15813ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
+[gw] + 16404ms   EXPECT PASS {"cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot"}
+[gw] + 18304ms → pause_end
+[gw] + 19304ms → transcript_update "We signed our first customer in two days"
+[gw] + 19505ms → cue_clear
+[lens] + 19511ms label="DECK · SLIDE 4" cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[lens] + 19512ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[gw] + 20004ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}
+[gw] + 22304ms → transcript_update "and we're running a pilot with two clinics"
+[gw] + 22505ms → note_spoken
+[lens] + 22510ms label=null cue=null mate=null status="Listening"
+[gw] + 23004ms   EXPECT PASS {"mate":null}
+[gw] + 24805ms → tg teammate_note "Slow down a little"
+[gw] + 27304ms → pause_start
+[lens] + 27307ms label=null cue=null mate="Priya · Slow down a little" status="Listening"
+[gw] + 27903ms   EXPECT PASS {"cue":null,"mate":"Priya · Slow down a little"}
+[gw] + 30804ms → pause_end
+[gw] + 31304ms   DEV mic_fault_on  (Frames stop reaching the app, like a dead mic.)
+[gw] + 33003ms AUDIO STALLED: no frames for 1500ms (expect capture_status/capture_gap from the app)
+[gw] + 33624ms ← capture_status broken (frames_stopped)
+[lens] + 33627ms label=null cue=null mate="Priya · Slow down a little" status="Mic disconnected"
+[gw] + 33804ms   EXPECT PASS {"status":"Mic disconnected"}
+[gw] + 35804ms   DEV mic_fault_off
+[gw] + 35881ms ← capture_status resumed
+[gw] + 35881ms ← capture_gap 31304-35780ms (mic_lost)
+[gw] + 35881ms AUDIO RESUMED (segment 1)
+[lens] + 35887ms label=null cue=null mate="Priya · Slow down a little" status="Listening"
+[gw] + 37304ms   EXPECT PASS {"status":"Listening"}
+[gw] + 38805ms   DEV end
+[gw] + 38889ms ← session_end 
+[lens] + 38894ms label=null cue=null mate=null status="Listening"
+[lens] + 38897ms label=null cue=null mate=null status="Ended · review on phone"

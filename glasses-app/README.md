@@ -9,6 +9,7 @@ npm run sim:auto   # Even simulator + automation HTTP server on :9898
 npm test           # unit + architecture tests (no simulator needed)
 npm run typecheck  # app code (browser types) + tests (node types)
 npm run sim-test   # G18: everything below, unattended, in its own simulator → ../evidence/sim-test/
+npm run demo       # G21: record the 45 s section demo → ../evidence/g21/demo.mp4 (needs python3 + Pillow, ffmpeg)
 ```
 `sim-test` needs only `npm run dev` (it starts Vite itself if it isn't running). It runs its own fake
 gateway (:8797) and simulator (automation :9899), so it doesn't disturb a dev setup on :8787/:9898.
@@ -111,6 +112,31 @@ re-render with `npm run lens:shots -- g19 glance` (simulator on `probe.html`).
 
 **Results: not run yet.** The test needs three real people. Paste the page's Markdown here once
 done. It is a laptop approximation (576 × 288 at 1×, green on black), not the glasses.
+
+## Section demo (G21)
+`npm run demo` plays `tools/fake-gateway/scenarios/11-demo.jsonl` in its own simulator with the live Mac
+mic. It captures the glasses about 10 times a second through the automation API: lens pixels only,
+with no desktop and no room audio in the clip. It checks 10 expectations along the way. Then
+`tools/demo/compose.py` adds step captions, an "AI cues: simulated" tag and a macOS `say` narration.
+The five steps follow the phase card:
+1. a cue and a teammate note, both visible
+2. tap hides the cue, double tap brings it back
+3. a pause with no AI cue, where the teammate note still shows
+4. the mic disconnect notice
+5. a clean End
+
+The AI cues come from the fake gateway and are labelled as simulated on screen and in the
+narration. The teammate notes are replayed; live Telegram replaces them once section 2 lands.
+Replace the narration with a human voice for the final submission if you prefer.
+
+## Not tested on hardware (G20 skipped: no G2 available)
+Everything here was verified in Even's simulator 0.9.5 only. These are assumptions until checked on a G2:
+- which envelope carries taps on hardware; ring vs temple source values; a click sent before a double tap
+- the font (glyph set, advances and pair widths measured in the simulator), brightness levels, readability through the lens
+- `textContainerUpgrade` latency (we assume about 83 ms from community reports; the simulator takes 1–4 ms)
+- mic frame cadence, mic quality across a room, `speakerRole`/`direction` values, the phone-mic path
+- the exit dialog, foreground/background and system-exit events, Android WebView suspension, the host storage surviving a restart
+- behaviour with the phone locked, and LAN sideloading (`evenhub qr`), which also needs the `network` permission in `app.json`
 
 ## Known limits
 - **Double tap (G15, option a, decided Nov 26):** during a session (after Start, before End) a
