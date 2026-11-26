@@ -128,7 +128,10 @@ The rules:
   survive.
 
 ## Checked for real
-T0 ran against real Telegram on Nov 26 with the dev bot **@speaking_cues_dev_bot**. `/start` got a reply,
-and a restart re-handled nothing. Details: [`evidence/t0/`](../evidence/t0/README.md). Everything else is
+On Nov 26, with the dev bot **@speaking_cues_dev_bot**:
+- **T0:** `/start` got a reply, and a restart re-handled nothing
+  ([`evidence/t0/`](../evidence/t0/README.md)).
+- **T2:** a real invite → card → Join paired the account with "Pitch · Speaking cues"
+  ([`evidence/t2/`](../evidence/t2/README.md)). Everything else is
 tested against the fake Bot API ([`tools/fake-telegram.ts`](tools/fake-telegram.ts)), which T11 grows
 into the scripted fake.
