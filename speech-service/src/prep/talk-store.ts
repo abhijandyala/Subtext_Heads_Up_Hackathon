@@ -1,5 +1,5 @@
 // Holds one talk's prep state and rebuilds the outline when anything changes.
-// The heuristic result is published at once; a Claude result replaces it when
+// The heuristic result is published at once; a model (OpenAI or Claude) result replaces it when
 // it arrives, if that source revision is still current.
 import type { ConflictsReport, CorrectionConfirmed, PrepResult, SourceRemove, SourceUpsert, TalkUpsert } from '../contract'
 import { CONTRACT_VERSION } from '../contract'
@@ -34,7 +34,7 @@ export class TalkStore {
     return () => void this.listeners.delete(cb)
   }
 
-  /** Resolves once any background (Claude) extraction has settled. */
+  /** Resolves once any background model extraction has settled. */
   async settled() {
     while (this.pending.size) await Promise.all([...this.pending])
   }

@@ -5,13 +5,15 @@
   "type": "module",
   "description": "Adhvik's side: listening, pause detection, coverage, cue choice and review for Speaking cues on Even G2.",
   "scripts": {
-    "start": "tsx src/main.ts",
-    "replay": "tsx tools/replay.ts",
+    "start": "tsx --env-file-if-exists=.env src/main.ts",
+    "replay": "tsx --env-file-if-exists=.env tools/replay.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check-ai": "tsx --env-file-if-exists=.env tools/check-ai.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "openai": "^7.65.0",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
   },

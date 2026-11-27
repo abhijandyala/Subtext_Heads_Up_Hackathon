@@ -3,7 +3,7 @@
 // The cue for the next pause is always prepared while the person is still
 // speaking, so nothing waits on a network call between the pause and the lens
 // (PRD p.10). Coverage is decided by deterministic matching; the optional
-// Claude matcher can only add coverage for known IDs.
+// model matcher (OpenAI or Claude) can only add coverage for known IDs.
 import type {
   AbhiToAdhvik,
   AdhvikToAbhi,
@@ -565,7 +565,7 @@ export class LiveSession {
   }
 
   // -------------------------------------------------------------------------
-  // Optional semantic matching (Claude). Can only add coverage for known IDs.
+  // Optional semantic matching (OpenAI or Claude). Can only add coverage for known IDs.
   // -------------------------------------------------------------------------
 
   private requestSemantic(u: Utt) {

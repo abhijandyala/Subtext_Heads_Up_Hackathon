@@ -1,6 +1,6 @@
-// Claude extraction of claims, validated against the source text.
+// Model extraction of claims (OpenAI or Claude), validated against the source text.
 import { z } from 'zod'
-import { callStructured } from '../ai/claude'
+import { callStructured } from '../ai/provider'
 import type { SourceUpsert } from '../contract'
 import { extractQuantities, formatQuantity, impliedKeywords, keywords, quantitiesEquivalent, stem } from '../text/normalize'
 import type { RawDetail, RawPoint } from './model'
@@ -44,21 +44,23 @@ Never invent values. Speaker notes are notes, not slide text. Return every point
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
 
-export async function extractSourceClaude(source: SourceUpsert, log: (l: string) => void = () => {}): Promise<RawPoint[] | null> {
+export async function extractSourceModel(source: SourceUpsert, log: (l: string) => void = () => {}): Promise<RawPoint[] | null> {
   const units = source.units.filter(u => u.readable && u.text.trim())
   if (units.length === 0) return []
   const res = await callStructured({
     schema: Schema,
     system: SYSTEM,
     user: JSON.stringify({ source_name: source.name, format: source.format, units: units.map(u => ({ ref: u.ref, kind: u.kind, text: u.text })) }),
+    name: 'outline',
     effort: 'medium',
+    purpose: 'prep',
     timeoutMs: 90_000,
   })
   if (!res.output) {
-    log(`[prep] claude extraction failed for ${source.source_id}@${source.revision}: ${res.error} (${res.ms} ms); keeping heuristic result`)
+    log(`[prep] ${res.provider}/${res.model} extraction failed for ${source.source_id}@${source.revision}: ${res.error} (${res.ms} ms); keeping heuristic result`)
     return null
   }
-  log(`[prep] claude extraction for ${source.source_id}@${source.revision}: ${res.output.points.length} points in ${res.ms} ms`)
+  log(`[prep] ${res.provider}/${res.model} extraction for ${source.source_id}@${source.revision}: ${res.output.points.length} points in ${res.ms} ms`)
   return validate(source, res.output, log)
 }
 

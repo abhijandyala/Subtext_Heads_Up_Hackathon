@@ -1,65 +1,39 @@
-// Claude integration (AI Assistants & Work track). Claude proposes claims and
-// semantic matches; application code checks every reference, value and ID
-// before anything reaches the lens (PRD p.22). Every call has a deterministic
-// fallback, so a slow or failed call degrades quality, never the live session.
+// Anthropic Messages API with structured outputs (zod). Kept as an alternative to OpenAI.
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import type { z } from 'zod'
+import type { StructuredRequest, StructuredResult } from './provider'
 
 export const CLAUDE_MODEL = process.env.CLAUDE_MODEL ?? 'claude-opus-5-5'
 
 let client: Anthropic | null = null
+const getClient = () => (client ??= new Anthropic({ maxRetries: 1 }))
 
-/** Off when CLAUDE=off, or when no credentials are configured. */
-export function claudeEnabled(): boolean {
-  if (process.env.CLAUDE === 'off') return false
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.CLAUDE === 'on')
-}
-
-function getClient(): Anthropic {
-  client ??= new Anthropic({ maxRetries: 1 })
-  return client
-}
-
-export interface ClaudeCallResult<T> {
-  output: T | null
-  ms: number
-  error?: string
-}
-
-/** One structured-output call. Returns null output on refusal, timeout or bad JSON. */
-export async function callStructured<S extends z.ZodType>(opts: {
-  schema: S
-  system: string
-  user: string
-  effort: 'low' | 'medium' | 'high'
-  timeoutMs: number
-  maxTokens?: number
-}): Promise<ClaudeCallResult<z.infer<S>>> {
+export async function callClaude<S extends z.ZodType>(req: StructuredRequest<S>): Promise<StructuredResult<z.infer<S>>> {
   const started = Date.now()
+  const done = (output: z.infer<S> | null, error?: string): StructuredResult<z.infer<S>> => ({ output, error, ms: Date.now() - started, provider: 'anthropic', model: CLAUDE_MODEL })
   try {
     const res = await getClient().beta.messages.parse(
       {
         model: CLAUDE_MODEL,
-        max_tokens: opts.maxTokens ?? 16000,
+        max_tokens: req.maxTokens ?? 16000,
         // Server-side fallback: a policy decline is retried on a fallback model inside the same call.
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
-        system: opts.system,
-        messages: [{ role: 'user', content: opts.user }],
-        output_config: { effort: opts.effort, format: betaZodOutputFormat(opts.schema) },
+        system: req.system,
+        messages: [{ role: 'user', content: req.user }],
+        output_config: { effort: req.effort, format: betaZodOutputFormat(req.schema) },
       },
-      { timeout: opts.timeoutMs },
+      { timeout: req.timeoutMs },
     )
-    if (res.stop_reason === 'refusal') return { output: null, ms: Date.now() - started, error: 'refusal' }
-    if (res.stop_reason === 'max_tokens') return { output: null, ms: Date.now() - started, error: 'max_tokens' }
-    return { output: (res.parsed_output ?? null) as z.infer<S> | null, ms: Date.now() - started }
+    if (res.stop_reason === 'refusal') return done(null, 'refusal')
+    if (res.stop_reason === 'max_tokens') return done(null, 'max_tokens')
+    return done((res.parsed_output ?? null) as z.infer<S> | null)
   } catch (err) {
-    let error = String(err)
-    if (err instanceof Anthropic.APIConnectionTimeoutError) error = 'timeout'
-    else if (err instanceof Anthropic.RateLimitError) error = 'rate_limited'
-    else if (err instanceof Anthropic.AuthenticationError) error = 'auth'
-    else if (err instanceof Anthropic.APIError) error = `api_${err.status}`
-    return { output: null, ms: Date.now() - started, error }
+    if (err instanceof Anthropic.APIConnectionTimeoutError) return done(null, 'timeout')
+    if (err instanceof Anthropic.AuthenticationError) return done(null, 'auth: check ANTHROPIC_API_KEY')
+    if (err instanceof Anthropic.RateLimitError) return done(null, 'rate_limited')
+    if (err instanceof Anthropic.APIError) return done(null, `api_${err.status}`)
+    return done(null, String(err))
   }
 }

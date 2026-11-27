@@ -2,8 +2,8 @@
 // Prints timestamp, event, cue text and supporting source as the run plays.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { claudeEnabled } from '../src/ai/claude'
-import { claudeSemanticMatcher } from '../src/live/semantic'
+import { aiEnabled, describeProvider } from '../src/ai/provider'
+import { modelSemanticMatcher } from '../src/live/semantic'
 import { loadScript, runReplay, toScenarioJsonl } from '../src/replay/run'
 
 const args = process.argv.slice(2)
@@ -14,8 +14,9 @@ if (!files.length) {
   console.error('usage: npm run replay -- <script.json> [--trace out.jsonl] [--semantic] [--partials]')
   process.exit(1)
 }
-const semantic = flag('semantic') && claudeEnabled() ? claudeSemanticMatcher() : null
-if (flag('semantic') && !semantic) console.error('(--semantic ignored: no Claude credentials; set ANTHROPIC_API_KEY)')
+const semantic = flag('semantic') && aiEnabled() ? modelSemanticMatcher(l => console.log(l)) : null
+if (flag('semantic') && !semantic) console.error('(--semantic ignored: no AI key; set OPENAI_API_KEY)')
+if (semantic) console.log(`(live matching: ${describeProvider()})`)
 
 for (const file of files) {
   const script = loadScript(file)

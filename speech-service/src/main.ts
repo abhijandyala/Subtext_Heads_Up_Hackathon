@@ -1,5 +1,5 @@
 // npm start -- [--port 8787] [--talk fixtures/demo-talk.json]
-// Env: DEEPGRAM_API_KEY (speech-to-text), ANTHROPIC_API_KEY (Claude), CLAUDE=off, SEMANTIC=off, CLAUDE_MODEL.
+// Env (see .env.example): DEEPGRAM_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY, AI_PROVIDER, SEMANTIC=off.
 import { startServer } from './server'
 
 const args = process.argv.slice(2)

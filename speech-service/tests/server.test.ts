@@ -14,7 +14,7 @@ beforeAll(async () => {
   server = await startServer({
     port: 0,
     preload: [fixture],
-    claude: false,
+    ai: false,
     log: () => {},
     makeTranscriber: () =>
       new ScriptedTranscriber([

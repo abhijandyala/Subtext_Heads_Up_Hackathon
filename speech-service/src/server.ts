@@ -4,13 +4,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { claudeEnabled } from './ai/claude'
+import { aiEnabled, describeProvider } from './ai/provider'
 import type { AbhiToAdhvik, AdhvikToAbhi } from './contract'
 import { decodeAudioFrame, validateMessage } from './contract'
 import { LiveSession } from './live/session'
-import { claudeSemanticMatcher } from './live/semantic'
+import { modelSemanticMatcher } from './live/semantic'
 import { DeepgramTranscriber, type ServiceState, type Transcriber } from './live/transcriber'
-import { extractSourceClaude } from './prep/extract-claude'
+import { extractSourceModel } from './prep/extract-model'
 import { TalkStore, toConflicts, toPrepResult, type PrepMessage } from './prep/talk-store'
 
 const PREP_TYPES = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed'])
@@ -23,7 +23,8 @@ export interface ServerOptions {
   preload?: string[]
   /** Override the transcriber (tests). Default: Deepgram if DEEPGRAM_API_KEY is set. */
   makeTranscriber?: () => Transcriber
-  claude?: boolean
+  /** Use the configured AI provider (default: on when a key is set). */
+  ai?: boolean
   log?: (line: string) => void
 }
 
@@ -49,7 +50,7 @@ interface Conn {
 
 export async function startServer(opts: ServerOptions) {
   const log = opts.log ?? ((l: string) => console.log(l))
-  const useClaude = opts.claude ?? claudeEnabled()
+  const useAi = opts.ai ?? aiEnabled()
   const talks = new Map<string, TalkStore>()
   const subscribers = new Map<string, Set<Conn>>()
   const sessions = new Map<string, { session: LiveSession; conn: Conn | null; timer?: NodeJS.Timeout }>()
@@ -57,7 +58,7 @@ export async function startServer(opts: ServerOptions) {
   const talk = (id: string) => {
     let store = talks.get(id)
     if (!store) {
-      store = new TalkStore(id, { extractor: useClaude ? src => extractSourceClaude(src, log) : undefined, log })
+      store = new TalkStore(id, { extractor: useAi ? src => extractSourceModel(src, log) : undefined, log })
       talks.set(id, store)
       let queued = false
       store.onChange(() => {
@@ -120,12 +121,12 @@ export async function startServer(opts: ServerOptions) {
       transcriber,
       send: msg => sendTo(entry.conn, msg),
       log: l => log(`[${m.session_id}] ${l}`),
-      semantic: useClaude && process.env.SEMANTIC !== 'off' ? claudeSemanticMatcher(l => log(`[${m.session_id}] ${l}`)) : null,
+      semantic: useAi && process.env.SEMANTIC !== 'off' ? modelSemanticMatcher(l => log(`[${m.session_id}] ${l}`)) : null,
     })
     sessions.set(m.session_id, entry)
     c.session = entry.session
     void entry.session.start()
-    log(`[session] ${m.session_id} started for ${m.talk_id} (mic: ${m.mic_source}, stt: ${transcriber.name}, claude: ${useClaude ? 'on' : 'off'})`)
+    log(`[session] ${m.session_id} started for ${m.talk_id} (mic: ${m.mic_source}, stt: ${transcriber.name}, ai: ${useAi ? describeProvider() : 'off'})`)
   }
 
   function handleJson(c: Conn, raw: string) {
@@ -177,7 +178,7 @@ export async function startServer(opts: ServerOptions) {
     }
     if (req.method === 'OPTIONS') return json(204, {})
     const url = new URL(req.url ?? '/', 'http://x')
-    if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true, talks: [...talks.keys()], sessions: sessions.size, claude: useClaude, stt: process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none' })
+    if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true, talks: [...talks.keys()], sessions: sessions.size, ai: useAi ? describeProvider() : 'off', stt: process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none' })
     const talkMatch = /^\/v0\/talks\/([^/]+)$/.exec(url.pathname)
     if (req.method === 'GET' && talkMatch) {
       const id = decodeURIComponent(talkMatch[1])
@@ -230,7 +231,7 @@ export async function startServer(opts: ServerOptions) {
 
   await new Promise<void>(resolve => http.listen(opts.port, resolve))
   const port = (http.address() as { port: number }).port
-  log(`[server] listening on ws://localhost:${port} (claude: ${useClaude ? 'on' : 'off'}, stt: ${process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none'})`)
+  log(`[server] listening on ws://localhost:${port} (ai: ${useAi ? describeProvider() : 'off'}, stt: ${process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none'})`)
   return {
     port,
     talks,

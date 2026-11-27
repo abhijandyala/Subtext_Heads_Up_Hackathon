@@ -1,8 +1,8 @@
-// Claude semantic matching for paraphrase ("someone paid us two days in").
+// Model semantic matching (OpenAI or Claude) for paraphrase ("someone paid us two days in").
 // Runs after each final utterance, off the critical path. Its output can only
 // add coverage for point and detail IDs that exist; values stay with code.
 import { z } from 'zod'
-import { callStructured } from '../ai/claude'
+import { callStructured } from '../ai/provider'
 import { usableDetails } from '../prep/model'
 import type { SemanticMatcher } from './session'
 
@@ -20,7 +20,7 @@ Given the newest utterance (with a little context) and the list of points, repor
 - question_point_ids: if the utterance is a question, the points that would answer it.
 Asking a question never covers anything. Use only IDs from the list. Return empty arrays when unsure.`
 
-export function claudeSemanticMatcher(log: (l: string) => void = () => {}): SemanticMatcher {
+export function modelSemanticMatcher(log: (l: string) => void = () => {}): SemanticMatcher {
   return async ({ utterance, context, points, openQuestions }) => {
     const res = await callStructured({
       schema: Schema,
@@ -31,15 +31,17 @@ export function claudeSemanticMatcher(log: (l: string) => void = () => {}): Sema
         context: context.map(c => `${c.speaker}: ${c.text}`),
         utterance: { speaker: utterance.speaker, text: utterance.text, is_question: utterance.question },
       }),
+      name: 'coverage',
       effort: 'low',
+      purpose: 'live',
       timeoutMs: 8000,
       maxTokens: 2000,
     })
     if (!res.output) {
-      log(`[semantic] no result (${res.error}, ${res.ms} ms)`)
+      log(`[semantic] ${res.provider}/${res.model}: no result (${res.error}, ${res.ms} ms)`)
       return null
     }
-    log(`[semantic] ${res.ms} ms`)
+    log(`[semantic] ${res.provider}/${res.model}: ${res.ms} ms`)
     return res.output
   }
 }

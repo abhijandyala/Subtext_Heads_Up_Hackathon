@@ -1,5 +1,5 @@
 // Deterministic extraction. Always available (no network), and the fallback
-// whenever the Claude extractor is off, slow or returns unsupported claims.
+// whenever the model extractor is off, slow or returns unsupported claims.
 import type { SourceUpsert } from '../contract'
 import { extractQuantities, formatQuantity, impliedKeywords, keywords, STOP, titleCase } from '../text/normalize'
 import type { RawDetail, RawPoint } from './model'
