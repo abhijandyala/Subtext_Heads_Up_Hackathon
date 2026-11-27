@@ -500,14 +500,20 @@ export class SessionModel {
       this.showCue(statuses[0], out)
     }
 
-    // Teammate line: the newest waiting note shows; an older one on the line
-    // waits for the next free moment. Never touches the main line (rule 6).
-    const queued = s.notes.filter(n => n.delivery === 'queued').sort((a, b) => b.seq - a.seq)[0]
+    // Teammate line: the newest waiting note shows. A note nobody has seen yet
+    // also beats one already read in an earlier pause, so a steady stream of
+    // notes can't starve an older one until it expires (T12). A note shown in
+    // this pause stays unless a newer one arrives. Never touches the main line
+    // (rule 6).
+    const waiting = s.notes.filter(n => n.delivery === 'queued').sort((a, b) => b.seq - a.seq)
+    const unseen = waiting.find(n => n.shown_seq === null)
     const shownNote = visibleNote(s)
-    if (queued && (!shownNote || queued.seq > shownNote.seq)) {
+    const readEarlier = !!shownNote && !s.open_pause?.shown.includes(shownNote.note_id)
+    const queued = !shownNote ? (unseen ?? waiting[0]) : unseen && (unseen.seq > shownNote.seq || readEarlier) ? unseen : undefined
+    if (queued) {
       if (shownNote) {
         shownNote.delivery = 'queued'
-        out.push({ type: 'requeued', target: 'note', id: shownNote.note_id, detail: `newer note ${queued.note_id}` })
+        out.push({ type: 'requeued', target: 'note', id: shownNote.note_id, detail: `${queued.seq > shownNote.seq ? 'newer' : 'unseen'} note ${queued.note_id}` })
       }
       queued.delivery = 'shown'
       queued.shown_seq = this.tick()

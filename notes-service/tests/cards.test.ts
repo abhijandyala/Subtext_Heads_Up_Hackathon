@@ -42,10 +42,10 @@ describe('T6 status card', () => {
     const r = await ready()
     const app = await withApp(r, { autoAck: false })
     const n = await note(r, 'Mention the pilot')
-    expect(card(r, n)).toMatch(/^Got it\. Waiting for Abhi’s next pause\.\n\nEdit your message to correct it\.$/)
+    expect(card(r, n)).toMatch(/^Got it\. Waiting for a pause in Abhi’s talk\.\n\nEdit your message to correct it\.$/)
     expect(r.tg.buttons(ADHVIK.id, n.card)).toEqual([`wd:${n.id}`])
     app.report(n.id, 1, 'delivered')
-    await waitCard(r, n, 'On Abhi’s glasses. It shows at the next pause.')
+    await waitCard(r, n, 'On Abhi’s glasses, waiting for a pause.')
     app.report(n.id, 1, 'shown')
     await waitCard(r, n, 'Shown to Abhi.')
     expect(r.tg.reactions.get(`${ADHVIK.id}:${n.msg}`)).toBe('👀')
@@ -80,7 +80,7 @@ describe('T6 status card', () => {
     const n = await note(r, 'Mention the pilot')
     expect(card(r, n)).toMatch(/^Can’t reach Abhi’s glasses right now/)
     await withApp(r)
-    await waitCard(r, n, 'On Abhi’s glasses.')
+    await waitCard(r, n, 'On Abhi’s glasses, waiting for a pause.')
   })
 
   it('survives a retry storm (5xx then 429 on edits) with exactly one card and no duplicate messages', async () => {
@@ -276,7 +276,7 @@ describe('T8 lifecycle, expiry and outages', () => {
     expect(b.notes(n1.id)).toHaveLength(1)
     expect(b.notes(n2.id)).toHaveLength(1)
     expect(b.notes(n3.id)).toHaveLength(0)
-    await waitCard(r, n1, 'On Abhi’s glasses.')
+    await waitCard(r, n1, 'On Abhi’s glasses, waiting for a pause.')
     await waitCard(r, n3, 'Not shown: it waited over 5 minutes')
   })
 
@@ -301,7 +301,7 @@ describe('T8 lifecycle, expiry and outages', () => {
     const app = await withApp(r, { autoAck: false })
     const n = await note(r, 'Mention the pilot')
     app.report(n.id, 1, 'delivered')
-    await waitCard(r, n, 'On Abhi’s glasses.')
+    await waitCard(r, n, 'On Abhi’s glasses, waiting for a pause.')
     const svc = await r.restart(() => {
       // Something changed while the service was down (the card couldn't be told).
       const db = new Store(r.config.dbPath)

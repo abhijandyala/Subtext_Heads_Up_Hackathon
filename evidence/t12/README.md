@@ -71,8 +71,10 @@ How each stage is measured (one laptop clock, except Telegram’s):
 - **One note was never shown (note 1).** It arrived during speech, and note 2 followed 2 s later. The newest note takes
   the lens line, and an older one waits for a free moment. With a new note every ~15 s and nobody tapping the line
   away, note 1 never got one, so it expired after 5 minutes. Meanwhile its card said “It shows at the next pause”.
-  That is a real gap for a busy teammate: the card promised a pause that never came. Twenty notes in five minutes from
-  one person is more than a real talk sees, but it should still be fixed (see the section 2 README).
+  That is a real gap for a busy teammate: the card promised a pause that never came.
+  **Fixed after this run:** a note nobody has seen now beats one already read in an earlier pause, and the card says
+  “waiting for a pause” instead of promising the next one. That is checked in the simulator (`npm run notes-e2e`,
+  “Two notes during speech”) and by a unit test, but it has **not** been re-measured on real Telegram.
 - **No duplicates and no errors:** every note got one card, and the service log has no failures.
 
 ## Network blip

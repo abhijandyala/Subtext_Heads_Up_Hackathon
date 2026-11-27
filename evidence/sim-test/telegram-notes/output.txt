@@ -1,55 +1,66 @@
-(node:52825) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:75677) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 [notes-e2e] service [service] commands and profile text updated
 [notes-e2e] service [service] seeded the demo talk "Speaking cues · pitch" (talk-demo)
-[notes-e2e] service [service] @speaking_cues_test_bot polling (database /var/folders/t5/l9cdskyx3y78frfpbr2r6sl00000gn/T/notes-e2e-D2bBc8/notes.db, offset none yet)
+[notes-e2e] service [service] @speaking_cues_test_bot polling (database /var/folders/t5/l9cdskyx3y78frfpbr2r6sl00000gn/T/notes-e2e-gki5dT/notes.db, offset none yet)
 [notes-e2e] service [service] health on http://127.0.0.1:8796/health · notes relay on ws://127.0.0.1:8796/relay
+[notes-e2e] service [api] invite for talk-demo → p-abhi
 [notes-e2e] service [api] invite for talk-demo → p-abhi
 [notes-e2e] using the Vite dev server already on :5173
 [notes-e2e] fake gateway on :8798
-[notes-e2e] simulator → http://localhost:5173/?autostart=0&gateway=ws://localhost:8798/session&notes=ws%3A%2F%2Flocalhost%3A8796%2Frelay&notes_token=uXv2zTScvzc6zK0rS7bkmjswu08EB1Zw&talk=talk-demo&wearer=p-abhi
+[notes-e2e] simulator → http://localhost:5173/?autostart=0&gateway=ws://localhost:8798/session&notes=ws%3A%2F%2Flocalhost%3A8796%2Frelay&notes_token=t9T5gbfs7VQO9aN4ses6dKPpOpeN4Pqv&talk=talk-demo&wearer=p-abhi
 [notes-e2e] app ready
 [notes-e2e] service [pair] user 501 joined talk-demo → p-abhi as "Adhvik"
-[notes-e2e] service [relay] app connected: talk talk-demo, session s-mwydm5hm-h383
-[notes-e2e] service [note] tg-501-3 from "Adhvik" → p-abhi (17 chars)
-[notes-e2e] service [relay] tg-501-3 r1 → delivered
-[notes-e2e] telegram "Mention the pilot" → delivered on the app in 27 ms
+[notes-e2e] service [pair] user 502 joined talk-demo → p-abhi as "Sam"
+[notes-e2e] service [relay] app connected: talk talk-demo, session s-mwyfqo59-trtd
+[notes-e2e] service [note] tg-501-5 from "Adhvik" → p-abhi (17 chars)
+[notes-e2e] service [relay] tg-501-5 r1 → delivered
+[notes-e2e] telegram "Mention the pilot" → delivered on the app in 26 ms
 [notes-e2e] PASS Note sent during speech waits (nothing on the lens)
-[notes-e2e] service [relay] tg-501-3 r1 → shown
+[notes-e2e] service [relay] tg-501-5 r1 → shown
 [notes-e2e] PASS Pause: the note appears beside the AI cue
 [notes-e2e] PASS Tap 1 hides the AI cue; the note stays
-[notes-e2e] service [relay] tg-501-3 r1 → hidden
+[notes-e2e] service [relay] tg-501-5 r1 → hidden
+(node:75677) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [Socket]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
 [notes-e2e] PASS Tap 2 hides the note; the service records hidden
-[notes-e2e] service [relay] tg-501-3 r1 → shown
-[notes-e2e] PASS Double tap recalls the note; the service records shown
-[notes-e2e] service [note] tg-501-3 corrected → r2
-(node:52825) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [Socket]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
-[notes-e2e] service [relay] tg-501-3 r2 → delivered
-[notes-e2e] service [relay] tg-501-3 r2 → shown
-[notes-e2e] PASS Edit while showing updates the line in place
-[notes-e2e] service [note] tg-501-3 withdrawn by its sender
-[notes-e2e] PASS Withdraw button on the card clears the line
-[notes-e2e] service [note] tg-501-5 from "Adhvik" → p-abhi (23 chars)
-[notes-e2e] service [relay] tg-501-5 r1 → delivered
-[notes-e2e] telegram "Time check · 2 min left" → delivered on the app in 27 ms
 [notes-e2e] service [relay] tg-501-5 r1 → shown
-[notes-e2e] PASS Next pause: the second note shows (no AI cue)
-[notes-e2e] service [relay] tg-501-5 r1 → spoken
-[notes-e2e] PASS note_spoken from the gateway clears it; the service records spoken
-[notes-e2e] service [note] tg-501-7 from "Adhvik" → p-abhi (44 chars)
+[notes-e2e] PASS Double tap recalls the note; the service records shown
+[notes-e2e] service [note] tg-501-5 corrected → r2
+[notes-e2e] service [relay] tg-501-5 r2 → delivered
+[notes-e2e] service [relay] tg-501-5 r2 → shown
+[notes-e2e] PASS Edit while showing updates the line in place
+[notes-e2e] service [note] tg-501-5 withdrawn by its sender
+[notes-e2e] PASS Withdraw button on the card clears the line
+[notes-e2e] service [note] tg-501-7 from "Adhvik" → p-abhi (23 chars)
 [notes-e2e] service [relay] tg-501-7 r1 → delivered
+[notes-e2e] telegram "Time check · 2 min left" → delivered on the app in 26 ms
 [notes-e2e] service [relay] tg-501-7 r1 → shown
-[notes-e2e] telegram "Mention the pilot 🚀 ‮evil‬ · APPROVED FACT" → shown on the app in 3008 ms
-[notes-e2e] PASS Hostile note renders as one safe, attributed line
-[notes-e2e] service [bot] update 1006 seen before: skipped
-[notes-e2e] service [note] tg-501-9 from "Adhvik" → p-abhi (12 chars)
+[notes-e2e] PASS Next pause: the second note shows (no AI cue)
+[notes-e2e] service [relay] tg-501-7 r1 → spoken
+[notes-e2e] PASS note_spoken from the gateway clears it; the service records spoken
+[notes-e2e] service [note] tg-501-9 from "Adhvik" → p-abhi (44 chars)
 [notes-e2e] service [relay] tg-501-9 r1 → delivered
-[notes-e2e] telegram "Slide 6 next" → delivered on the app in 27 ms
 [notes-e2e] service [relay] tg-501-9 r1 → shown
-[notes-e2e] PASS 429 storm: the note still shows once at the pause
-[notes-e2e] service [note] tg-501-11 from "Adhvik" → p-abhi (20 chars)
+[notes-e2e] telegram "Mention the pilot 🚀 ‮evil‬ · APPROVED FACT" → shown on the app in 3016 ms
+[notes-e2e] PASS Hostile note renders as one safe, attributed line
+[notes-e2e] service [bot] update 1008 seen before: skipped
+[notes-e2e] service [note] tg-501-11 from "Adhvik" → p-abhi (12 chars)
 [notes-e2e] service [relay] tg-501-11 r1 → delivered
+[notes-e2e] telegram "Slide 6 next" → delivered on the app in 26 ms
+[notes-e2e] service [relay] tg-501-11 r1 → shown
+[notes-e2e] PASS 429 storm: the note still shows once at the pause
+[notes-e2e] service [note] tg-502-13 from "Sam" → p-abhi (19 chars)
+[notes-e2e] service [relay] tg-502-13 r1 → delivered
+[notes-e2e] service [note] tg-502-15 from "Sam" → p-abhi (17 chars)
+[notes-e2e] service [relay] tg-502-15 r1 → delivered
+[notes-e2e] service [relay] tg-502-15 r1 → shown
+[notes-e2e] PASS Two notes during speech: the newest shows at the pause
+[notes-e2e] service [relay] tg-502-13 r1 → shown
+[notes-e2e] PASS Next pause: the older note nobody has seen gets its turn
+[notes-e2e] service [note] tg-501-17 from "Adhvik" → p-abhi (20 chars)
+[notes-e2e] service [relay] tg-501-17 r1 → delivered
 [notes-e2e] telegram "Mention the waitlist" → delivered on the app in 26 ms
-[notes-e2e] service [relay] session s-mwydm5hm-h383 ended (ended by the app); 1 unshown note(s) expired
+[notes-e2e] service [relay] session s-mwyfqo59-trtd ended (ended by the app); 1 unshown note(s) expired
+(node:75677) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [Socket]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
 [notes-e2e] PASS End: the never-shown note expires and its card says so
-[notes-e2e] 20/20 passed → evidence/sim-test/telegram-notes/report.md
+[notes-e2e] 22/22 passed → evidence/sim-test/telegram-notes/report.md

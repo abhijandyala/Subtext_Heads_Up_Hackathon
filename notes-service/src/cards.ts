@@ -25,9 +25,11 @@ export interface CardFacts {
 export function cardText(n: Note, f: CardFacts): string {
   const r = f.recipient
   const body: Record<Note['state'], string> = {
-    received: `Got it. Waiting for ${r}’s next pause.`,
+    received: `Got it. Waiting for a pause in ${r}’s talk.`,
     pending: `Can’t reach ${r}’s glasses right now. It’ll go through if it’s still relevant.`,
-    delivered: `On ${r}’s glasses. It shows at the next pause.`,
+    // "a pause", not "the next pause": with several notes waiting, the next
+    // pause may go to another one first (T12).
+    delivered: `On ${r}’s glasses, waiting for a pause.`,
     shown: `Shown to ${r}.`,
     hidden: `Shown to ${r}, then hidden from the lens. (Hiding doesn’t mean it was used or ignored.)`,
     spoken: `${r} said it.`,

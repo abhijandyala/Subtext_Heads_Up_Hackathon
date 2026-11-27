@@ -22,6 +22,7 @@ const NOTES_PORT = 8796 // not 8790: a real dev bot may be running there
 const GW_PORT = 8798
 const SIM_PORT = 9900
 const ADHVIK = { id: 501, first_name: 'Adhvik' }
+const SAM = { id: 502, first_name: 'Sam' }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const say = (l: string) => console.log(`[notes-e2e] ${l}`)
 
@@ -46,6 +47,9 @@ const phone = async (path: string, body?: unknown) =>
 // The seeded demo talk (T10): Abhi wears the glasses. Adhvik pairs through Telegram, below.
 const adhvik = new Teammate(tg, ADHVIK)
 const invite = await phone('/talks/talk-demo/invites', { recipient: 'p-abhi' })
+// A second teammate (T12's finding needs two notes close together).
+const sam = new Teammate(tg, SAM)
+const samInvite = await phone('/talks/talk-demo/invites', { recipient: 'p-abhi' })
 // T9: the glasses app gets a per-talk relay token from the phone API, like section 3 will.
 const APP_TOKEN = (await phone('/talks/talk-demo/app-token')).app_token
 
@@ -153,6 +157,11 @@ try {
     pass: cardShown && paired && svc.store.activePairing(ADHVIK.id)?.recipient_presenter_id === 'p-abhi' && joinedText.startsWith('You’re in. Your notes go to Abhi'),
   })
 
+  sam.open(samInvite.token)
+  await until(() => sam.inbox().some(m => tg.buttons(SAM.id, m.message_id).some(b => b.startsWith('join:'))), 4000)
+  sam.join()
+  await until(() => svc.store.activePairing(SAM.id)?.talk_id === 'talk-demo', 4000)
+
   const before = new Set((await status()).map(s => s.session_id))
   await fetch(`${harness.gwHttp}/dev?cmd=start`, { method: 'POST' })
   for (let i = 0; i < 50 && !sessionId; i++) {
@@ -167,7 +176,7 @@ try {
   // 1. Speech: a cue is prepared and a teammate sends a note. Both wait.
   gw({ type: 'cue_show', cue_id: 'c-1', kind: 'finish', label: 'DECK · SLIDE 4', text: 'First customer · 48 hours', sources: [{ source_id: 'deck', revision: 1, ref: 'slide 4' }], turn_id: 1, recipient_presenter_id: 'p-abhi', priority: 5, simulated: true })
   const a = await telegram('Mention the pilot')
-  await check('Note sent during speech waits (nothing on the lens)', { cue: null, mate: null }, { id: a.id, state: 'delivered', card: 'On Abhi’s glasses. It shows at the next pause.' })
+  await check('Note sent during speech waits (nothing on the lens)', { cue: null, mate: null }, { id: a.id, state: 'delivered', card: 'On Abhi’s glasses, waiting for a pause.' })
 
   // 2. Pause: both lines.
   gw({ type: 'pause_start', pause_id: 'pz-1', at_ms: 4000, turn_id: 1 })
@@ -243,14 +252,34 @@ try {
   })
   gw({ type: 'pause_end', pause_id: 'pz-3', at_ms: 20000 })
 
-  // 9. One more note while the presenter speaks, then End before any pause: it must expire (T8).
+  // 9. T12 finding: two notes during one stretch of speech. The newest shows at the first pause, and the
+  //    older one, which nobody has seen, gets the next pause instead of waiting until it expires.
+  const samNote = async (text: string) => {
+    const u = sam.say(text)
+    await until(() => noteState(u.note_id) === 'delivered', 4000)
+    return { id: u.note_id, msg: u.message.message_id }
+  }
+  const e1 = await samNote('Slide 7 is the demo')
+  const e2 = await samNote('Investor in row 2')
+  gw({ type: 'pause_start', pause_id: 'pz-4', at_ms: 22000, turn_id: 1 })
+  await check('Two notes during speech: the newest shows at the pause', { mate: 'Sam · Investor in row 2' }, { id: e1.id, state: 'delivered' })
+  gw({ type: 'pause_end', pause_id: 'pz-4', at_ms: 25000 })
+  gw({ type: 'pause_start', pause_id: 'pz-5', at_ms: 27000, turn_id: 1 })
+  const samCard = (id: string) => {
+    const m = svc.store.getNote(id)?.status_message_id
+    return m == null ? '' : (tg.textOf(SAM.id, m) ?? '').split('\n')[0]
+  }
+  await checkThat('Next pause: the older note nobody has seen gets its turn', 'mate “Sam · Slide 7 is the demo”; service: shown; Sam’s card “Shown to Abhi.”', l => l?.mate === 'Sam · Slide 7 is the demo' && noteState(e1.id) === 'shown' && samCard(e1.id) === 'Shown to Abhi.')
+  gw({ type: 'pause_end', pause_id: 'pz-5', at_ms: 30000 })
+
+  // 10. One more note while the presenter speaks, then End before any pause: it must expire (T8).
   const c = await telegram('Mention the waitlist')
 
-  // 10. Adhvik got his copies (one per revision); End closes the route.
+  // 11. Adhvik got his copies (one per revision); End closes the route.
   const received = (harness.gw.sessions().find(s => s.start.session_id === sessionId)?.received ?? []) as Array<{ type: string; note_id?: string; revision?: number }>
   const copies = received.filter(m => m.type === 'teammate_note').map(m => `${m.note_id} r${m.revision}`)
   const withdrawals = received.filter(m => m.type === 'teammate_note_withdrawn').map(m => m.note_id)
-  const wantCopies = [`${a.id} r1`, `${a.id} r2`, `${b.id} r1`, `${hostile.id} r1`, `${d.id} r1`, `${c.id} r1`]
+  const wantCopies = [`${a.id} r1`, `${a.id} r2`, `${b.id} r1`, `${hostile.id} r1`, `${d.id} r1`, `${e1.id} r1`, `${e2.id} r1`, `${c.id} r1`]
   steps.push({
     step: 'Adhvik’s gateway got one teammate_note per revision and the withdrawal',
     expect: `teammate_note ${wantCopies.join(', ')}; withdrawn ${a.id}, ${hostile.id}`,
@@ -265,7 +294,8 @@ try {
   // T11 release gate: no message the bot sent twice, one card per note, over the whole run.
   const dups = duplicateSends(tg)
   const cards = cardsPerMessage(tg, ADHVIK.id)
-  const perNote = [a, b, hostile, d, c].map(n => cards.get(n.msg) ?? 0)
+  const samCards = cardsPerMessage(tg, SAM.id)
+  const perNote = [...[a, b, hostile, d, c].map(n => cards.get(n.msg) ?? 0), ...[e1, e2].map(n => samCards.get(n.msg) ?? 0)]
   steps.push({
     step: 'Whole run: zero repeated Telegram sends, one card per note',
     expect: 'no message sent twice; every note has exactly 1 card',
@@ -303,6 +333,8 @@ try {
       `- ${a.id}: ${events(a.id)}`,
       `- ${b.id}: ${events(b.id)}`,
       `- ${d.id}: ${events(d.id)}`,
+      `- ${e2.id} (Sam): ${events(e2.id)}`,
+      `- ${e1.id} (Sam, older): ${events(e1.id)}`,
       `- ${c.id}: ${events(c.id)}`,
       '',
       'Final status cards the sender saw (fake Telegram):',

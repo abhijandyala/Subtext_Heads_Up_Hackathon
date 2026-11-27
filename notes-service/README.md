@@ -294,13 +294,16 @@ messages from one account in Telegram Web reached the glasses app in the simulat
 - **Sent while the presenter speaks:** the note waits for the next pause, as designed.
 - **The sender's card** says "Shown" about 1.5 s after the lens (edits are spaced a second apart).
 - **Not measured:** a network blip (not tried), a second teammate, and real G2 hardware.
-- **Gap found:** under a steady stream of notes, an older note can wait for a free lens line until
-  it expires, while its card still says "It shows at the next pause". Not fixed yet.
+- **Gap found, then fixed:** under a steady stream of notes, an older note waited for a free lens
+  line until it expired, while its card said "It shows at the next pause".
+  - Now a note nobody has seen beats one already read in an earlier pause.
+  - The card says "On Abhi's glasses, waiting for a pause."
+  - This is checked in the simulator and by unit tests, but not re-measured on real Telegram.
 
 Rerun with `npm run rehearsal` in `glasses-app/`. Stop `npm run dev` first, because only one copy may
 poll the bot. `--fake` dry-runs it on the fake Telegram.
 
-**T5–T11 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 20/20 checks
+**T5–T12 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 22/22 checks
 pass; also the "Telegram notes" stage of `npm run sim-test`): the real glasses app and this service,
 with the fake Telegram and Adhvik's side simulated. A scripted teammate paired through an invite
 from the phone API, and the app opened the relay with a per-talk token from the phone API. The run
@@ -315,6 +318,8 @@ showed:
 - End expiring a note that was never shown
 - a service log with no note text or tokens
 - the same update delivered twice changing nothing
+- two notes during one stretch of speech (from a second teammate): the newest shows first, and the
+  older one gets the next pause
 - a 429 storm on every Telegram method: the note still shown once, one card, zero repeated sends
 
 At every step the sender's card said what the lens did.

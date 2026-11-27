@@ -1,4 +1,4 @@
-# G12/G14 cue rules and gestures in the simulator (2026-11-27T02:41:19.791Z)
+# G12/G14 cue rules and gestures in the simulator (2026-11-27T03:40:49.819Z)
 
 Each scenario runs in a fresh session of the real app in the Even simulator. The fake
 gateway plays the scenario (gestures go to the simulator), and at every `expect` line
@@ -101,7 +101,7 @@ G17: the connection drops while a judge asks a question and comes back after the
 | 9800 | label: —<br>cue: —<br>status: "Listening" | label: —<br>cue: —<br>status: "Listening" | PASS | [png](10-network-drop/13-t09800-expect.png) |
 | 10800 | cue: "The ask · two introductions"<br>status: "Listening" | cue: "The ask · two introductions"<br>status: "Listening" | PASS | [png](10-network-drop/16-t10800-expect.png) |
 
-Audio: frames=121 audio=12.1s timeline=12.3s lead-in=166ms gaps=0ms segments=1 issues=0 resent-dupes=20 · resumes: ["reconnect"] · gaps reported: [] · issues: 0 · length diff: -50 ms
+Audio: frames=121 audio=12.1s timeline=12.3s lead-in=163ms gaps=0ms segments=1 issues=0 resent-dupes=20 · resumes: ["reconnect"] · gaps reported: [] · issues: 0 · length diff: -51 ms
 
 Every step: [10-network-drop/](10-network-drop/) (screenshots + log.txt)
 

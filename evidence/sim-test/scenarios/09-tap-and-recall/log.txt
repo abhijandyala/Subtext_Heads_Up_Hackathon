@@ -1,38 +1,38 @@
 # 09-tap-and-recall: PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap brings the AI cue back; cue_clear spoken clears it; a tap 1.2 s into a pause plus a late cue_update leaves the cue hidden at 1.3 s.
-[lens] +   137ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 09-tap-and-recall (r1-mwydlbnl, speed ×1): PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap brings the AI cue back; cue_clear spoken clears it; a tap 1.2 s into a pause plus a late cue_update leaves the cue hidden at 1.3 s.
-[gw] +   905ms → tg teammate_note "Mention the pilot"
-[gw] +  1005ms → cue_show "First customer · 48 hours"
-[gw] +  1405ms → pause_start
-[lens] +  1408ms label=null cue="First customer · 48 hours" mate=null status="Listening"
-[lens] +  1409ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
-[lens] +  1409ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
-[gw] +  1705ms   EXPECT PASS {"cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (Both lines visible, focus on the AI cue.)
-[gw] +  2009ms   GESTURE click → simulator HTTP 200
-[gw] +  2010ms ← ui_feedback dismiss c-9
-[lens] +  2011ms label="DECK · SLIDE 4" cue=null mate="Adhvik · Mention the pilot" status="Listening"
-[lens] +  2012ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
-[gw] +  2305ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot","focus":"mate"}  (1. Tap hides the AI cue; the teammate line remains.)
-[gw] +  2611ms   GESTURE double_click → simulator HTTP 200
-[gw] +  2613ms ← ui_feedback recall c-9
-[lens] +  2614ms label=null cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
-[lens] +  2615ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
-[gw] +  2905ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (2. Double tap brings the AI cue back with its label.)
-[gw] +  3206ms → pause_end
-[gw] +  3604ms → transcript_update "we signed our first customer in two days"
-[gw] +  3705ms → cue_clear
-[lens] +  3707ms label="DECK · SLIDE 4" cue=null mate="Adhvik · Mention the pilot" status="Listening"
-[lens] +  3708ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
-[gw] +  4004ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (3. cue_clear spoken clears the AI cue; the note stays until it is said.)
-[gw] +  4205ms → cue_show "Recurring revenue · $30/month"
-[gw] +  4405ms → pause_start
-[lens] +  4413ms label=null cue="Recurring revenue · $30/month" mate="Adhvik · Mention the pilot" status="Listening"
-[lens] +  4414ms label="DECK · SLIDE 5" cue="Recurring revenue · $30/month" mate="Adhvik · Mention the pilot" status="Listening"
-[gw] +  4705ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","focus":"cue"}
-[gw] +  5606ms   GESTURE click → simulator HTTP 200
-[gw] +  5607ms ← ui_feedback dismiss c-9b
-[lens] +  5609ms label="DECK · SLIDE 5" cue=null mate="Adhvik · Mention the pilot" status="Listening"
-[lens] +  5609ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
-[gw] +  5655ms → cue_update "Paid monthly · $30/month"
-[gw] +  5705ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (4. Late cue_update after the dismiss: still hidden at 1.3 s.)
-[gw] +  6004ms → pause_end
+[lens] +   133ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 09-tap-and-recall (r1-mwyfpube, speed ×1): PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap brings the AI cue back; cue_clear spoken clears it; a tap 1.2 s into a pause plus a late cue_update leaves the cue hidden at 1.3 s.
+[gw] +   907ms → tg teammate_note "Mention the pilot"
+[gw] +  1007ms → cue_show "First customer · 48 hours"
+[gw] +  1407ms → pause_start
+[lens] +  1413ms label=null cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  1415ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  1416ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  1706ms   EXPECT PASS {"cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (Both lines visible, focus on the AI cue.)
+[gw] +  2015ms   GESTURE click → simulator HTTP 200
+[gw] +  2016ms ← ui_feedback dismiss c-9
+[lens] +  2018ms label="DECK · SLIDE 4" cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[lens] +  2019ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  2306ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot","focus":"mate"}  (1. Tap hides the AI cue; the teammate line remains.)
+[gw] +  2612ms   GESTURE double_click → simulator HTTP 200
+[gw] +  2614ms ← ui_feedback recall c-9
+[lens] +  2617ms label=null cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
+[lens] +  2617ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  2906ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (2. Double tap brings the AI cue back with its label.)
+[gw] +  3207ms → pause_end
+[gw] +  3608ms → transcript_update "we signed our first customer in two days"
+[gw] +  3706ms → cue_clear
+[lens] +  3710ms label="DECK · SLIDE 4" cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[lens] +  3711ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  4006ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (3. cue_clear spoken clears the AI cue; the note stays until it is said.)
+[gw] +  4211ms → cue_show "Recurring revenue · $30/month"
+[gw] +  4408ms → pause_start
+[lens] +  4416ms label=null cue="Recurring revenue · $30/month" mate="Adhvik · Mention the pilot" status="Listening"
+[lens] +  4417ms label="DECK · SLIDE 5" cue="Recurring revenue · $30/month" mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  4707ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","focus":"cue"}
+[gw] +  5610ms   GESTURE click → simulator HTTP 200
+[gw] +  5613ms ← ui_feedback dismiss c-9b
+[lens] +  5616ms label="DECK · SLIDE 5" cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[lens] +  5617ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  5657ms → cue_update "Paid monthly · $30/month"
+[gw] +  5706ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (4. Late cue_update after the dismiss: still hidden at 1.3 s.)
+[gw] +  6008ms → pause_end

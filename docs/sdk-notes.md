@@ -128,8 +128,9 @@ The PRD rules (G12 card 1–8) are unit-tested one by one (44 tests). Choices th
   offers it again at the next pause. Status-line cues can't be tapped away.
 - **Double tap:** recalls the most recently hidden item that is still relevant; whatever it covers
   is hidden, so a second double tap swaps back. Provisional until G14/G15.
-- **Teammate line:** the newest waiting note takes the line; an older unspoken note waits for the
-  next free moment. Timing and handoff cues aren't tied to turns.
+- **Teammate line:** the newest waiting note takes the line. A note nobody has seen yet also beats
+  one already read in an earlier pause, so a steady stream can't starve an older note (found in
+  T12). Timing and handoff cues aren't tied to turns.
 
 Simulator check: `npm run lens:scenarios` plays scenarios 1–6 into the running app (fresh session
 each), and the fake gateway compares every `expect` line with what the app reports the glasses

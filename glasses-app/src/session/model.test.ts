@@ -440,6 +440,29 @@ describe('G12 rule 6: teammate notes', () => {
     expect(m.view().mate?.text).toBe('first')
   })
 
+  it('a note nobody has seen beats one already read in an earlier pause, so a stream of notes starves none (T12)', () => {
+    const m = live()
+    m.receiveNote(note('n1', 'first'), 0)
+    m.receiveNote(note('n2', 'second'), 0) // both during speech
+    m.receive(pause('p1'), 0)
+    expect(m.view().mate?.text).toBe('second') // the newest unseen goes first
+    m.receive(pauseEnd('p1'), 0)
+    m.receive(pause('p2'), 0)
+    expect(m.view().mate?.text).toBe('first') // next pause: the one nobody has seen yet
+    m.receive(pauseEnd('p2'), 0)
+    m.receive(pause('p3'), 0)
+    expect(m.view().mate?.text).toBe('first') // nothing unseen left: the line stays
+  })
+
+  it('within one pause, a note just shown is not swapped for an older unseen one', () => {
+    const m = live()
+    m.receiveNote(note('n1', 'first'), 0)
+    m.receiveNote(note('n2', 'second'), 0)
+    m.receive(pause('p1'), 0)
+    m.receiveNote(note('n2', 'second, corrected', 2), 0)
+    expect(m.view().mate?.text).toBe('second, corrected')
+  })
+
   it('a withdrawn note leaves the lens', () => {
     const m = live()
     m.receiveNote(note('n1'), 0)
