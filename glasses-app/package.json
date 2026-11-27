@@ -28,7 +28,8 @@
     "lens:lifecycle": "tsx tools/fake-gateway/check-lifecycle.ts",
     "sim-test": "tsx tools/sim-test.ts",
     "demo": "tsx tools/demo/record-demo.ts",
-    "notes-e2e": "tsx tools/notes-e2e.ts"
+    "notes-e2e": "tsx tools/notes-e2e.ts",
+    "rehearsal": "tsx tools/rehearsal.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"

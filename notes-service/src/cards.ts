@@ -67,7 +67,7 @@ export class CardUpdater {
   constructor(
     private readonly api: CardApi,
     private readonly store: Store,
-    private readonly opts: { log: (line: string) => void; expireMinutes: number; everyMs?: number },
+    private readonly opts: { log: (line: string) => void; expireMinutes: number; everyMs?: number; onEdited?: (n: Note, at: number) => void },
   ) {}
 
   get queued() {
@@ -124,6 +124,7 @@ export class CardUpdater {
         try {
           await this.api.editMessageText(n.chat_id, n.status_message_id, text, buttons ? { reply_markup: buttons } : {})
           this.edits++
+          this.opts.onEdited?.(n, Date.now())
         } catch (err) {
           if (!(err instanceof GrammyError && err.description.includes('message is not modified'))) throw err
         }

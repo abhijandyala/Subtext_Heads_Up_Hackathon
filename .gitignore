@@ -25,3 +25,5 @@ notes-service/data/
 
 # notes-e2e scratch (logs, simulator mic audio)
 glasses-app/tools/notes-e2e-out/
+# T12 rehearsal scratch (logs, invite link, simulator mic audio)
+glasses-app/tools/rehearsal-out/

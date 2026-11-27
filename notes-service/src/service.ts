@@ -14,7 +14,7 @@ import { COMMANDS, DESCRIPTION, SHORT_DESCRIPTION } from './copy.ts'
 import { takeLock } from './lock.ts'
 import { Poller, type PollState } from './poller.ts'
 import { NotesRelay, RELAY_PATH } from './relay.ts'
-import { Store } from './store.ts'
+import { Store, type Note } from './store.ts'
 
 export interface Service {
   bot: Bot
@@ -45,9 +45,18 @@ export interface Health {
   error: string | null
 }
 
+/**
+ * When things happened to a note, for latency measurement (T12). IDs and
+ * times only, never note text.
+ */
+export type TimingEvent =
+  | { kind: 'received'; note_id: string; telegram_ms: number; at: number }
+  | { kind: 'card_sent'; note_id: string; at: number }
+  | { kind: 'card_edited'; note_id: string; state: Note['state']; at: number }
+
 export async function startService(
   config: Config,
-  opts: { log?: (line: string) => void; onFatal?: (state: PollState, message: string) => void } = {},
+  opts: { log?: (line: string) => void; onFatal?: (state: PollState, message: string) => void; timing?: (e: TimingEvent) => void } = {},
 ): Promise<Service> {
   const redact = redactor(config.token)
   const log = (line: string) => (opts.log ?? console.log)(redact(line))
@@ -65,19 +74,28 @@ export async function startService(
     let cards: CardUpdater | null = null
     const expireMinutes = config.expireMinutes ?? 5
     const hooks: BotHooks = {
-      onNote: note => relay?.noteChanged(note),
+      onNote: (note, telegramMs) => {
+        if (telegramMs !== undefined) opts.timing?.({ kind: 'received', note_id: note.note_id, telegram_ms: telegramMs, at: note.created_at })
+        relay?.noteChanged(note)
+      },
       onChange: note => {
         relay?.noteChanged(note)
         cards?.update(note.note_id)
       },
       card: note => ({ text: cardText(note, cards!.facts(note)), buttons: cardButtons(note) }),
       cardSent: (note, text) => {
+        opts.timing?.({ kind: 'card_sent', note_id: note.note_id, at: Date.now() })
         cards?.sentNow(note, text)
         cards?.update(note.note_id) // anything that happened while it was being sent
       },
     }
     const bot = createBot(config.token, config.apiRoot, store, log, hooks)
-    cards = new CardUpdater(bot.api, store, { log, expireMinutes, everyMs: config.cardEveryMs })
+    cards = new CardUpdater(bot.api, store, {
+      log,
+      expireMinutes,
+      everyMs: config.cardEveryMs,
+      onEdited: (n, at) => opts.timing?.({ kind: 'card_edited', note_id: n.note_id, state: n.state, at }),
+    })
     const cardUpdater = cards
     cardsForCleanup = cards
     try {

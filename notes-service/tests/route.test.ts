@@ -128,4 +128,21 @@ describe('T11 scripted teammate on the fake Telegram', () => {
     expect(cardsPerMessage(r.tg, 501).get(n.message.message_id)).toBeUndefined()
     expect(duplicateSends(r.tg)).toEqual([])
   })
+
+  it('reports timing events for latency measurement (T12): Telegram date, card sent, card edited; no note text', async () => {
+    const { r, adhvik } = await pairedThroughTelegram()
+    const app = await withApp(r)
+    const n = adhvik.say('Mention the pilot')
+    await until('note on the app', () => app.notes(n.note_id).length === 1)
+    app.report(n.note_id, 1, 'shown')
+    await until('card shown', () => cardOf(r, n.note_id).startsWith('Shown to Abhi.'))
+    const mine = r.timings.filter(e => e.note_id === n.note_id)
+    const kinds = mine.map(e => (e.kind === 'card_edited' ? `${e.kind}:${e.state}` : e.kind))
+    expect(kinds.slice(0, 2)).toEqual(['received', 'card_sent'])
+    expect(kinds.at(-1)).toBe('card_edited:shown') // maybe after an edit for delivered, depending on timing
+    const received = mine[0] as Extract<(typeof mine)[number], { kind: 'received' }>
+    expect(received.telegram_ms).toBe(n.message.date * 1000)
+    expect(received.at).toBe(r.svc.store.getNote(n.note_id)!.created_at)
+    expect(JSON.stringify(r.timings)).not.toContain('pilot')
+  })
 })

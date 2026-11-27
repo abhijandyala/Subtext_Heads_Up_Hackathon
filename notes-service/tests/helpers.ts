@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach } from 'vitest'
 import { WebSocket } from 'ws'
 import type { Config } from '../src/config.ts'
-import { startService, type Service } from '../src/service.ts'
+import { startService, type Service, type TimingEvent } from '../src/service.ts'
 import { FakeTelegram } from '../tools/fake-telegram/server.ts'
 
 // Deliberately not token-shaped, so the secret scan never trips on tests.
@@ -33,7 +33,8 @@ export async function running(extra: Partial<Config> = {}) {
   cleanups.push(() => tg.stop(), () => rmSync(dir, { recursive: true, force: true }))
   const config: Config = { token: TOKEN, apiRoot: tg.url, dbPath: join(dir, 'notes.db'), port: 0, pollTimeoutS: 1, appToken: APP_TOKEN, resendMs: 250, cardEveryMs: 150, ...extra }
   const logs: string[] = []
-  let svc = await startService(config, { log: l => logs.push(l) })
+  const timings: TimingEvent[] = []
+  let svc = await startService(config, { log: l => logs.push(l), timing: e => timings.push(e) })
   let stopped = false
   cleanups.push(() => (stopped ? undefined : svc.stop()))
   /** Wait until every update pushed so far is handled and confirmed. */
@@ -45,12 +46,12 @@ export async function running(extra: Partial<Config> = {}) {
     stopped = true
     await svc.stop()
     between?.()
-    svc = await startService(config, { log: l => logs.push(l) })
+    svc = await startService(config, { log: l => logs.push(l), timing: e => timings.push(e) })
     stopped = false
     out.svc = svc
     return svc
   }
-  const out = { tg, svc, logs, settle, restart, config }
+  const out = { tg, svc, logs, timings, settle, restart, config }
   return out
 }
 

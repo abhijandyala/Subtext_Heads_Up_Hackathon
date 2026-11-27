@@ -12,8 +12,8 @@ import { noteIdFor, type Note, type Store } from './store.ts'
 export const NOTES_PER_MINUTE = 5
 
 export interface BotHooks {
-  /** A new note: relay it to the glasses app now (T4). */
-  onNote(note: Note): void
+  /** A new note: relay it to the glasses app now (T4). `telegramMs` is the message's own `date` (whole seconds). */
+  onNote(note: Note, telegramMs?: number): void
   /** The sender corrected or withdrew a note: relay it and update its card (T7). */
   onChange(note: Note): void
   /** The status card's content for a note (T6). */
@@ -163,7 +163,7 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
     })
     if (!created) return // the same Telegram message again: one note, one card
     log(`[note] ${note.note_id} from "${note.sender_name}" → ${note.recipient_presenter_id} (${text.length} chars)`)
-    hooks.onNote(note) // to the glasses first: the card can wait a moment
+    hooks.onNote(note, msg.date * 1000) // to the glasses first: the card can wait a moment
     // One card per note, sent once (never retried: a failed send may have gone through).
     const current = store.getNote(note.note_id) ?? note
     const { text: cardText, buttons } = hooks.card(current)
