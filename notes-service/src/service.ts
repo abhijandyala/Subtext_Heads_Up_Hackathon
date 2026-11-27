@@ -1,11 +1,12 @@
 // T0: boot order matters.
 //   lock → database → getMe (token OK?) → this database belongs to this bot?
 //   → deleteWebhook (keeping queued notes) → commands/profile → poll → /health
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname } from 'node:path'
 import { GrammyError, type Bot } from 'grammy'
+import { phoneApi } from './api.ts'
 import { createBot, type BotHooks } from './bot.ts'
 import { cardButtons, cardText, CardUpdater } from './cards.ts'
 import { botIdOf, redactor, type Config } from './config.ts'
@@ -23,8 +24,8 @@ export interface Service {
   cards: CardUpdater
   /** Expire notes that waited too long (T8); runs on a timer, callable from tests. */
   expireStale(now?: number): number
-  /** What the glasses app must present on the relay (never logged). */
-  appToken: string
+  /** The speaker's phone presents this on the HTTP API (never logged). */
+  ownerToken: string
   port: number
   health(): Health
   stop(): Promise<void>
@@ -97,12 +98,22 @@ export async function startService(
     await bot.api.deleteWebhook({ drop_pending_updates: false })
     await syncProfile(bot, store, log)
 
-    let appToken = config.appToken ?? store.getKv('app_token')
-    if (!appToken) {
-      appToken = randomBytes(18).toString('base64url')
-      store.setKv('app_token', appToken)
+    // T9: the glasses app presents a per-talk token (POST /talks/:id/app-token).
+    // NOTES_APP_TOKEN is an operator override for tests and the dev harness only.
+    const operator = config.appToken ? Buffer.from(config.appToken) : null
+    const authorize = (token: string, talkId: string) => {
+      const given = Buffer.from(token)
+      if (operator && given.length === operator.length && timingSafeEqual(given, operator)) return true
+      return db.appTokenValid(token, talkId)
     }
-    relay = new NotesRelay({ store: db, appToken, log, resendMs: config.resendMs, onStateChange: note => cardUpdater.update(note.note_id) })
+    let ownerToken = config.ownerToken ?? store.getKv('owner_token')
+    if (!ownerToken) {
+      ownerToken = randomBytes(24).toString('base64url')
+      store.setKv('owner_token', ownerToken)
+    }
+    store.deleteKv('app_token') // the old all-talks token (before T9) no longer opens anything
+    if (config.seedDemo !== false) seedDemoTalk(store, log)
+    relay = new NotesRelay({ store: db, authorize, log, resendMs: config.resendMs, onStateChange: note => cardUpdater.update(note.note_id) })
     const notesRelay = relay
     relayForCleanup = relay
 
@@ -140,14 +151,27 @@ export async function startService(
       card_edits_queued: cardUpdater.queued,
       error: poller.lastError,
     })
+    const handleApi = phoneApi({
+      store: db,
+      api: bot.api,
+      ownerToken,
+      botUsername: () => bot.botInfo.username ?? '',
+      corsOrigins: config.corsOrigins ?? ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      log,
+    })
     server = createServer((req, res) => {
+      void handleApi(req, res).then(handled => {
+        if (!handled) plain(req, res)
+      })
+    })
+    const plain = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
       if (req.method === 'GET' && req.url?.split('?')[0] === '/health') {
         const h = health()
         res.writeHead(h.ok ? 200 : 503, { 'content-type': 'application/json' }).end(JSON.stringify(h))
       } else if (req.method === 'GET' && req.url?.split('?')[0] === '/') {
         res.writeHead(200, { 'content-type': 'text/plain' }).end('notes-service: see /health')
       } else res.writeHead(404).end()
-    })
+    }
     await new Promise<void>((resolve, reject) => {
       server!.once('error', reject)
       server!.listen(config.port, config.host ?? '127.0.0.1', () => resolve())
@@ -165,7 +189,7 @@ export async function startService(
       relay: notesRelay,
       cards: cardUpdater,
       expireStale,
-      appToken,
+      ownerToken,
       port,
       health,
       async stop() {
@@ -198,4 +222,23 @@ async function syncProfile(bot: Bot, store: Store, log: (line: string) => void) 
   await bot.api.setMyShortDescription(SHORT_DESCRIPTION)
   store.setKv('profile_hash', want)
   log('[service] commands and profile text updated')
+}
+
+/** Until section 3 creates talks: the glasses app's default talk, Abhi wearing, Adhvik presenting. */
+export const DEMO_TALK = {
+  talk_id: 'talk-demo',
+  title: 'Speaking cues · pitch',
+  presenters: [
+    { presenter_id: 'p-abhi', name: 'Abhi', wears_glasses: true },
+    { presenter_id: 'p-adhvik', name: 'Adhvik', wears_glasses: false },
+  ],
+}
+
+function seedDemoTalk(store: Store, log: (line: string) => void) {
+  if (store.getTalk(DEMO_TALK.talk_id)) return
+  store.tx(() => {
+    store.upsertTalk(DEMO_TALK.talk_id, DEMO_TALK.title)
+    for (const p of DEMO_TALK.presenters) store.upsertPresenter({ ...p, talk_id: DEMO_TALK.talk_id })
+  })
+  log(`[service] seeded the demo talk "${DEMO_TALK.title}" (${DEMO_TALK.talk_id})`)
 }

@@ -5,7 +5,7 @@
 // Delivery is acked: a note is resent until the app reports `delivered` for
 // its current revision. The app dedupes by note_id + revision, so a resend
 // can never show a note twice.
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, Server } from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { FINAL_STATES, type NoteState } from './states.ts'
@@ -24,7 +24,8 @@ type Inbound =
 
 export interface RelayOptions {
   store: Store
-  appToken: string
+  /** May this token open this talk's live route? (T9: tokens are per talk.) */
+  authorize: (appToken: string, talkId: string) => boolean
   log: (line: string) => void
   /** Resend unacked notes this often. */
   resendMs?: number
@@ -123,7 +124,8 @@ export class NotesRelay {
   private handle(conn: Conn, m: Inbound) {
     const { store, log } = this.opts
     if (m.type === 'relay_hello') {
-      if (!tokenMatches(m.app_token, this.opts.appToken)) return this.fail(conn, 'bad app_token', 4001)
+      // The token first: a stranger can't probe which talks exist.
+      if (!this.opts.authorize(m.app_token, m.talk_id)) return this.fail(conn, 'bad app_token', 4001)
       if (!store.getTalk(m.talk_id)) return this.fail(conn, `unknown talk ${m.talk_id}`, 4004)
       const existing = store.getSession(m.session_id)
       if (existing && existing.talk_id !== m.talk_id) return this.fail(conn, 'session belongs to another talk', 4003)
@@ -236,11 +238,6 @@ export class NotesRelay {
   }
 }
 
-function tokenMatches(given: string, expected: string) {
-  const a = Buffer.from(given)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
 
 /** Light validation; returns the message or why it was refused. */
 export function parseInbound(m: unknown): Inbound | string {

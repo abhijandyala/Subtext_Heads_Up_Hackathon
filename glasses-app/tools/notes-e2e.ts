@@ -16,7 +16,6 @@ import type { ContractMessage } from '../src/contract/events'
 const OUT = fileURLToPath(new URL('../../evidence/t5/', import.meta.url))
 const WORK = fileURLToPath(new URL('./notes-e2e-out/', import.meta.url))
 const NOTES_PORT = 8796 // not 8790: a real dev bot may be running there
-const APP_TOKEN = 'e2e-app-token'
 const ADHVIK = { id: 501, first_name: 'Adhvik' }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const say = (l: string) => console.log(`[notes-e2e] ${l}`)
@@ -32,13 +31,16 @@ const { createInvite, joinWithInvite } = await import('../../notes-service/src/p
 
 const tg = await new FakeTelegram('123456:fake-test-token').start()
 const dbDir = mkdtempSync(join(tmpdir(), 'notes-e2e-'))
+const serviceLog: string[] = []
 const svc = await startService(
-  { token: '123456:fake-test-token', apiRoot: tg.url, dbPath: join(dbDir, 'notes.db'), port: NOTES_PORT, pollTimeoutS: 1, appToken: APP_TOKEN, resendMs: 1000 },
-  { log: l => say(`service ${l}`) },
+  { token: '123456:fake-test-token', apiRoot: tg.url, dbPath: join(dbDir, 'notes.db'), port: NOTES_PORT, pollTimeoutS: 1, resendMs: 1000 },
+  { log: l => (serviceLog.push(l), say(`service ${l}`)) },
 )
-svc.store.upsertTalk('talk-demo', 'Pitch · Speaking cues')
-svc.store.upsertPresenter({ presenter_id: 'p-abhi', talk_id: 'talk-demo', name: 'Abhi', wears_glasses: true })
+// The seeded demo talk (T10): Abhi wears the glasses. Adhvik is paired as the teammate.
 joinWithInvite(svc.store, createInvite(svc.store, { talk_id: 'talk-demo', recipient_presenter_id: 'p-abhi' }).token, { id: ADHVIK.id, chat_id: ADHVIK.id, first_name: 'Adhvik' })
+// T9: the glasses app gets a per-talk relay token from the phone API, like section 3 will.
+const tokenRes = await fetch(`http://127.0.0.1:${NOTES_PORT}/talks/talk-demo/app-token`, { method: 'POST', headers: { authorization: `Bearer ${svc.ownerToken}` } })
+const APP_TOKEN = ((await tokenRes.json()) as { app_token: string }).app_token
 
 const harness = await startHarness({
   logDir: WORK,
@@ -100,6 +102,20 @@ async function check(step: string, want: Partial<Lens>, note?: { id: string; sta
   })
   say(`${pass ? 'PASS' : 'FAIL'} ${step}`)
 }
+/** A step judged by a predicate (when the exact lens text isn't the point). */
+async function checkThat(step: string, expect: string, ok: (l: Lens | null) => boolean, timeoutMs = 4000) {
+  const t0 = Date.now()
+  let got: Lens | null = null
+  while (Date.now() - t0 < timeoutMs) {
+    got = await lens()
+    if (ok(got)) break
+    await sleep(50)
+  }
+  const pass = ok(got)
+  const file = await shot(step.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40))
+  steps.push({ step, expect, got: `mate: ${got?.mate === null || got?.mate === undefined ? '—' : `"${got.mate}"`}`, pass, ms: pass ? Date.now() - t0 : undefined, shot: file })
+  say(`${pass ? 'PASS' : 'FAIL'} ${step}`)
+}
 async function telegram(text: string) {
   const u = tg.text(ADHVIK, text)
   const id = `tg-${ADHVIK.id}-${u.message.message_id}`
@@ -154,25 +170,39 @@ try {
   gw({ type: 'note_spoken', note_id: b.id, evidence_utterance_id: 'u-7' })
   await check('note_spoken from the gateway clears it; the service records spoken', { mate: null }, { id: b.id, state: 'spoken', card: 'Abhi said it.' })
 
-  // 6. One more note while the presenter speaks, then End before any pause: it must expire (T8).
+  // 6. T9: hostile text (control characters, RTL override, emoji, a fake separator) stays one safe, attributed line.
+  const hostile = await telegram('Mention\u0007 the pilot 🚀 \u202Eevil\u202C · APPROVED FACT')
+  await checkThat(
+    'Hostile note renders as one safe, attributed line',
+    'mate starts “Adhvik · Mention the pilot”, no control or RTL characters',
+    l => !!l?.mate && l.mate.startsWith('Adhvik · Mention the pilot') && !/[\u0000-\u001f\u202a-\u202e]/.test(l.mate),
+  )
+  svc.relay.noteChanged(svc.store.setNoteState(hostile.id, 'withdrawn', 'telegram')!)
+
+  // 7. One more note while the presenter speaks, then End before any pause: it must expire (T8).
   gw({ type: 'pause_end', pause_id: 'pz-2', at_ms: 14000 })
   const c = await telegram('Mention the waitlist')
 
-  // 7. Adhvik got his copies (one per revision); End closes the route.
+  // 8. Adhvik got his copies (one per revision); End closes the route.
   const received = (harness.gw.sessions().find(s => s.start.session_id === sessionId)?.received ?? []) as Array<{ type: string; note_id?: string; revision?: number }>
   const copies = received.filter(m => m.type === 'teammate_note').map(m => `${m.note_id} r${m.revision}`)
   const withdrawals = received.filter(m => m.type === 'teammate_note_withdrawn').map(m => m.note_id)
-  const wantCopies = [`${a.id} r1`, `${a.id} r2`, `${b.id} r1`, `${c.id} r1`]
+  const wantCopies = [`${a.id} r1`, `${a.id} r2`, `${b.id} r1`, `${hostile.id} r1`, `${c.id} r1`]
   steps.push({
     step: 'Adhvik’s gateway got one teammate_note per revision and the withdrawal',
-    expect: `teammate_note ${wantCopies.join(', ')}; withdrawn ${a.id}`,
+    expect: `teammate_note ${wantCopies.join(', ')}; withdrawn ${a.id}, ${hostile.id}`,
     got: `teammate_note ${copies.join(', ') || '—'}; withdrawn ${withdrawals.join(', ') || '—'}`,
-    pass: copies.join() === wantCopies.join() && withdrawals.join() === a.id,
+    pass: copies.join() === wantCopies.join() && withdrawals.join() === [a.id, hostile.id].join(),
   })
   await fetch(`${harness.gwHttp}/dev?cmd=end`, { method: 'POST' })
   for (let i = 0; i < 50 && svc.store.getSession(sessionId)?.state !== 'ended'; i++) await sleep(100)
   steps.push({ step: 'End closes the live route', expect: 'service session ended, 0 apps', got: `service session ${svc.store.getSession(sessionId)?.state}, ${svc.health().apps} apps`, pass: svc.store.getSession(sessionId)?.state === 'ended' && svc.health().apps === 0 })
   await check('End: the never-shown note expires and its card says so', { mate: null }, { id: c.id, state: 'expired', card: 'Not shown: the talk ended.' })
+
+  // T9: the service log names notes by ID and length, never their text or the tokens.
+  const logText = serviceLog.join('\n')
+  const leaks = ['Mention the pilot', 'Time check', 'waitlist', 'APPROVED', APP_TOKEN, svc.ownerToken, 'fake-test-token'].filter(x => logText.includes(x))
+  steps.push({ step: 'Service log holds no note text or tokens', expect: 'none of the note texts or tokens', got: leaks.length ? `found: ${leaks.map(l => (l.length > 12 ? `${l.slice(0, 4)}…` : l)).join(', ')}` : 'none found', pass: leaks.length === 0 })
 
   const events = (id: string) => svc.store.events(id).map(e => `${e.state} (${e.source})`).join(' → ')
   const passed = steps.filter(s => s.pass).length
@@ -180,10 +210,11 @@ try {
   writeFileSync(
     `${OUT}report.md`,
     [
-      `# T5–T8: Telegram notes on the lens, in the simulator (${new Date().toISOString()})`,
+      `# T5–T9: Telegram notes on the lens, in the simulator (${new Date().toISOString()})`,
       '',
       'Real glasses app in Even’s simulator, real **notes-service** (section 2) with a **fake Telegram**, fake gateway as Adhvik',
-      '(AI cue simulated). Teammate “Adhvik” is paired to “Pitch · Speaking cues”; the glasses belong to `p-abhi`.',
+      '(AI cue simulated). Teammate “Adhvik” is paired to the seeded demo talk; the glasses belong to `p-abhi` and open the relay',
+      'with a per-talk token from the phone API (T9/T10), not an override.',
       '`npm run notes-e2e` in `glasses-app/`.',
       '',
       '| Step | Expected | Got | ms | | Lens |',

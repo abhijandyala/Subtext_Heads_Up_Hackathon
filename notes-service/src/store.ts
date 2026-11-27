@@ -1,6 +1,7 @@
 // T1: everything the notes service knows, in one SQLite file (node:sqlite, no
 // native module). Every write is idempotent: replaying the same Telegram update
 // or the same app report changes nothing the second time.
+import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
@@ -90,8 +91,19 @@ CREATE TABLE kv (
   value  TEXT NOT NULL
 );
 `
-const MIGRATIONS = [SCHEMA_V1]
-export const TABLES = ['talks', 'presenters', 'invites', 'pairings', 'sessions', 'notes', 'note_revisions', 'delivery_events', 'processed_updates', 'kv'] as const
+// T9: glasses-app tokens are per talk, stored hashed, and expire.
+const SCHEMA_V2 = `
+CREATE TABLE app_tokens (
+  token_hash  TEXT PRIMARY KEY,
+  talk_id     TEXT NOT NULL REFERENCES talks(talk_id),
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL,
+  revoked_at  INTEGER
+);
+`
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2]
+export const TABLES = ['talks', 'presenters', 'invites', 'pairings', 'sessions', 'notes', 'note_revisions', 'delivery_events', 'processed_updates', 'kv', 'app_tokens'] as const
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
 export interface Talk { talk_id: string; title: string; created_at: number }
 export interface Presenter { presenter_id: string; talk_id: string; name: string; wears_glasses: boolean }
@@ -324,6 +336,38 @@ export class Store {
     return this.one<Session>("SELECT * FROM sessions WHERE talk_id = ? AND state = 'live' ORDER BY started_at DESC LIMIT 1", talkId)
   }
 
+  /**
+   * Privacy (T9, section 3's delete): remove an ended session's notes, revisions
+   * and delivery log. A live session can't be deleted.
+   */
+  deleteSession(sessionId: string): 'deleted' | 'live' | 'unknown' {
+    return this.tx(() => {
+      const s = this.getSession(sessionId)
+      if (!s) return 'unknown'
+      if (s.state === 'live') return 'live'
+      const ids = `SELECT note_id FROM notes WHERE session_id = ?`
+      this.run(`DELETE FROM delivery_events WHERE note_id IN (${ids})`, sessionId)
+      this.run(`DELETE FROM note_revisions WHERE note_id IN (${ids})`, sessionId)
+      this.run('DELETE FROM notes WHERE session_id = ?', sessionId)
+      this.run('DELETE FROM sessions WHERE session_id = ?', sessionId)
+      return 'deleted'
+    })
+  }
+
+  // ── glasses-app tokens (T9) ─────────────────────────────────────────────────
+  issueAppToken(token: string, talkId: string, ttlMs: number) {
+    const at = this.now()
+    this.run('INSERT INTO app_tokens (token_hash, talk_id, created_at, expires_at) VALUES (?, ?, ?, ?)', sha256(token), talkId, at, at + ttlMs)
+    return at + ttlMs
+  }
+  appTokenValid(token: string, talkId: string): boolean {
+    const row = this.one<{ talk_id: string; expires_at: number; revoked_at: number | null }>('SELECT talk_id, expires_at, revoked_at FROM app_tokens WHERE token_hash = ?', sha256(token))
+    return !!row && row.talk_id === talkId && row.revoked_at === null && row.expires_at > this.now()
+  }
+  revokeAppTokens(talkId: string) {
+    this.run('UPDATE app_tokens SET revoked_at = ? WHERE talk_id = ? AND revoked_at IS NULL', this.now(), talkId)
+  }
+
   // ── notes ──────────────────────────────────────────────────────────────────
   /** One Telegram message → one note. A second call for the same message returns the existing note. */
   addNote(n: {
@@ -437,6 +481,11 @@ export class Store {
     if (row && !isNoteState(row.state)) throw new Error(`note ${noteId} has unknown state ${row.state}`)
     return row
   }
+  /** A sender's notes in a session (their own /status, T9: nothing of anyone else's). */
+  notesBy(sessionId: string, senderUserId: number): Note[] {
+    return this.all<Note>('SELECT * FROM notes WHERE session_id = ? AND sender_user_id = ? ORDER BY created_at, message_id', sessionId, senderUserId)
+  }
+
   listNotes(sessionId: string): Note[] {
     return this.all<Note>('SELECT * FROM notes WHERE session_id = ? ORDER BY created_at, note_id', sessionId)
   }

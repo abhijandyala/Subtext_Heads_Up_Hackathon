@@ -15,15 +15,18 @@
     "typecheck": "tsc --noEmit",
     "secret-scan": "tsx tools/secret-scan.ts",
     "invite": "tsx --disable-warning=ExperimentalWarning tools/invite.ts",
-    "app-url": "tsx --disable-warning=ExperimentalWarning tools/app-url.ts"
+    "app-url": "tsx --disable-warning=ExperimentalWarning tools/app-url.ts",
+    "owner-token": "tsx --disable-warning=ExperimentalWarning tools/owner-token.ts"
   },
   "dependencies": {
     "@grammyjs/auto-retry": "^2.0.2",
     "grammy": "^1.48.0",
+    "qrcode": "^1.5.4",
     "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "^25.9.12",
+    "@types/qrcode": "^1.5.6",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",

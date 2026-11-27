@@ -60,7 +60,13 @@ export function checkInvite(store: Store, token: string, now = Date.now()): Invi
  */
 export function cleanName(raw: string): string {
   // eslint-disable-next-line no-control-regex
-  let name = raw.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, '').replace(/\s+/g, ' ').trim()
+  let name = raw
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    // T9: the lens shows "Name · note". A name holding the separator (or a
+    // lookalike) could fake a second speaker or an approved-looking line.
+    .replace(/[\u00b7\u2022\u2027\u2219\u22c5\u30fb\uff65\u25e6\u2023\u2043|:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   if (name.length > MAX_NAME) name = name.split(' ')[0]
   if ([...name].length > MAX_NAME) name = [...name].slice(0, MAX_NAME).join('')
   return name || 'Teammate'

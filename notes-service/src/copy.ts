@@ -18,7 +18,9 @@ export const DESCRIPTION =
 export const SHORT_DESCRIPTION = 'Live teammate notes on a presenter’s G2 glasses, shown at the next pause.'
 
 export const copy = {
-  welcome: 'Hi! I pass your notes to a presenter’s glasses while they speak.\n\nTo start, open the invite link the presenter sent you.',
+  welcome:
+    'Hi! I pass your notes to a presenter’s glasses while they speak.\n\nTo start, open the invite link the presenter sent you. ' +
+    'The presenter sees your name and your notes; nobody else in the talk does.',
   invite: {
     unknown: 'That invite link isn’t valid. Ask the presenter for a new one.',
     expired: 'That invite link has expired (links last 15 minutes). Ask the presenter for a new one.',
@@ -33,6 +35,7 @@ export const copy = {
     `Your notes go to ${o.recipient}${o.wearsGlasses ? ' (wearing G2 glasses)' : ''}.\n\n` +
     `They appear on the lens at the presenter’s next pause, as “${o.name} · your note”.` +
     (o.replaces ? `\n\nYou’re currently paired with “${o.replaces}”. Joining moves you to this talk.` : '') +
+    `\n\nThe presenter sees your name and your notes, and their phone keeps them with the talk. Notes are tips: they never change the talk’s facts.` +
     `\n\nPress Join if this is you.`,
   joined: (o: { title: string; recipient: string; name: string; movedFrom: string | null }) =>
     `You’re in. Your notes go to ${o.recipient} during “${o.title}”.` +
@@ -42,6 +45,12 @@ export const copy = {
   alreadyJoined: 'You’ve already joined with this link.',
   declined: 'OK, you’re not paired, and this link is now cancelled. If that was a mistake, ask the presenter for a new link.',
   status: (o: { title: string; recipient: string; name: string }) => `You’re paired with “${o.title}”. Your notes go to ${o.recipient}, shown as “${o.name}”.`,
+  /** Only the sender's own notes, never anyone else's (T9). */
+  statusNotes: (counts: Record<string, number>) => {
+    const order: Array<[string, string]> = [['waiting', 'waiting'], ['shown', 'shown'], ['spoken', 'said'], ['withdrawn', 'withdrawn'], ['expired', 'expired']]
+    const parts = order.filter(([k]) => counts[k]).map(([k, word]) => `${counts[k]} ${word}`)
+    return parts.length ? `Your notes in this talk: ${parts.join(', ')}.` : 'You haven’t sent a note in this talk yet.'
+  },
   withdrawnOk: 'Withdrawn.',
   notYours: 'Only the person who sent a note can withdraw it.',
   tooLate: (state: string, recipient: string) =>

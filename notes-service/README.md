@@ -19,13 +19,13 @@ cd notes-service
 npm install
 npm run dev            # dev bot (.env)
 npm run demo           # demo bot (.env.demo)
-npm test               # 85 tests, fake Bot API, no network
+npm test               # 99 tests, fake Bot API, no network
 npm run typecheck
 npm run secret-scan    # no token-shaped string anywhere git can see; .env files ignored
-npm run invite -- --to Abhi --title "Pitch · Speaking cues" [--name Adhvik] [--minutes 15]
-                       # dev stand-in for the phone: prints a single-use invite link (T10 adds the API + QR)
-npm run app-url -- [--wearer talk-demo:abhi]
-                       # the glasses-app URL (simulator) that connects to this service's notes relay
+npm run invite -- [--to abhi] [--name Adhvik] [--minutes 15]
+                       # dev stand-in for the phone: a single-use invite link + a terminal QR code (demo talk by default)
+npm run app-url        # the glasses-app URL for the simulator, with a fresh per-talk relay token (12 h)
+npm run owner-token    # the phone's API token (Authorization: Bearer …); treat it like a password
 ```
 `GET http://127.0.0.1:8790/health` returns:
 - the bot username, polling state and last update time
@@ -187,6 +187,58 @@ Defaults taken for the open decisions in the phase card (easy to change in `src/
 - unshown notes expire after 5 minutes
 - the sender does see "hidden", worded so it doesn't read as ignored
 
+### Security, privacy and the fact boundary (T9)
+- **Who can reach the lens:** a Telegram `from.id` with an **active pairing**, during its talk's
+  **live session**, and only to **that talk's recipient**. Display names never identify anyone.
+  - Strangers get "not paired".
+  - Removed or blocked teammates are refused.
+  - A teammate of another talk only reaches that talk.
+- **Glasses-app tokens are per talk:** `POST /talks/:id/app-token` issues one, valid 12 h. It is
+  stored hashed, revocable, and can't open another talk. The token is checked before the talk is
+  looked up, so strangers can't probe which talks exist. `NOTES_APP_TOKEN` is only an operator
+  override for tests and the dev harness. (Not per session: the app creates its session ID at
+  Start, after the phone hands over the token.)
+- **Secrets:** the bot token stays in `.env`. It never reaches the app or the logs, and neither do
+  the owner token or relay tokens.
+- **Fact boundary:**
+  - Notes reach the lens only as attributed `teammate_note`s.
+  - The service has no code that builds sources, corrections or approved facts, and a test greps
+    for it. The relay only ever sends `relay_ready`, `teammate_note`, `teammate_note_withdrawn` and
+    `relay_error`.
+  - Pairings change only through a Join pressed by that Telegram user, or the owner's API. Nothing
+    spoken or transcribed can change them.
+  - The invite card says notes are tips that never change the talk's facts.
+- **Names can't fake the lens format:** the separator `·` and its lookalikes (`•` `‧` `∙` `⋅` `・`,
+  plus `|` and `:`) are removed from names, so "Adhvik · CEO" becomes "Adhvik CEO". Note text keeps
+  them, but the line always starts with the real sender.
+- **Hostile text:** control characters, RTL overrides, emoji, zero-width characters and
+  huge notes all render as one lens-safe, attributed line. A note with nothing showable reads
+  "Name · see phone". This is tested in `glasses-app/tests/hostile-notes.test.ts` and in the
+  simulator.
+- **Privacy:**
+  - `/status` shows a teammate **only their own** notes.
+  - The welcome and invite texts say the presenter sees their name and notes.
+  - Logs hold note IDs and lengths, never text. A test and the simulator check both scan the logs.
+  - `DELETE /sessions/:id` (an ended session) removes its notes, revisions and log.
+
+### Phone API (T10)
+For section 3. Every route needs `Authorization: Bearer <owner token>` (`npm run owner-token`).
+CORS is allowed only for `NOTES_CORS_ORIGINS`, which defaults to the Vite dev server.
+
+| Route | Does |
+|---|---|
+| `PUT /talks/:id` `{title, presenters:[{presenter_id, name, wears_glasses}]}` | create or update a talk |
+| `GET /talks/:id` | a talk and its presenters |
+| `POST /talks/:id/invites` `{recipient, name?, minutes?}` | `{url, token, expires_at}`: a single-use link, 15 min by default |
+| `GET /talks/:id/teammates` | `[{user, name, recipient_presenter_id, status: active \| blocked \| removed, paired_at}]` |
+| `DELETE /talks/:id/teammates/:user` | end the pairing and tell the teammate politely |
+| `POST /talks/:id/app-token` | `{app_token, expires_at}` for the glasses app's relay |
+| `GET /sessions/:id/notes` | every note with its full text, revisions and delivery log |
+| `DELETE /sessions/:id` | delete an ended session's notes (409 while live) |
+
+Until section 3 creates talks, the service seeds **`talk-demo` "Speaking cues · pitch"** with Abhi
+(`p-abhi`, wearing the G2) and Adhvik (`p-adhvik`). That's the glasses app's default talk.
+
 ### What the bot does today
 - `/start` with no link: says how to get invited, or shows the pairing if there is one. With a link:
   see Pairing above.
@@ -235,15 +287,17 @@ On Nov 26, with the dev bot **@speaking_cues_dev_bot**:
 - **T2:** a real invite → card → Join paired the account with "Pitch · Speaking cues"
   ([`evidence/t2/`](../evidence/t2/README.md)).
 
-**T5–T8 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 13/13 checks
-pass): the real glasses app and this service, with a fake Telegram and Adhvik's side simulated,
-showed:
+**T5–T9 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 15/15 checks
+pass): the real glasses app and this service, with a fake Telegram and Adhvik's side simulated.
+The app opened the relay with a per-talk token from the phone API. The run showed:
 - a note sent during speech appearing at the next pause, beside the AI cue
 - tap, tap and double tap recorded as shown → hidden → shown
 - an **edit** updating the lens line in place
 - the card's **Withdraw** button clearing it
 - `note_spoken` recorded as spoken
+- a hostile note staying one safe, attributed line
 - End expiring a note that was never shown
+- a service log with no note text or tokens
 
 At every step the sender's card said what the lens did.
 

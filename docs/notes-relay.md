@@ -98,10 +98,12 @@ Close codes for refusals:
    - **Expiry (T8):** a note not shown within 5 minutes of its newest text expires. If the app
      already holds it, it gets `teammate_note_withdrawn` with `reason: 'expired'`. It is never sent
      as a note again.
-7. **Auth.**
-   - `app_token` is a shared secret: `NOTES_APP_TOKEN`, or one generated once and kept in the
-     service's database. It is compared in constant time and never logged.
-   - In section 3 the phone hands it to the glasses app. A per-session token is a T9/T10 item.
+7. **Auth (T9).**
+   - `app_token` is **per talk**. The phone gets it from `POST /talks/:id/app-token` (T10), and
+     in dev `npm run app-url` makes one.
+   - It is stored hashed, expires after 12 h, can be revoked, and opens only its own talk.
+   - The token is checked before the talk is looked up, and is never logged.
+   - `NOTES_APP_TOKEN` is an operator override for tests and the dev harness only.
    - The service listens on 127.0.0.1 unless `NOTES_HOST` says otherwise. A phone on the LAN needs
      `0.0.0.0` (T12).
 8. **Note trouble never reaches the lens.** The relay state and the last note are on the phone
@@ -110,7 +112,8 @@ Close codes for refusals:
 ## Not decided here
 - Status card wording, corrections and withdraw paths are bot-side: see `notes-service/README.md`
   (T6–T8).
-- Per-session tokens come later (T9/T10).
+- Tokens are per talk, not per session, because the app creates its session ID at Start, after
+  the phone has handed over the token.
 
 On real hardware, `app.json` must allow the network host of the notes service, as it must for the
 gateway (see the glasses-app README).

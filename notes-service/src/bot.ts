@@ -56,7 +56,16 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
   const statusText = (userId: number) => {
     const p = store.activePairing(userId)
     if (!p) return null
-    return copy.status({ title: store.getTalk(p.talk_id)?.title ?? p.talk_id, recipient: store.getPresenter(p.recipient_presenter_id)?.name ?? 'the presenter', name: p.display_name })
+    const pairing = copy.status({ title: store.getTalk(p.talk_id)?.title ?? p.talk_id, recipient: store.getPresenter(p.recipient_presenter_id)?.name ?? 'the presenter', name: p.display_name })
+    const live = store.liveSession(p.talk_id)
+    if (!live) return pairing
+    // Only this teammate's own notes (T9).
+    const counts: Record<string, number> = {}
+    for (const n of store.notesBy(live.session_id, userId)) {
+      const k = n.state === 'hidden' ? 'shown' : ['received', 'pending', 'delivered'].includes(n.state) ? 'waiting' : n.state
+      counts[k] = (counts[k] ?? 0) + 1
+    }
+    return `${pairing}\n\n${copy.statusNotes(counts)}`
   }
 
   // T2: /start <token> from an invite link shows who the notes go to; pairing happens on Join.

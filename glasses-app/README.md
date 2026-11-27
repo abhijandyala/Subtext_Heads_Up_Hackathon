@@ -122,10 +122,11 @@ App URL parameters:
 - `wearer=<presenter_id>`
 
 `npm run app-url` in `notes-service/` prints the whole URL. Relay trouble shows on the phone dev
-panel header, never on the lens.
+panel header, never on the lens. A note with no characters the lens can draw (emoji only, say)
+shows as "Name · see phone" (`UNSHOWABLE_NOTE` in `src/lens/renderer.ts`).
 
 ```
-npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (13 checks: lens, service state and the sender's card)
+npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (15 checks: lens, service state, the sender's card, hostile text, log scan)
 ```
 
 ## Readability glance test (G19)

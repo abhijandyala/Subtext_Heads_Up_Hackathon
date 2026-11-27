@@ -7,6 +7,7 @@
 import type { Brightness } from '../bridge/types'
 import { SLOTS, SLOT_ORDER, usableWidth, type SlotName } from './layout'
 import { fitLine, type FitKind, type FitResult } from './fit'
+import { sanitize } from './text'
 import type { LensView } from './view'
 
 export interface SlotContent {
@@ -19,12 +20,17 @@ export type Frame = Record<SlotName, SlotContent>
 
 const KIND: Record<SlotName, FitKind> = { label: 'label', cue: 'cue', mate: 'note', status: 'status' }
 
+/** A teammate note with nothing the lens can draw (only emoji, say) is still
+ *  attributed: the full text is on the phone. */
+export const UNSHOWABLE_NOTE = 'see phone'
+
 /** Pure: LensView → exactly what each slot should show. */
 export function composeFrame(view: LensView): Frame {
+  const mateText = view.mate ? (sanitize(view.mate.text).text ? view.mate.text : UNSHOWABLE_NOTE) : null
   const raw: Record<SlotName, string | null> = {
     label: view.cue ? view.label : null, // a label without its cue means nothing
     cue: view.cue,
-    mate: view.mate ? `${view.mate.sender} · ${view.mate.text}` : null,
+    mate: view.mate ? `${view.mate.sender} · ${mateText}` : null,
     status: view.sim ? (view.status ? `SIM · ${view.status}` : 'SIM') : view.status,
   }
   const both = !!view.cue && !!view.mate

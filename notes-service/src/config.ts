@@ -14,8 +14,14 @@ export interface Config {
   host?: string
   /** Long-poll timeout in seconds (Telegram holds the request open this long). */
   pollTimeoutS: number
-  /** Shared secret the glasses app presents on the notes relay (T4). Default: generated once and kept in the database. */
+  /** Operator override for the relay (tests, dev harness): opens any talk. Normal apps use per-talk tokens (T9). */
   appToken?: string
+  /** The speaker's phone token for the HTTP API (T10). Default: generated once and kept in the database. */
+  ownerToken?: string
+  /** Browser origins allowed to call the API (CORS). Default: the Vite dev server. */
+  corsOrigins?: string[]
+  /** Create the demo talk if it doesn't exist (until section 3 creates talks). Default true. */
+  seedDemo?: boolean
   /** Notes relay resend interval (tests shorten it). */
   resendMs?: number
   /** A note not shown within this many minutes expires (T8). Default 5. */
@@ -51,6 +57,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pollTimeoutS: Number(env.NOTES_POLL_TIMEOUT_S ?? 30),
     appToken: env.NOTES_APP_TOKEN?.trim() || undefined,
     host: env.NOTES_HOST?.trim() || undefined,
+    ownerToken: env.NOTES_OWNER_TOKEN?.trim() || undefined,
+    corsOrigins: env.NOTES_CORS_ORIGINS ? env.NOTES_CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean) : undefined,
     expireMinutes: env.NOTES_EXPIRE_MIN ? Number(env.NOTES_EXPIRE_MIN) : undefined,
   }
 }
