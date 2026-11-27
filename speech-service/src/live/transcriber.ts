@@ -25,6 +25,8 @@ export interface Transcriber {
   push(pcm: Uint8Array, atMs: number): void
   /** Audio is missing from here; flush what was heard before it. */
   gap(atMs: number): void
+  /** A pause just started: finalize the current words now instead of waiting for endpointing. */
+  flush?(): void
   /** Flush remaining text and close. */
   finish(): Promise<void>
 }
@@ -194,8 +196,12 @@ export class DeepgramTranscriber implements Transcriber {
 
   gap(_atMs?: number) {
     // Ask for everything heard so far; the next push opens a new segment.
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'Finalize' }))
+    this.flush()
     this.nextSessionMs = null
+  }
+
+  flush() {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'Finalize' }))
   }
 
   async finish() {

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { AdhvikToAbhi } from '../src/contract'
 import { validateMessage } from '../src/contract'
 import { loadScript, runReplay, type ReplayResult } from '../src/replay/run'
+import { ScriptedTranscriber } from '../src/live/transcriber'
 
 const run = (name: string) => runReplay(loadScript(fileURLToPath(new URL(`../fixtures/runs/${name}.json`, import.meta.url))))
 const of = <T extends AdhvikToAbhi['type']>(r: ReplayResult, type: T) => r.out.filter(o => o.msg.type === type) as Array<{ t_ms: number; msg: Extract<AdhvikToAbhi, { type: T }> }>
@@ -97,5 +98,20 @@ describe('integration check from both briefs', () => {
     const again = await r.session.end()
     expect(again.msg_id).toBe(r.review.msg_id)
     expect(r.review.transcript.map(t => t.text)).toEqual(['We signed our first customer in', 'two days.', 'and they renewed for a full year', "We're also running a pilot with two clinics"])
+  })
+})
+
+describe('the recognizer finalizes after the pause (seen on real audio)', () => {
+  it('acts on the stable words at the pause and does not double-count the late final', async () => {
+    const script = loadScript(fileURLToPath(new URL('../fixtures/runs/integration-check.json', import.meta.url)))
+    const lines = script.lines.map(l => ({ start_ms: l.at * 1000, end_ms: (l.at + l.dur) * 1000, text: l.text, speaker: l.speaker ?? ('wearer' as const) }))
+    const r = await runReplay(script, { transcriber: new ScriptedTranscriber(lines, { finalLagMs: 1500, partialEveryMs: 300 }) })
+    const first = r.session.cueHistory[0]
+    expect(first.text).toBe('First customer · 48 hours')
+    expect(first.shown_pause).toBe('pz-1')
+    expect(first.cleared?.reason).toBe('spoken')
+    expect(r.session.log.some(l => l.includes('(settled at pause)'))).toBe(true)
+    expect(of(r, 'note_spoken')).toHaveLength(1)
+    for (const { msg } of r.out) expect(validateMessage(msg).ok).toBe(true)
   })
 })

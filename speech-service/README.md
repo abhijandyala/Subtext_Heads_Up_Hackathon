@@ -7,8 +7,9 @@ It talks to the glasses app only through `docs/contract.md`. Answers to Abhi's c
 ```
 cd speech-service
 npm install
-npm test                                         # 33 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket
-npm run replay -- fixtures/runs/run-a.json       # prints timestamp, event, cue text and source
+npm test                                         # 38 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket
+npm run replay -- fixtures/runs/run-a.json       # scripted run: timestamp, event, cue text and source
+npm run listen -- recording.m4a --semantic       # a real recording through Deepgram + OpenAI
 npm start -- --talk fixtures/demo-talk.json      # ws://localhost:8787, the URL the glasses app already uses
 ```
 Keys go in `speech-service/.env`. Copy `.env.example`; the file is git-ignored.
@@ -32,12 +33,26 @@ Without keys the service still runs. Pauses, section cues and the review work fr
 | AI (OpenAI, or Claude) | `src/ai/`, `prep/extract-model.ts`, `live/semantic.ts` | Extracts claims and matches paraphrases using strict structured outputs (OpenAI requests use `store: false`). Code checks every excerpt against the source and every ID against the talk. The model can add coverage but can't invent values. Every call has a deterministic fallback. |
 | Review | `src/review/review.ts` | Strengths, pacing, answered and open questions, and missed points, each tied to an utterance and/or a source. Gaps stay marked as gaps. |
 
+## Measured on real audio (Nov 27)
+Three recordings: Abhi's simulator-mic clip, plus runs A and B spoken on a MacBook mic. Run with `npm run listen -- <file> --semantic`. Recordings are kept in the git-ignored `recordings/` folder.
+
+| What | Result |
+|---|---|
+| Final transcript after the words end (Deepgram nova-3) | median 0.53–0.71 s, worst 1.13 s |
+| First partial after the words start | median 0.64–0.99 s |
+| Pause start after the last word | 0.9–1.0 s; no false pauses after the speech-detector fix |
+| Cue ready | the instant the sentence finalizes, before the pause. If the recognizer is late, the words heard so far are acted on at the pause |
+| Live matching (OpenAI `gpt-5.4-mini`) | 0.9–2.0 s per sentence, in the background; never delays a cue |
+| Extraction (OpenAI `gpt-5.5`) | 11.7 s for the demo deck, in the background; the offline outline is usable at once |
+| Run A, spoken | question → answer cue with the price first; after the answer → "BACK TO · How it works" |
+| Run B, spoken | "I'll come back to that" → answer cue cleared as stale, back to the workflow; the question counts as answered only when the figures are said |
+
+Speech-detector tuning: start speech at `max(300, 3 × room level)`, keep going above half of that, and learn the room only from clearly quiet audio. On the MacBook mic the room level was about 60 and the median voice about 520. Set `VAD_MIN_RMS` in `.env` if a mic is much quieter. `npm run listen` prints the levels and suggests a value.
+
 ## What has and hasn't been verified
 - **Verified offline:** everything in `npm test`. That includes runs A, B and C on synthetic audio through the real VAD, and an end-to-end socket session driven by the glasses app's own `GatewayClient`.
 - **Not verified yet:**
   - live Deepgram transcription and its latency
   - OpenAI extraction and matching quality on real decks
-  - VAD thresholds on the G2 mic or with a noisy room
+  - speech-detector levels on the G2 microphones and in a noisy room
   - any hardware behaviour
-
-  The `minRms` setting in `EnergyVad` will probably need tuning on the simulator mic.

@@ -10,10 +10,46 @@ export interface VadOptions {
 
 const SUBFRAME_SAMPLES = 320 // 20 ms at 16 kHz
 
-/** Energy VAD with an adaptive noise floor. Good enough for a close mic; tune minRms per device. */
+/** Tunable without code changes: VAD_MIN_RMS, VAD_NOISE_RATIO (see `npm run listen` report). */
+export function defaultVad(): VadOptions {
+  const minRms = Number(process.env.VAD_MIN_RMS)
+  const noiseRatio = Number(process.env.VAD_NOISE_RATIO)
+  return { minRms: Number.isFinite(minRms) && minRms > 0 ? minRms : 300, noiseRatio: Number.isFinite(noiseRatio) && noiseRatio > 0 ? noiseRatio : 3 }
+}
+
+/** RMS of each 20 ms slice, for level reports. */
+export function sliceRms(pcm: Int16Array): number[] {
+  const out: number[] = []
+  for (let start = 0; start < pcm.length; start += SUBFRAME_SAMPLES) {
+    const end = Math.min(pcm.length, start + SUBFRAME_SAMPLES)
+    let sum = 0
+    for (let i = start; i < end; i++) sum += pcm[i] * pcm[i]
+    out.push(Math.sqrt(sum / Math.max(1, end - start)))
+  }
+  return out
+}
+
+/** How long after a speech slice the lower "keep talking" threshold applies (hysteresis). */
+const HANGOVER_SLICES = 10 // 200 ms
+
+/**
+ * Energy VAD with an adaptive noise floor and hysteresis.
+ * - Entering speech needs `max(minRms, noise × noiseRatio)`; once speaking, half that keeps it
+ *   going, so soft syllables and trailing words aren't mistaken for silence.
+ * - The room level is learned only from clearly quiet slices, rising slowly and falling fast.
+ *   Quiet speech can never drag the floor (and with it the threshold) upward. Measured on a
+ *   real recording: the old tracker climbed from 130 to 476 mid-sentence and caused a false pause.
+ */
 export class EnergyVad {
   noise = 120
-  constructor(private opts: VadOptions = { minRms: 450, noiseRatio: 3 }) {}
+  private slice = 0
+  private lastSpeechSlice = -Infinity
+  constructor(readonly opts: VadOptions = defaultVad()) {}
+
+  /** Current entry threshold, for reports. */
+  get threshold(): number {
+    return Math.max(this.opts.minRms, this.noise * this.opts.noiseRatio)
+  }
 
   /** One boolean per 20 ms subframe. */
   classify(pcm: Uint8Array): boolean[] {
@@ -28,9 +64,12 @@ export class EnergyVad {
         sum += v * v
       }
       const rms = Math.sqrt(sum / Math.max(1, end - start))
-      const speech = rms >= Math.max(this.opts.minRms, this.noise * this.opts.noiseRatio)
-      // Track the floor only on non-speech, slowly, so a long sentence never raises it.
-      if (!speech) this.noise = this.noise * 0.97 + rms * 0.03
+      this.slice += 1
+      const enter = this.threshold
+      const talking = this.slice - this.lastSpeechSlice <= HANGOVER_SLICES
+      const speech = rms >= (talking ? enter * 0.5 : enter)
+      if (speech) this.lastSpeechSlice = this.slice
+      else if (!talking && rms < enter * 0.5) this.noise += (rms - this.noise) * (rms > this.noise ? 0.005 : 0.1)
       out.push(speech)
     }
     return out

@@ -51,6 +51,8 @@ export interface Utt {
   question: boolean
   /** Spoken while answering a question: does not move the talk forward. */
   answer_window: boolean
+  /** Text acted on at a pause before the recognizer finalized it. */
+  settled_text?: string
 }
 
 export interface Question {
@@ -309,6 +311,10 @@ export class LiveSession {
       if (this.interrupted && this.sectionHasOpenPoints(this.interrupted.section)) this.resumeSection = this.interrupted.section
       this.interrupted = null
     }
+    // A second of silence means the words so far are stable: act on them now, and ask the
+    // recognizer to finalize instead of waiting for its own endpointing.
+    this.deps.transcriber.flush?.()
+    this.settleLatest()
     const pause_id = `pz-${++this.pauseN}`
     this.currentPause = pause_id
     this.pauses.push({ pause_id, start_ms: ev.atMs, turn_id: this.turn })
@@ -364,7 +370,7 @@ export class LiveSession {
     u.end_ms = e.end_ms
     u.final = e.final
     u.speaker = e.speaker ?? this.speakerFor(e.start_ms, e.end_ms)
-    if (e.final && !wasFinal) this.assignTurn(u)
+    if (e.final && !wasFinal && u.settled_text === undefined) this.assignTurn(u)
     else if (isNew) u.turn_id = this.turn
 
     this.emit({
@@ -381,6 +387,7 @@ export class LiveSession {
       turn_id: u.turn_id,
     })
     if (e.final && !wasFinal) {
+      if (u.settled_text !== undefined && u.settled_text === u.text) return // already acted on at the pause
       this.note(`[heard] ${fmtMs(u.start_ms)} ${u.speaker}${u.question ? ' (question)' : ''}: "${u.text}"`)
       this.processFinal(u)
       // Plan on settled text only (partials would make the held cue churn), and before
@@ -388,6 +395,16 @@ export class LiveSession {
       this.plan()
       this.requestSemantic(u)
     }
+  }
+
+  /** At a pause: treat the newest unfinalized utterance as settled (coverage is idempotent). */
+  private settleLatest() {
+    const last = this.order.length ? this.utts.get(this.order[this.order.length - 1])! : null
+    if (!last || last.final || last.settled_text !== undefined || !last.text.trim()) return
+    last.settled_text = last.text
+    this.assignTurn(last)
+    this.note(`[heard] ${fmtMs(last.start_ms)} ${last.speaker}${last.question ? ' (question)' : ''}: "${last.text}" (settled at pause)`)
+    this.processFinal(last)
   }
 
   private speakerFor(from: number, to: number): SpeakerLabel {
@@ -580,7 +597,8 @@ export class LiveSession {
         if (u.question) {
           const q = this.questions.find(x => x.utterance_id === u.id)
           const ids = res.question_point_ids.filter(id => this.pointById.has(id))
-          if (q && ids.length && ids.join() !== q.point_ids.join()) {
+          // Only when the fast matcher found nothing: never swap an answer that is already good.
+          if (q && ids.length && q.point_ids.length === 0) {
             q.point_ids = ids.slice(0, 2)
             changed = true
           }
@@ -658,8 +676,8 @@ export class LiveSession {
       this.contradictionCue(),
       this.answerCue(),
       this.finishCue(lastUtt),
-      this.precisionCue(),
       this.resumeCue(),
+      this.precisionCue(),
       this.skippedCue(),
       this.nextCue(lastUtt),
     ]

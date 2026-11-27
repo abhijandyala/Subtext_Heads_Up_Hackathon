@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check-ai": "tsx --env-file-if-exists=.env tools/check-ai.ts",
-    "listen": "tsx --env-file-if-exists=.env tools/listen.ts"
+    "listen": "tsx --env-file-if-exists=.env tools/listen.ts",
+    "join": "tsx tools/join-audio.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

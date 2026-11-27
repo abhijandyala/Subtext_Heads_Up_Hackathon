@@ -1,6 +1,9 @@
 // Streams a real recording through the live pipeline, paced like a microphone,
 // with a real transcriber (Deepgram). Measures how far transcripts trail the audio.
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, extname, join } from 'node:path'
 import type { AdhvikToAbhi, SessionReview, SessionStart } from '../contract'
 import { CONTRACT_VERSION, SAMPLE_RATE, decodeAudioFrame, encodeAudioFrame, msToSamples } from '../contract'
 import { LiveSession, type SemanticMatcher } from '../live/session'
@@ -14,6 +17,20 @@ export interface Wav {
   /** Mono s16le at 16 kHz, converted if needed. */
   pcm16k: Int16Array
   seconds: number
+}
+
+/** Any audio file → a 16 kHz mono 16-bit WAV path. Non-WAV files (QuickTime .m4a, .mp3, .aiff…)
+ *  are converted with macOS's built-in afconvert. */
+export function toWav(path: string): string {
+  if (!existsSync(path)) throw new Error(`${path} not found`)
+  if (extname(path).toLowerCase() === '.wav') return path
+  const out = join(mkdtempSync(join(tmpdir(), 'listen-')), `${basename(path, extname(path))}.wav`)
+  try {
+    execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', path, out], { stdio: 'pipe' })
+  } catch (err) {
+    throw new Error(`could not convert ${path} to WAV (afconvert is macOS-only): ${String(err).slice(0, 200)}`)
+  }
+  return out
 }
 
 /** Reads PCM WAV (8/16-bit, any rate, mono or stereo) and converts it to 16 kHz mono. */
