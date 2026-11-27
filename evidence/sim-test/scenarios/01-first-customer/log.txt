@@ -1,17 +1,17 @@
 # 01-first-customer: 48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said.
-[lens] +   134ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 01-first-customer (r1-mwxzzl6z, speed ×1): 48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said.
-[gw] +  3054ms → transcript_update "We signed our first customer in"
-[gw] +  3306ms → cue_show "First customer · 48 hours"
-[gw] +  3606ms   EXPECT PASS {"cue":null}  (Cue is held: still speaking.)
-[gw] +  4005ms → pause_start
-[lens] +  4014ms label=null cue="First customer · 48 hours" mate=null status="Listening"
-[lens] +  4015ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
-[gw] +  4305ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours"}
-[gw] +  4805ms → pause_end
-[gw] +  5405ms   EXPECT PASS {"cue":"First customer · 48 hours"}  (Speech resumed; cue must stay.)
-[gw] +  6054ms → transcript_update "We signed our first customer in two days"
-[gw] +  6105ms → cue_clear
-[lens] +  6107ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
-[lens] +  6108ms label=null cue=null mate=null status="Listening"
-[gw] +  6405ms   EXPECT PASS {"cue":null}
+[lens] +   129ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 01-first-customer (r1-mwy7wm4t, speed ×1): 48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said.
+[gw] +  3059ms → transcript_update "We signed our first customer in"
+[gw] +  3311ms → cue_show "First customer · 48 hours"
+[gw] +  3609ms   EXPECT PASS {"cue":null}  (Cue is held: still speaking.)
+[gw] +  4009ms → pause_start
+[lens] +  4017ms label=null cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  4018ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
+[gw] +  4310ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours"}
+[gw] +  4810ms → pause_end
+[gw] +  5410ms   EXPECT PASS {"cue":"First customer · 48 hours"}  (Speech resumed; cue must stay.)
+[gw] +  6060ms → transcript_update "We signed our first customer in two days"
+[gw] +  6110ms → cue_clear
+[lens] +  6114ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
+[lens] +  6115ms label=null cue=null mate=null status="Listening"
+[gw] +  6410ms   EXPECT PASS {"cue":null}

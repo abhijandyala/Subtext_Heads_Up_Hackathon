@@ -1,4 +1,4 @@
-[lifecycle] Started s-mwy00zmr-apmm
+[lifecycle] Started s-mwy7y0kf-n063
 [lifecycle] Before reload: lens {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":null,"status":"Listening","focus":"cue"}
 [lifecycle] Forcing a reload of the app page mid-session (dev reload)
 [lifecycle] PASS the reloaded app resumed the same session_id (app_restart)
@@ -10,7 +10,7 @@
 [lifecycle] PASS no new session was created by the reload
 [lifecycle] Foreground exit, then enter (dev sim_fg_exit / sim_fg_enter: the automation API cannot send these)
 [lifecycle] After End ×2: lens {"label":null,"cue":null,"mate":null,"status":"Ended · review on phone","focus":null}
-[lifecycle] Audio: frames=116 audio=11.6s timeline=11.8s lead-in=204ms gaps=0ms segments=3 issues=0 seq-skipped=50; issues 0; length check {"sessionMs":11717,"wavMs":11804,"diffMs":-87}
+[lifecycle] Audio: frames=116 audio=11.6s timeline=11.8s lead-in=188ms gaps=0ms segments=3 issues=0 seq-skipped=50; issues 0; length check {"sessionMs":11693,"wavMs":11788,"diffMs":-95}
 [lifecycle] All gaps: []
 [lifecycle] Messages from the app: session_start, session_start, session_end
 [lifecycle] PASS exactly one session_end

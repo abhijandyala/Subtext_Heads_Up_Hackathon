@@ -1,20 +1,20 @@
 # 04-late-update-after-dismiss: Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
-[lens] +   126ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 04-late-update-after-dismiss (r1-mwy002u5, speed ×1): Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
-[gw] +  3299ms → cue_show "First customer · 48 hours"
-[gw] +  3999ms → pause_start
-[lens] +  4021ms label=null cue="First customer · 48 hours" mate=null status="Listening"
-[lens] +  4024ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
-[gw] +  4298ms   EXPECT PASS {"cue":"First customer · 48 hours"}
-[gw] +  4606ms ← ui_feedback dismiss c-4
-[gw] +  4606ms   GESTURE click → simulator HTTP 200
-[lens] +  4608ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
-[lens] +  4610ms label=null cue=null mate=null status="Listening"
-[gw] +  4700ms → cue_update "First paid customer · 48 hours"
-[gw] +  4899ms   EXPECT PASS {"cue":null}  (Still hidden despite the update.)
-[gw] +  5604ms   GESTURE double_click → simulator HTTP 200
-[gw] +  5610ms ← ui_feedback recall c-4
-[lens] +  5623ms label=null cue="First paid customer · 48 hours" mate=null status="Listening"
-[lens] +  5651ms label="DECK · SLIDE 4" cue="First paid customer · 48 hours" mate=null status="Listening"
-[gw] +  5899ms   EXPECT PASS {"cue":"First paid customer · 48 hours"}  (Recall shows the newest text.)
-[gw] +  6399ms → pause_end
+[lens] +   133ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 04-late-update-after-dismiss (r1-mwy7x3rj, speed ×1): Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
+[gw] +  3303ms → cue_show "First customer · 48 hours"
+[gw] +  4004ms → pause_start
+[lens] +  4016ms label=null cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  4017ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
+[gw] +  4304ms   EXPECT PASS {"cue":"First customer · 48 hours"}
+[gw] +  4613ms ← ui_feedback dismiss c-4
+[gw] +  4613ms   GESTURE click → simulator HTTP 200
+[lens] +  4614ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
+[lens] +  4615ms label=null cue=null mate=null status="Listening"
+[gw] +  4704ms → cue_update "First paid customer · 48 hours"
+[gw] +  4903ms   EXPECT PASS {"cue":null}  (Still hidden despite the update.)
+[gw] +  5609ms   GESTURE double_click → simulator HTTP 200
+[gw] +  5614ms ← ui_feedback recall c-4
+[lens] +  5627ms label=null cue="First paid customer · 48 hours" mate=null status="Listening"
+[lens] +  5640ms label="DECK · SLIDE 4" cue="First paid customer · 48 hours" mate=null status="Listening"
+[gw] +  5904ms   EXPECT PASS {"cue":"First paid customer · 48 hours"}  (Recall shows the newest text.)
+[gw] +  6404ms → pause_end

@@ -1,14 +1,14 @@
 # 02-pause-no-ai-cue: A pause with no AI cue still shows a waiting teammate note, which clears when its substance is spoken.
-[lens] +   137ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 02-pause-no-ai-cue (r1-mwxzzqzx, speed ×1): A pause with no AI cue still shows a waiting teammate note, which clears when its substance is spoken.
+[lens] +   131ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 02-pause-no-ai-cue (r1-mwy7wrxh, speed ×1): A pause with no AI cue still shows a waiting teammate note, which clears when its substance is spoken.
 [gw] +  1906ms → tg teammate_note "Mention the pilot"
 [gw] +  2406ms   EXPECT PASS {"mate":null}  (Note is held during speech.)
 [gw] +  3056ms → transcript_update "and they renewed for a full year"
-[gw] +  4006ms → pause_start
-[lens] +  4011ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  4007ms → pause_start
+[lens] +  4010ms label=null cue=null mate="Adhvik · Mention the pilot" status="Listening"
 [gw] +  4306ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}
-[gw] +  4906ms → pause_end
-[gw] +  6806ms → transcript_update "We're also running a pilot with two clinics"
-[gw] +  6905ms → note_spoken
-[lens] +  6910ms label=null cue=null mate=null status="Listening"
-[gw] +  7206ms   EXPECT PASS {"mate":null}
+[gw] +  4907ms → pause_end
+[gw] +  6808ms → transcript_update "We're also running a pilot with two clinics"
+[gw] +  6906ms → note_spoken
+[lens] +  6915ms label=null cue=null mate=null status="Listening"
+[gw] +  7207ms   EXPECT PASS {"mate":null}
