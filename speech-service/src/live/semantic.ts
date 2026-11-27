@@ -2,7 +2,7 @@
 // Runs after each final utterance, off the critical path. Its output can only
 // add coverage for point and detail IDs that exist; values stay with code.
 import { z } from 'zod'
-import { callStructured } from '../ai/provider'
+import { callStructured, warmProvider } from '../ai/provider'
 import { usableDetails } from '../prep/model'
 import type { SemanticMatcher } from './session'
 
@@ -21,6 +21,7 @@ Given the newest utterance (with a little context) and the list of points, repor
 Asking a question never covers anything. Use only IDs from the list. Return empty arrays when unsure.`
 
 export function modelSemanticMatcher(log: (l: string) => void = () => {}): SemanticMatcher {
+  warmProvider()
   return async ({ utterance, context, points, openQuestions }) => {
     const res = await callStructured({
       schema: Schema,

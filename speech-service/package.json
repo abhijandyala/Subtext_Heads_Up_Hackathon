@@ -9,7 +9,8 @@
     "replay": "tsx --env-file-if-exists=.env tools/replay.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check-ai": "tsx --env-file-if-exists=.env tools/check-ai.ts"
+    "check-ai": "tsx --env-file-if-exists=.env tools/check-ai.ts",
+    "listen": "tsx --env-file-if-exists=.env tools/listen.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -192,7 +192,7 @@ export class DeepgramTranscriber implements Transcriber {
     else if (this.queue.length < 300) this.queue.push(pcm)
   }
 
-  gap() {
+  gap(_atMs?: number) {
     // Ask for everything heard so far; the next push opens a new segment.
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'Finalize' }))
     this.nextSessionMs = null

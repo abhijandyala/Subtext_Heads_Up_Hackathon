@@ -383,9 +383,10 @@ export class LiveSession {
     if (e.final && !wasFinal) {
       this.note(`[heard] ${fmtMs(u.start_ms)} ${u.speaker}${u.question ? ' (question)' : ''}: "${u.text}"`)
       this.processFinal(u)
-      this.requestSemantic(u)
-      // Plan on settled text only; partials would make the held cue churn.
+      // Plan on settled text only (partials would make the held cue churn), and before
+      // any model call starts: the cue never waits on AI.
       this.plan()
+      this.requestSemantic(u)
     }
   }
 

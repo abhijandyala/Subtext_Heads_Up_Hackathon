@@ -55,6 +55,13 @@ export async function callStructured<S extends z.ZodType>(req: StructuredRequest
   return { output: null, ms: 0, provider: 'off', model: 'none', error: 'no AI provider configured' }
 }
 
+/** Load the provider SDK ahead of the first live call so loading never lands mid-talk. */
+export function warmProvider(): void {
+  const provider = aiProvider()
+  if (provider === 'openai') void import('./openai')
+  else if (provider === 'anthropic') void import('./claude')
+}
+
 export function describeProvider(): string {
   const p = aiProvider()
   if (p === 'openai') return `openai (${process.env.OPENAI_MODEL_PREP ?? process.env.OPENAI_MODEL ?? 'gpt-5.5'} prep, ${process.env.OPENAI_MODEL_LIVE ?? process.env.OPENAI_MODEL ?? 'gpt-5.4-mini'} live)`

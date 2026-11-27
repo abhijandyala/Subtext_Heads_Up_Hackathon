@@ -146,7 +146,7 @@ export async function runReplay(
   return { out, notes, session, review, timeline }
 }
 
-function describe(atMs: number, m: AdhvikToAbhi): string {
+export function describe(atMs: number, m: AdhvikToAbhi): string {
   const t = `${fmtMs(atMs)}  → `
   switch (m.type) {
     case 'pause_start':
