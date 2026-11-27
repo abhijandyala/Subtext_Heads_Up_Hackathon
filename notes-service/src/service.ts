@@ -1,7 +1,7 @@
 // T0: boot order matters.
 //   lock → database → getMe (token OK?) → this database belongs to this bot?
 //   → deleteWebhook (keeping queued notes) → commands/profile → poll → /health
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname } from 'node:path'
@@ -11,12 +11,16 @@ import { botIdOf, redactor, type Config } from './config.ts'
 import { COMMANDS, DESCRIPTION, SHORT_DESCRIPTION } from './copy.ts'
 import { takeLock } from './lock.ts'
 import { Poller, type PollState } from './poller.ts'
+import { NotesRelay, RELAY_PATH } from './relay.ts'
 import { Store } from './store.ts'
 
 export interface Service {
   bot: Bot
   store: Store
   poller: Poller
+  relay: NotesRelay
+  /** What the glasses app must present on the relay (never logged). */
+  appToken: string
   port: number
   health(): Health
   stop(): Promise<void>
@@ -43,9 +47,12 @@ export async function startService(
   const release = takeLock(`${config.dbPath}.lock`)
   let store: Store | undefined
   let server: Server | undefined
+  let relayForCleanup: NotesRelay | undefined
   try {
     store = new Store(config.dbPath)
-    const bot = createBot(config.token, config.apiRoot, store, log)
+    const db = store
+    let relay: NotesRelay | null = null
+    const bot = createBot(config.token, config.apiRoot, store, log, { onNote: note => relay?.noteChanged(note) })
     try {
       await bot.init()
     } catch (err) {
@@ -64,6 +71,15 @@ export async function startService(
     await bot.api.deleteWebhook({ drop_pending_updates: false })
     await syncProfile(bot, store, log)
 
+    let appToken = config.appToken ?? store.getKv('app_token')
+    if (!appToken) {
+      appToken = randomBytes(18).toString('base64url')
+      store.setKv('app_token', appToken)
+    }
+    relay = new NotesRelay({ store: db, appToken, log, resendMs: config.resendMs })
+    const notesRelay = relay
+    relayForCleanup = relay
+
     const poller = new Poller(bot, store, { timeoutS: config.pollTimeoutS, log, onFatal: opts.onFatal })
     void poller.start()
     log(`[service] @${bot.botInfo.username} polling (database ${config.dbPath}, offset ${poller.offset ?? 'none yet'})`)
@@ -74,21 +90,24 @@ export async function startService(
       polling: poller.state,
       last_update_at: poller.lastUpdateAt === null ? null : new Date(poller.lastUpdateAt).toISOString(),
       updates_handled: poller.handled,
-      apps: 0,
+      apps: notesRelay.connected,
       error: poller.lastError,
     })
     server = createServer((req, res) => {
       if (req.method === 'GET' && req.url?.split('?')[0] === '/health') {
         const h = health()
         res.writeHead(h.ok ? 200 : 503, { 'content-type': 'application/json' }).end(JSON.stringify(h))
+      } else if (req.method === 'GET' && req.url?.split('?')[0] === '/') {
+        res.writeHead(200, { 'content-type': 'text/plain' }).end('notes-service: see /health')
       } else res.writeHead(404).end()
     })
     await new Promise<void>((resolve, reject) => {
       server!.once('error', reject)
-      server!.listen(config.port, '127.0.0.1', () => resolve())
+      server!.listen(config.port, config.host ?? '127.0.0.1', () => resolve())
     })
+    notesRelay.attach(server)
     const port = (server.address() as { port: number }).port
-    log(`[service] health on http://127.0.0.1:${port}/health`)
+    log(`[service] health on http://127.0.0.1:${port}/health · notes relay on ws://127.0.0.1:${port}${RELAY_PATH}`)
 
     const s = store
     const srv = server
@@ -96,16 +115,20 @@ export async function startService(
       bot,
       store: s,
       poller,
+      relay: notesRelay,
+      appToken,
       port,
       health,
       async stop() {
         await poller.stop()
+        await notesRelay.close()
         await new Promise<void>(resolve => srv.close(() => resolve()))
         s.close()
         release()
       },
     }
   } catch (err) {
+    await relayForCleanup?.close()
     server?.close()
     store?.close()
     release()

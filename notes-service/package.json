@@ -14,14 +14,17 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "secret-scan": "tsx tools/secret-scan.ts",
-    "invite": "tsx --disable-warning=ExperimentalWarning tools/invite.ts"
+    "invite": "tsx --disable-warning=ExperimentalWarning tools/invite.ts",
+    "app-url": "tsx --disable-warning=ExperimentalWarning tools/app-url.ts"
   },
   "dependencies": {
     "@grammyjs/auto-retry": "^2.0.2",
-    "grammy": "^1.48.0"
+    "grammy": "^1.48.0",
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "^25.9.12",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

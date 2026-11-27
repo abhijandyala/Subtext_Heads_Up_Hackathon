@@ -10,8 +10,14 @@ export interface Config {
   apiRoot: string
   dbPath: string
   port: number
+  /** Listen address. 127.0.0.1 by default; a phone on the LAN needs 0.0.0.0 (T12). */
+  host?: string
   /** Long-poll timeout in seconds (Telegram holds the request open this long). */
   pollTimeoutS: number
+  /** Shared secret the glasses app presents on the notes relay (T4). Default: generated once and kept in the database. */
+  appToken?: string
+  /** Notes relay resend interval (tests shorten it). */
+  resendMs?: number
 }
 
 /** A Telegram bot token: `<bot id>:<35-ish chars>`. */
@@ -37,6 +43,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dbPath: resolve(env.NOTES_DB?.trim() || `data/bot-${botIdOf(token)}.db`),
     port: Number(env.NOTES_PORT ?? 8790),
     pollTimeoutS: Number(env.NOTES_POLL_TIMEOUT_S ?? 30),
+    appToken: env.NOTES_APP_TOKEN?.trim() || undefined,
+    host: env.NOTES_HOST?.trim() || undefined,
   }
 }
 

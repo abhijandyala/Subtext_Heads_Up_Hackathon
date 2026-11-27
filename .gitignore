@@ -22,3 +22,6 @@ glasses-app/tools/demo/out/
 
 # notes-service: per-bot databases and the single-instance lock
 notes-service/data/
+
+# notes-e2e scratch (logs, simulator mic audio)
+glasses-app/tools/notes-e2e-out/

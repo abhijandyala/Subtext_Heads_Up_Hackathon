@@ -1,7 +1,8 @@
 # notes-service (section 2: Telegram live notes)
 
 A small Node service we own. It runs the Telegram bot that teammates message. It keeps talks, invites,
-pairings and notes in SQLite. Later (T4) it sends notes to the glasses app over a WebSocket. The bot
+pairings and notes in SQLite, and it sends notes to the glasses app over its own WebSocket, the
+[notes relay](../docs/notes-relay.md). The bot
 token stays here: never in the glasses app, never in git. Plan: [`docs/phase-cards/02-telegram-live-notes.md`](../docs/phase-cards/02-telegram-live-notes.md).
 
 ## Set up a bot (you do this, once per bot)
@@ -18,14 +19,17 @@ cd notes-service
 npm install
 npm run dev            # dev bot (.env)
 npm run demo           # demo bot (.env.demo)
-npm test               # 52 tests, fake Bot API, no network
+npm test               # 68 tests, fake Bot API, no network
 npm run typecheck
 npm run secret-scan    # no token-shaped string anywhere git can see; .env files ignored
 npm run invite -- --to Abhi --title "Pitch · Speaking cues" [--name Adhvik] [--minutes 15]
                        # dev stand-in for the phone: prints a single-use invite link (T10 adds the API + QR)
+npm run app-url -- [--wearer talk-demo:abhi]
+                       # the glasses-app URL (simulator) that connects to this service's notes relay
 ```
 `GET http://127.0.0.1:8790/health` returns the bot username, polling state, last update time and the
-number of connected glasses apps (always 0 until T4). It returns 503 if polling has stopped.
+number of glasses apps on the relay. It returns 503 if polling has stopped. The relay is
+`ws://127.0.0.1:8790/relay`.
 
 ## How it behaves (T0, T1)
 - **Long polling, not a webhook.** It needs no public URL, so it runs on the laptop next to the
@@ -86,6 +90,29 @@ Other cases:
 - **Blocking the bot** ends the pairing.
 - `removeTeammate()` (for the phone, T10) ends it and tells the teammate politely, once.
 
+### Notes in (T3)
+A paired teammate's text **while their talk's session is live** becomes one note:
+- The note ID is `tg-<chat_id>-<message_id>`, so the same message can never make two notes. A
+  redelivered update is skipped before that.
+- The note goes **to the glasses first**, through the relay. Then the bot answers with one status
+  card, as a reply: "Got it. Waiting for Abhi's next pause." T6 edits this card as the note moves.
+  The card is sent once: a failed send (5xx) is not retried.
+- **Before Start:** "“<talk>” hasn't started yet". **After End:** "…has ended". Neither is queued,
+  because an old tip shouldn't surface minutes later.
+- **Not text:** "Text only for now". **An unknown /command:** a pointer to /help.
+- **Over 80 characters:** accepted, and the card warns that the lens shows a short version.
+- **More than 5 notes a minute from one sender:** refused, with one polite message per minute.
+
+### Notes relay (T4)
+The full protocol is in [`docs/notes-relay.md`](../docs/notes-relay.md). In short:
+- The app says `relay_hello` at Start, which makes the session live.
+- Notes go out in the contract's `teammate_note` shape and are resent until the app acks
+  `delivered`.
+- The app reports `shown`, `hidden` and `spoken`.
+- On reconnect, the service resends each non-final note once and the withdrawals. A note withdrawn
+  while the app was away is never shown.
+- `session_closed` at End expires every note that was never shown.
+
 ### What the bot does today
 - `/start` with no link: says how to get invited, or shows the pairing if there is one. With a link:
   see Pairing above.
@@ -94,8 +121,8 @@ Other cases:
 - `/status`: the talk, the recipient and the name on the lens. The note list arrives in T6.
 - `/withdraw`: nothing to withdraw yet (T7).
 - A message from someone unpaired: "You're not paired with a talk yet".
-- A message from a paired teammate before the talk starts: "“<talk>” hasn't started yet". Turning
-  messages into notes is T3.
+- A message from a paired teammate: a note during a live session, otherwise "hasn't started yet" or
+  "has ended" (T3).
 - Photos, stickers or voice from a paired teammate get "Text only for now".
 
 ### Data model (T1)
@@ -132,6 +159,16 @@ On Nov 26, with the dev bot **@speaking_cues_dev_bot**:
 - **T0:** `/start` got a reply, and a restart re-handled nothing
   ([`evidence/t0/`](../evidence/t0/README.md)).
 - **T2:** a real invite → card → Join paired the account with "Pitch · Speaking cues"
-  ([`evidence/t2/`](../evidence/t2/README.md)). Everything else is
+  ([`evidence/t2/`](../evidence/t2/README.md)).
+
+**T5 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 11/11 checks pass):
+the real glasses app and this service, with a fake Telegram and Adhvik's side simulated, showed:
+- a note sent during speech appearing at the next pause, beside the AI cue
+- tap, tap and double tap recorded as shown → hidden → shown
+- a withdrawal clearing the line
+- `note_spoken` recorded as spoken
+- End closing the route
+
+`npm run notes-e2e` in `glasses-app/` reruns it. Everything else is
 tested against the fake Bot API ([`tools/fake-telegram.ts`](tools/fake-telegram.ts)), which T11 grows
 into the scripted fake.

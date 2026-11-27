@@ -11,6 +11,7 @@ Built for the DoraHacks Heads Up hackathon (Nov 2026).
 | `notes-service/` | Telegram bot + notes storage for live teammate notes (Abhi, section 2). See its README. |
 | `docs/phase-cards/` | Build plan for each section. |
 | `docs/contract.md` | Event contract between the app and the AI/speech service (draft, pending review). |
+| `docs/notes-relay.md` | Notes relay between our notes-service and the glasses app (section 2). |
 | `docs/sdk-notes.md` | Verified Even Hub SDK and simulator behaviour. |
 | `evidence/g21/demo.mp4` | **45 s section demo** of the glasses half in Even's simulator (AI cues simulated, labelled). |
 | `evidence/` | Simulator screenshots that back up each phase. **Start with [`evidence/sim-test/`](evidence/sim-test/README.md)**: one unattended run of every check, with a screenshot after every step. |

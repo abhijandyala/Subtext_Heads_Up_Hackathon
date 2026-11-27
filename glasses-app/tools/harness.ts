@@ -41,6 +41,8 @@ export async function startHarness(opts: {
   /** Where session WAVs go (the simulator mic: keep out of git). */
   audioDir?: string
   say?: (line: string) => void
+  /** Extra app URL parameters (e.g. the notes relay for section 2). */
+  appParams?: Record<string, string>
 }): Promise<Harness> {
   const say = opts.say ?? (() => {})
   const gwPort = opts.gwPort ?? 8797
@@ -76,7 +78,8 @@ export async function startHarness(opts: {
 
     const gw = await startGateway({ port: gwPort, simUrl, outDir: opts.audioDir, log: l => appendFileSync(`${opts.logDir}gateway.log`, `${l}\n`) })
     say(`fake gateway on :${gwPort}`)
-    const appUrl = `${VITE}/?autostart=0&gateway=ws://localhost:${gwPort}/session`
+    const extra = new URLSearchParams(opts.appParams ?? {}).toString()
+    const appUrl = `${VITE}/?autostart=0&gateway=ws://localhost:${gwPort}/session${extra ? `&${extra}` : ''}`
     background('npx', ['evenhub-simulator', appUrl, '--automation-port', String(simPort)], `${opts.logDir}simulator.log`)
     say(`simulator → ${appUrl}`)
 

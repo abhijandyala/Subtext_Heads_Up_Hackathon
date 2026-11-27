@@ -1,0 +1,113 @@
+# Notes relay (section 2): notes-service ↔ glasses app
+
+A WebSocket between our own **notes-service** (the Telegram bot) and the **glasses app**. It
+carries real teammate notes to the lens, and reports back what the lens did with each one, so
+the bot can tell the sender. It is separate from Adhvik's gateway: the service never depends on
+his side, and the app forwards its own copy of each note to him (contract `teammate_note`).
+
+```
+Telegram ─► notes-service ──relay──► glasses app ──gateway──► Adhvik
+                 ▲                      │  teammate_note copy, teammate_note_withdrawn
+                 └── note_state ────────┘  (and note_spoken comes back from him)
+```
+
+- **URL:** `ws://<host>:8790/relay`, the same port as `GET /health`.
+- **App URL parameters:**
+  - `notes=` sets the relay address (localhost only).
+  - `notes_token=` sets the token. `npm run app-url` in `notes-service/` prints a ready URL.
+  - Without a token the relay is off, and scenarios still work.
+- **Code:**
+  - [`notes-service/src/relay.ts`](../notes-service/src/relay.ts)
+  - [`glasses-app/src/transport/notes-client.ts`](../glasses-app/src/transport/notes-client.ts)
+  - wiring in [`glasses-app/src/main.ts`](../glasses-app/src/main.ts)
+
+## Conventions
+These follow `docs/contract.md`:
+- JSON text frames, each with `v: 0`, `type` and a sender-unique `msg_id`.
+- The app does **not** dedupe notes by `msg_id`, because a resend uses a new one. It dedupes by
+  `note_id` + `revision` in `SessionModel` (G12 rule 6).
+
+## App → service
+| type | fields | meaning |
+|---|---|---|
+| `relay_hello` | `talk_id`, `session_id`, `app_token`, `resumed?`: `reconnect` \| `app_restart` | Start (or resume) the talk's **live route**. Sent first on every socket. |
+| `note_state` | `session_id`, `note_id`, `revision`, `state`: `delivered` \| `shown` \| `hidden` \| `spoken` | What happened to that revision. |
+| `session_closed` | `session_id` | End. The service closes the live route. |
+
+The `delivered` ack is sent for **every** `teammate_note` received, repeats included. The other
+states come from model changes (`src/session/note-report.ts`):
+
+| Model change | Reported as |
+|---|---|
+| note `shown` | `shown` |
+| note `dismissed` (a tap) | `hidden`, which **never** means "used" |
+| note `recalled` (a double tap) | `shown` |
+| note `cleared` because of Adhvik's `note_spoken` | `spoken` |
+
+Reports made while the socket is down are queued in order and sent after the next `relay_ready`.
+
+## Service → app
+| type | fields | meaning |
+|---|---|---|
+| `relay_ready` | `session_id`, `talk_id` | Hello accepted. Queued reports may now be sent. |
+| `teammate_note` | **exactly the contract's shape:** `session_id`, `note_id`, `revision`, `sender {name}`, `recipient_presenter_id`, `text`, `sent_wall` | A note or a new revision. `SessionModel.receiveNote` takes it as is. |
+| `teammate_note_withdrawn` | `session_id`, `note_id`, `reason?: 'expired'` | Take it off the lens, or never show it. |
+| `relay_error` | `reason` | Refused. The socket closes and the app does **not** reconnect. |
+
+Close codes for refusals:
+
+| Code | Reason |
+|---|---|
+| 4001 | bad token |
+| 4002 | message before hello |
+| 4003 | message for another session or talk |
+| 4004 | unknown talk |
+| 4010 | the session has already ended |
+| 4400 | malformed message |
+| 4000 | a newer socket for the same session replaced this one |
+
+## Rules
+1. **Acked delivery.** A note in `received` or `pending` is resent every 2 s until the app reports
+   `delivered` for its current revision. A resend can't show a note twice: the model ignores a
+   revision it already has.
+2. **Reconnect and resume.**
+   - The app reconnects with the gateway's backoff (250 ms doubling to 2 s) and says
+     `relay_hello` again.
+   - The service then sends every **non-final** note of the session once (`received`, `pending`,
+     `delivered`, `shown` or `hidden`). An app that restarted has them again; for an app that never
+     lost them, it's a no-op.
+   - It also sends `teammate_note_withdrawn` for every withdrawn or expired note.
+   - **A note withdrawn while the app was away is never sent as a note.**
+3. **Pending.** A note that arrives while no app is connected, or that is unacked when the app
+   drops, becomes `pending`. That's what T6's card will say. It is delivered on reconnect if
+   it's still eligible.
+4. **Only the session's own notes.** A `note_state` for an unknown note, or an older revision, is
+   ignored. A report for another session closes the socket.
+5. **A lost ack is implied.** `shown`, `hidden` or `spoken` for a note the service still has as
+   `received` or `pending` first records `delivered`.
+6. **Live route.**
+   - `relay_hello` opens it, because the talk's session becomes `live`. The bot only turns
+     messages into notes while a session is live: "hasn't started yet" before, "has ended" after.
+   - `session_closed` ends the session. **Every note not yet shown becomes `expired`** (PRD p.9)
+     and is never resent.
+   - A `relay_hello` with a new `session_id` for the same talk ends a session the app never
+     closed.
+   - If the socket is down at End, the app keeps trying for up to 30 s to deliver `session_closed`.
+7. **Auth.**
+   - `app_token` is a shared secret: `NOTES_APP_TOKEN`, or one generated once and kept in the
+     service's database. It is compared in constant time and never logged.
+   - In section 3 the phone hands it to the glasses app. A per-session token is a T9/T10 item.
+   - The service listens on 127.0.0.1 unless `NOTES_HOST` says otherwise. A phone on the LAN needs
+     `0.0.0.0` (T12).
+8. **Note trouble never reaches the lens.** The relay state and the last note are on the phone
+   dev panel only.
+
+## Not decided here
+These come in later cards:
+- the status card wording (T6)
+- correction and withdraw commands (T7)
+- the time-based expiry window and outage behaviour (T8)
+- per-session tokens (T9/T10)
+
+On real hardware, `app.json` must allow the network host of the notes service, as it must for the
+gateway (see the glasses-app README).

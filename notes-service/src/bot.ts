@@ -5,12 +5,22 @@ import { Bot, GrammyError, InlineKeyboard, type Context } from 'grammy'
 import { autoRetry } from '@grammyjs/auto-retry'
 import { copy } from './copy.ts'
 import { checkInvite, cleanName, declineInvite, joinWithInvite } from './pairing.ts'
-import type { Store } from './store.ts'
+import type { Note, Store } from './store.ts'
+
+/** Notes a sender may create per minute; more get a polite refusal (once a minute). */
+export const NOTES_PER_MINUTE = 5
+/** Longer than this, the lens shows a shortened version (G9 fitting). */
+export const LONG_NOTE = 80
+
+export interface BotHooks {
+  /** A new note: relay it to the glasses app now (T4). */
+  onNote(note: Note): void
+}
 
 export const ALLOWED_UPDATES = ['message', 'edited_message', 'callback_query', 'my_chat_member'] as const
 const TOKEN = '([A-Za-z0-9_-]{1,64})'
 
-export function createBot(token: string, apiRoot: string, store: Store, log: (line: string) => void): Bot {
+export function createBot(token: string, apiRoot: string, store: Store, log: (line: string) => void, hooks: BotHooks = { onNote: () => {} }): Bot {
   const bot = new Bot(token, { client: { apiRoot } })
   // 429s are retried after `retry_after` (Telegram didn't act on them). A 5xx
   // or a network error may have gone through, so it is never retried blind:
@@ -67,12 +77,47 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
   dm.command('status', ctx => ctx.reply(statusText(ctx.from.id) ?? copy.statusNotPaired)) // T6 adds the notes
   dm.command('withdraw', ctx => ctx.reply(copy.withdrawNothing)) // T7
 
-  dm.on('message', async (ctx: Context) => {
-    const paired = ctx.from && store.activePairing(ctx.from.id)
+  // T3: a paired teammate's text during a live session becomes exactly one note.
+  const lastLimitWarning = new Map<number, number>()
+  dm.on('message', async ctx => {
+    const msg = ctx.message
+    const paired = store.activePairing(ctx.from.id)
     if (!paired) return void (await ctx.reply(copy.notPaired))
-    if (!ctx.message?.text) return void (await ctx.reply(copy.textOnly))
-    if (!store.liveSession(paired.talk_id)) return void (await ctx.reply(copy.notStarted(store.getTalk(paired.talk_id)?.title ?? 'The talk')))
-    // T3: a paired teammate's text during a live session becomes a note.
+    const text = msg.text?.trim()
+    if (!text) return void (await ctx.reply(copy.textOnly))
+    if (text.startsWith('/')) return void (await ctx.reply(copy.unknownCommand))
+    const title = store.getTalk(paired.talk_id)?.title ?? 'The talk'
+    const session = store.liveSession(paired.talk_id)
+    if (!session) {
+      // Not queued: an old tip shouldn't surface minutes later.
+      return void (await ctx.reply(store.lastSession(paired.talk_id)?.state === 'ended' ? copy.ended(title) : copy.notStarted(title)))
+    }
+    const now = Date.now()
+    if (store.recentNotesBy(ctx.from.id, now - 60_000) >= NOTES_PER_MINUTE) {
+      log(`[note] user ${ctx.from.id} over ${NOTES_PER_MINUTE}/min: refused`)
+      if (now - (lastLimitWarning.get(ctx.from.id) ?? 0) >= 60_000) {
+        lastLimitWarning.set(ctx.from.id, now)
+        await ctx.reply(copy.rateLimited)
+      }
+      return
+    }
+    const { note, created } = store.addNote({
+      session_id: session.session_id,
+      chat_id: ctx.chat.id,
+      message_id: msg.message_id,
+      sender_user_id: ctx.from.id,
+      sender_name: paired.display_name,
+      recipient_presenter_id: paired.recipient_presenter_id,
+      text,
+    })
+    if (!created) return // the same Telegram message again: one note, one card
+    log(`[note] ${note.note_id} from "${note.sender_name}" → ${note.recipient_presenter_id} (${text.length} chars)`)
+    hooks.onNote(note) // to the glasses first: the card can wait a moment
+    const recipient = store.getPresenter(paired.recipient_presenter_id)?.name ?? 'the presenter'
+    const card = await ctx.reply(copy.noteReceived(recipient, text.length > LONG_NOTE), {
+      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+    })
+    store.setStatusMessage(note.note_id, card.message_id)
   })
 
   // Button presses are answered first, so the teammate never sees a spinner.

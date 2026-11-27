@@ -1,5 +1,5 @@
 // Dev stand-in for the phone (T10 replaces it with the phone's API and a QR):
-//   npm run invite -- --to Abhi [--title "Pitch · Speaking cues"] [--talk demo] [--name Adhvik] [--minutes 15]
+//   npm run invite -- --to Abhi [--title "Pitch · Speaking cues"] [--talk talk-demo] [--name Adhvik] [--minutes 15]
 // Creates the talk and presenter if needed, then prints a single-use invite link.
 // Safe to run while the service is up (SQLite WAL); the service must have run once.
 import { parseArgs } from 'node:util'
@@ -11,7 +11,7 @@ const { values: a } = parseArgs({
   options: {
     to: { type: 'string', default: 'Abhi' },
     title: { type: 'string', default: 'Pitch · Speaking cues' },
-    talk: { type: 'string', default: 'demo' },
+    talk: { type: 'string', default: 'talk-demo' }, // the glasses app's default talk
     name: { type: 'string' },
     minutes: { type: 'string', default: String(INVITE_TTL_MS / 60_000) },
   },

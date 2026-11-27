@@ -42,6 +42,12 @@ export const copy = {
   alreadyJoined: 'You’ve already joined with this link.',
   declined: 'OK, you’re not paired, and this link is now cancelled. If that was a mistake, ask the presenter for a new link.',
   status: (o: { title: string; recipient: string; name: string }) => `You’re paired with “${o.title}”. Your notes go to ${o.recipient}, shown as “${o.name}”.`,
+  /** The status card's first text (T3; T6 edits it as the note moves). */
+  noteReceived: (recipient: string, long: boolean) =>
+    `Got it. Waiting for ${recipient}’s next pause.` + (long ? '\n\nLong note: the glasses show a short version.' : ''),
+  ended: (title: string) => `“${title}” has ended, so notes aren’t delivered any more.`,
+  rateLimited: 'That’s a lot of notes at once. Wait a moment, then send the one that matters most.',
+  unknownCommand: 'I don’t know that command. Send your note as plain text, or see /help.',
   notStarted: (title: string) => `“${title}” hasn’t started yet. Send your note once the presenter starts.`,
   unpaired: (title: string) => `The presenter removed you from “${title}”, so your notes won’t reach them any more. Thanks for helping!`,
   notPaired: 'You’re not paired with a talk yet. Open the invite link the presenter sent you.',

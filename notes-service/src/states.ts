@@ -5,6 +5,8 @@
 //      ▼  │         ▼          ▼        ▼
 //    pending      pending    spoken   spoken
 //
+// `spoken` is also possible before the note was ever shown: Adhvik may hear
+// its substance said while it waits for a pause.
 // Any non-final state can also become withdrawn (the sender) or expired (never
 // shown before End or the expiry window). `rejected` is only reachable from
 // `received` (for example: no live session). "hidden" means the wearer tapped
@@ -16,9 +18,9 @@ export type NoteState = (typeof NOTE_STATES)[number]
 export const FINAL_STATES: ReadonlySet<NoteState> = new Set(['spoken', 'withdrawn', 'expired', 'rejected'])
 
 const NEXT: Record<NoteState, readonly NoteState[]> = {
-  received: ['pending', 'delivered', 'withdrawn', 'expired', 'rejected'],
-  pending: ['delivered', 'withdrawn', 'expired'],
-  delivered: ['pending', 'shown', 'withdrawn', 'expired'],
+  received: ['pending', 'delivered', 'spoken', 'withdrawn', 'expired', 'rejected'],
+  pending: ['delivered', 'spoken', 'withdrawn', 'expired'],
+  delivered: ['pending', 'shown', 'spoken', 'withdrawn', 'expired'],
   shown: ['hidden', 'spoken', 'withdrawn'],
   hidden: ['shown', 'spoken', 'withdrawn'],
   spoken: [],

@@ -6,7 +6,8 @@ import { DOUBLE_AFTER_TAP_MS, InputAdapter } from './input/adapter'
 import { ExitFlow } from './session/exit'
 import { RESUME_SEQ_MARGIN, SessionStore, type PersistedSession } from './session/persist'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
-import type { AdhvikToAbhi } from './contract/events'
+import { NotesClient } from './transport/notes-client'
+import type { AdhvikToAbhi, TeammateNote } from './contract/events'
 import { MicCapture } from './audio/capture'
 import { AudioSession } from './audio/audio-session'
 import { rmsDbfs } from './audio/pcm'
@@ -15,6 +16,7 @@ import { mountDevPanel } from './app/dev-panel'
 import { Lens } from './lens/lens'
 import { SLOT_ORDER } from './lens/layout'
 import { SessionModel, type Change } from './session/model'
+import { noteReport } from './session/note-report'
 
 const params = new URLSearchParams(location.search)
 // `?gateway=` lets the test harness (G18) point the app at its own fake
@@ -26,7 +28,14 @@ const GATEWAY_URL =
     : (import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session')
 const AUTOSTART = params.get('autostart') !== '0'
 const STATS_EVERY_MS = 2000
-const TALK_ID = 'talk-demo'
+const TALK_ID = params.get('talk') ?? import.meta.env.VITE_TALK_ID ?? 'talk-demo'
+// Section 2: our notes-service (real Telegram notes). Local addresses only
+// from the URL; the token comes from the service (dev: `npm run app-url` there,
+// section 3: the phone). No token = no notes relay.
+const notesParam = params.get('notes')
+const NOTES_URL =
+  notesParam && /^ws:\/\/(localhost|127\.0\.0\.1):\d+\//.test(notesParam) ? notesParam : (import.meta.env.VITE_NOTES_URL ?? 'ws://localhost:8790/relay')
+const NOTES_TOKEN = params.get('notes_token') ?? import.meta.env.VITE_NOTES_TOKEN ?? null
 /** Presenter wearing these glasses. Set by prep (section 3); null = accept all cues. */
 const WEARER = params.get('wearer') ?? import.meta.env.VITE_WEARER_ID ?? null
 
@@ -49,10 +58,12 @@ function render(requestedAt?: number) {
   lens.show(session.view(), requestedAt)
 }
 
-/** Log what the model decided, tell Adhvik about taps (UI only, never "spoken"), redraw. */
+/** Log what the model decided, tell Adhvik about taps (UI only, never "spoken"),
+ *  tell the notes service what the lens did with each note, redraw. */
 function apply(changes: Change[], requestedAt?: number) {
   for (const c of changes) {
     if (c.type !== 'phase' && c.type !== 'pause') push(`  ${c.target} ${c.id ?? ''} ${c.type}${c.detail ? ` (${c.detail})` : ''}`)
+    if (c.target === 'note' && c.id) reportNote(c)
     if (c.target === 'cue' && (c.type === 'dismissed' || c.type === 'recalled') && c.id && gateway.sessionId && audio) {
       gateway.send({
         v: 0,
@@ -68,6 +79,12 @@ function apply(changes: Change[], requestedAt?: number) {
   }
   render(requestedAt)
   persist()
+}
+
+/** Model change → note_state for the sender's status (T5). A tap is "hidden", never "used". */
+function reportNote(c: Change) {
+  const r = notes && noteReport(c, session.state)
+  if (r) notes!.report(r.note_id, r.revision, r.state)
 }
 
 function push(line: string) {
@@ -112,8 +129,7 @@ gateway.onState(state => {
     push(`gateway reconnected (#${gateway.reconnects}); session resumed`)
   }
   wasOpen = state === 'open'
-  header = `gateway: ${state}${gateway.sessionId ? ` · ${gateway.sessionId}` : ''}`
-  panel.setStatus(header)
+  refreshHeader()
   session.setLink(state)
   updateStatusLine()
   render()
@@ -123,11 +139,48 @@ gateway.onMessage(m => {
   push(describe(m))
   apply(session.receive(m, at, audio?.elapsedMs(at)), at)
 })
+// Scenario notes from the fake gateway (G12/G21 replays). Real ones come from the notes relay below.
 gateway.onTeammateNote(n => {
   const at = performance.now()
   push(`note ${n.sender.name} · ${n.text}`)
   apply(session.receiveNote(n, at), at)
 })
+
+// ---- notes relay (section 2, T5) ------------------------------------------------
+const notes = NOTES_TOKEN ? new NotesClient(NOTES_URL, NOTES_TOKEN) : null
+let lastNote = ''
+if (!notes) console.log('[app] notes relay off (no notes_token)')
+notes?.onState(state => {
+  push(`notes relay ${state}${notes.error ? ` (${notes.error})` : ''}`)
+  refreshHeader()
+})
+notes?.onNote(n => {
+  const at = performance.now()
+  lastNote = `${n.sender.name} · ${n.text}`
+  push(`telegram note r${n.revision} ${lastNote}`)
+  const changes = session.receiveNote(n, at)
+  apply(changes, at)
+  // Forward to Adhvik so he can report note_spoken (contract). Never a fact.
+  if (changes.some(c => c.type !== 'ignored')) forwardNote(n)
+})
+notes?.onWithdrawn(w => {
+  const at = performance.now()
+  const known = session.state.notes.some(n => n.note_id === w.note_id)
+  push(`telegram note ${w.note_id} withdrawn${w.reason ? ` (${w.reason})` : ''}`)
+  apply(session.withdrawNote(w.note_id, at), at)
+  if (known && gateway.sessionId) gateway.send({ v: 0, type: 'teammate_note_withdrawn', msg_id: gateway.nextId(), session_id: gateway.sessionId, note_id: w.note_id })
+})
+
+function forwardNote(n: TeammateNote) {
+  if (!gateway.sessionId) return
+  gateway.send({ ...n, msg_id: gateway.nextId(), session_id: gateway.sessionId })
+}
+
+/** Phone dev panel header: gateway and notes relay. Note trouble never reaches the lens. */
+function refreshHeader() {
+  header = `gateway: ${gateway.state}${gateway.sessionId ? ` · ${gateway.sessionId}` : ''}${notes ? ` · notes: ${notes.state}` : ''}${lastNote ? ` · last note: ${lastNote}` : ''}`
+  panel.setStatus(statusLine || header)
+}
 lens.onWrite((slot, text) => {
   // How long each cue took from its event to the glasses.
   if (slot === 'cue' && text.trim()) push(`lens cue shown (${lens.stats.latency.last} ms after event)`)
@@ -256,6 +309,7 @@ async function resume(saved: PersistedSession) {
   micSource = saved.mic_source
   startedWallMs = saved.started_wall_ms
   gateway.resumeSession(saved.session_id, saved.talk_id, saved.mic_source, new Date(saved.started_wall_ms).toISOString())
+  notes?.open(saved.talk_id, saved.session_id, 'app_restart')
   sessionStartedAt = performance.now() - elapsed
   audio = makeAudioSession(saved.session_id, sessionStartedAt)
   audio.resumeFrom(saved.audio, RESUME_SEQ_MARGIN)
@@ -300,6 +354,7 @@ async function start(source: MicSource = 'glasses') {
   if (audio) return
   if (gateway.state !== 'open') return push('cannot start: gateway not connected')
   const sessionId = gateway.startSession(TALK_ID, source)
+  notes?.open(TALK_ID, sessionId)
   sessionStartedAt = performance.now()
   startedWallMs = Date.now()
   micSource = source
@@ -322,6 +377,7 @@ async function end() {
   if (statsTimer) clearInterval(statsTimer)
   reportStats(current)
   gateway.endSession(atMs)
+  notes?.close() // the service expires anything not yet shown
   sessionStartedAt = null
   updateStatusLine()
   panel.setRunning(false)

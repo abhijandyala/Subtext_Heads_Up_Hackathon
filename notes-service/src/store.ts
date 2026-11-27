@@ -316,6 +316,10 @@ export class Store {
   getSession(sessionId: string): Session | undefined {
     return this.one<Session>('SELECT * FROM sessions WHERE session_id = ?', sessionId)
   }
+  /** The most recent session of a talk, live or ended. */
+  lastSession(talkId: string): Session | undefined {
+    return this.one<Session>('SELECT * FROM sessions WHERE talk_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1', talkId)
+  }
   liveSession(talkId: string): Session | undefined {
     return this.one<Session>("SELECT * FROM sessions WHERE talk_id = ? AND state = 'live' ORDER BY started_at DESC LIMIT 1", talkId)
   }
@@ -391,6 +395,11 @@ export class Store {
 
   setStatusMessage(noteId: string, messageId: number) {
     this.run('UPDATE notes SET status_message_id = ? WHERE note_id = ?', messageId, noteId)
+  }
+
+  /** Notes this sender created since `sinceMs` (per-sender rate limit, T3). */
+  recentNotesBy(senderUserId: number, sinceMs: number): number {
+    return this.one<{ n: number }>('SELECT count(*) AS n FROM notes WHERE sender_user_id = ? AND created_at >= ?', senderUserId, sinceMs)?.n ?? 0
   }
 
   getNote(noteId: string): Note | undefined {

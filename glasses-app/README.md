@@ -91,11 +91,41 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 | `tools/lens-probe/` | Simulator measurement tools driving `probe.html` (PNG decoder, audits, checks, bench). | G7–G10 |
 | `src/session/` | `state.ts` plain session data, `derive.ts` state → `LensView`, `model.ts` the cue rules (hold until pause, stale guard, dismiss/recall, cooldown, notes, status line, late pauses, restore), `exit.ts` double tap / exit dialog, `persist.ts` resumable sessions. | G11–G17 |
 | `src/phone/` | Phone DOM screens. | section 3 |
-| `src/transport/` | `GatewayClient`: session handshake, inbound validation, msg_id dedupe, reconnect with backoff + session resume. | G3, G5, G17 |
+| `src/transport/` | `GatewayClient`: session handshake, inbound validation, msg_id dedupe, reconnect with backoff + session resume. `NotesClient`: the notes relay to our notes-service (real Telegram notes, acks, state reports). | G3, G5, G17, section 2 T5 |
 | `tools/fake-gateway/` | Stand-in for Adhvik's service: scenarios, audio stats + WAV, stall detection, HTTP control. | G3 |
 | `tests/` | Cross-cutting tests (architecture rules). | G1 |
 
 Folders are created when their phase starts.
+
+## Telegram notes (section 2)
+Real teammate notes come from our own `notes-service/` over a second socket, the
+[notes relay](../docs/notes-relay.md). It doesn't come through Adhvik's gateway.
+- The relay opens at Start and closes at End.
+- Each note goes into `SessionModel.receiveNote`, so G12's rules apply unchanged. A copy goes to
+  Adhvik as the contract's `teammate_note`, so he can report `note_spoken`.
+- Each model change goes back to the service through `src/session/note-report.ts`:
+
+  | Model change | Reported as |
+  |---|---|
+  | shown, or recalled | `shown` |
+  | a tap | `hidden` |
+  | Adhvik's `note_spoken` | `spoken` |
+
+  The bot tells the sender from these (T6).
+- Notes from the fake gateway's scenarios still work, through `acceptTeammateNotes`.
+
+App URL parameters:
+- `notes=ws://localhost:8790/relay` (localhost only)
+- `notes_token=…`: without it the relay is off.
+- `talk=talk-demo`
+- `wearer=<presenter_id>`
+
+`npm run app-url` in `notes-service/` prints the whole URL. Relay trouble shows on the phone dev
+panel header, never on the lens.
+
+```
+npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (11 checks)
+```
 
 ## Readability glance test (G19)
 Open `http://localhost:5173/readability/` (needs only `npm run dev`). It shows 8 lens frames for 1 s
@@ -136,7 +166,7 @@ Everything here was verified in Even's simulator 0.9.5 only. These are assumptio
 - `textContainerUpgrade` latency (we assume about 83 ms from community reports; the simulator takes 1–4 ms)
 - mic frame cadence, mic quality across a room, `speakerRole`/`direction` values, the phone-mic path
 - the exit dialog, foreground/background and system-exit events, Android WebView suspension, the host storage surviving a restart
-- behaviour with the phone locked, and LAN sideloading (`evenhub qr`), which also needs the `network` permission in `app.json`
+- behaviour with the phone locked, and LAN sideloading (`evenhub qr`), which also needs the `network` permission in `app.json` (for both the gateway and the notes-service host)
 
 ## Known limits
 - **Double tap (G15, option a, decided Nov 26):** during a session (after Start, before End) a
