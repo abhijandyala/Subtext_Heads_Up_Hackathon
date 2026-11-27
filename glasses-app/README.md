@@ -130,6 +130,9 @@ shows as "Name · see phone" (`UNSHOWABLE_NOTE` in `src/lens/renderer.ts`).
 ```
 npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (20 checks)
 ```
+`npm run rehearsal` (T12) is the same route with **real** Telegram: the dev bot's token and database,
+a real account sending notes, and every stage timed into `../evidence/t12/`. Stop the dev bot first.
+
 A scripted teammate on the fake Telegram pairs through an invite from the phone API (`/start
 <token>`, Join). The check covers a note at a pause with and without an AI cue, tap and recall, an
 edit, Withdraw, `note_spoken`, hostile text, the same update delivered twice, a 429 storm on every

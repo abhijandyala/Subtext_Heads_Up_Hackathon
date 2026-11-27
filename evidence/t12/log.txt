@@ -1,0 +1,106 @@
+# rehearsal events
+03:26:01.433 @speaking_cues_dev_bot polling (real Telegram)
+03:26:01.443 no teammate paired to talk-demo yet: open https://t.me/speaking_cues_dev_bot?start=… (or send "/start …" to @speaking_cues_dev_bot), then press Join
+03:26:38.042 teammate paired: "Abhi" → p-abhi
+03:26:38.055 using the Vite dev server already on :5173
+03:26:38.056 fake gateway on :8798
+03:26:38.058 simulator → http://localhost:5173/?autostart=0&gateway=ws://localhost:8798/session&notes=ws%3A%2F%2Flocalhost%3A8790%2Frelay&notes_token=…&talk=talk-demo&wearer=p-abhi
+03:26:38.967 app ready
+03:26:40.072 talk live (session s-mwyf6nvm-mjsa). Send 20 notes from Telegram now, about one every 15 s (the bot takes 5 a minute).
+03:26:58.754 note 1: tg-9275201490-7 (6 chars) during speech
+03:27:00.794 note 2: tg-9275201490-9 (6 chars) during speech
+03:27:03.159 note 3: tg-9275201490-11 (6 chars) during pause
+03:27:04.390 note 4: tg-9275201490-13 (6 chars) during pause
+03:27:05.214 note 5: tg-9275201490-15 (6 chars) during pause
+03:29:37.750 note 6: tg-9275201490-22 (7 chars) during pause
+03:30:04.326 note 7: tg-9275201490-24 (7 chars) during speech
+03:30:18.450 note 8: tg-9275201490-26 (7 chars) during speech
+03:30:34.091 note 9: tg-9275201490-28 (7 chars) during pause
+03:30:49.100 note 10: tg-9275201490-30 (7 chars) during pause
+03:31:16.159 note 11: tg-9275201490-32 (7 chars) during pause
+03:31:32.337 note 12: tg-9275201490-34 (7 chars) during pause
+03:31:48.733 note 13: tg-9275201490-36 (7 chars) during pause
+03:32:04.806 note 14: tg-9275201490-38 (7 chars) during speech
+03:32:31.952 note 15: tg-9275201490-40 (7 chars) during pause
+03:32:48.058 note 16: tg-9275201490-42 (7 chars) during speech
+03:33:04.459 note 17: tg-9275201490-44 (7 chars) during speech
+03:33:20.581 note 18: tg-9275201490-46 (7 chars) during speech
+03:33:47.983 note 19: tg-9275201490-48 (7 chars) during speech
+03:34:04.077 note 20: tg-9275201490-50 (7 chars) during speech
+03:34:20.701 note 21: tg-9275201490-52 (7 chars) during pause
+03:34:30.237 End. Session ended.
+
+# notes-service log (IDs and lengths, never note text)
+03:26:01.432 [service] @speaking_cues_dev_bot polling (database /Users/abhijandyala/Desktop/Dorahacks_HeadsUpHackathon/notes-service/data/bot-9247543733.db, offset 163849040)
+03:26:01.433 [service] health on http://127.0.0.1:8790/health · notes relay on ws://127.0.0.1:8790/relay
+03:26:01.440 [api] invite for talk-demo → p-abhi
+03:26:37.917 [pair] user 9275201490 joined talk-demo → p-abhi as "Abhi" (left demo)
+03:26:39.978 [relay] app connected: talk talk-demo, session s-mwyf6nvm-mjsa
+03:26:58.681 [note] tg-9275201490-7 from "Abhi" → p-abhi (6 chars)
+03:26:58.684 [relay] tg-9275201490-7 r1 → delivered
+03:27:00.697 [note] tg-9275201490-9 from "Abhi" → p-abhi (6 chars)
+03:27:00.699 [relay] tg-9275201490-9 r1 → delivered
+03:27:02.238 [relay] tg-9275201490-9 r1 → shown
+03:27:03.155 [note] tg-9275201490-11 from "Abhi" → p-abhi (6 chars)
+03:27:03.156 [relay] tg-9275201490-11 r1 → delivered
+03:27:03.158 [relay] tg-9275201490-11 r1 → shown
+03:27:04.307 [note] tg-9275201490-13 from "Abhi" → p-abhi (6 chars)
+03:27:04.311 [relay] tg-9275201490-13 r1 → delivered
+03:27:04.313 [relay] tg-9275201490-13 r1 → shown
+03:27:05.152 [note] tg-9275201490-15 from "Abhi" → p-abhi (6 chars)
+03:27:05.159 [relay] tg-9275201490-15 r1 → delivered
+03:27:05.159 [relay] tg-9275201490-15 r1 → shown
+03:27:06.525 [note] user 9275201490 over 5/min: refused
+03:27:07.590 [note] user 9275201490 over 5/min: refused
+03:27:08.757 [note] user 9275201490 over 5/min: refused
+03:27:09.930 [note] user 9275201490 over 5/min: refused
+03:29:37.716 [note] tg-9275201490-22 from "Abhi" → p-abhi (7 chars)
+03:29:37.718 [relay] tg-9275201490-22 r1 → delivered
+03:29:37.719 [relay] tg-9275201490-22 r1 → shown
+03:30:04.227 [note] tg-9275201490-24 from "Abhi" → p-abhi (7 chars)
+03:30:04.232 [relay] tg-9275201490-24 r1 → delivered
+03:30:05.550 [relay] tg-9275201490-24 r1 → shown
+03:30:18.405 [note] tg-9275201490-26 from "Abhi" → p-abhi (7 chars)
+03:30:18.406 [relay] tg-9275201490-26 r1 → delivered
+03:30:19.687 [relay] tg-9275201490-26 r1 → shown
+03:30:34.001 [note] tg-9275201490-28 from "Abhi" → p-abhi (7 chars)
+03:30:34.002 [relay] tg-9275201490-28 r1 → delivered
+03:30:34.003 [relay] tg-9275201490-28 r1 → shown
+03:30:49.006 [note] tg-9275201490-30 from "Abhi" → p-abhi (7 chars)
+03:30:49.009 [relay] tg-9275201490-30 r1 → delivered
+03:30:49.011 [relay] tg-9275201490-30 r1 → shown
+03:31:16.130 [note] tg-9275201490-32 from "Abhi" → p-abhi (7 chars)
+03:31:16.131 [relay] tg-9275201490-32 r1 → delivered
+03:31:16.132 [relay] tg-9275201490-32 r1 → shown
+03:31:32.303 [note] tg-9275201490-34 from "Abhi" → p-abhi (7 chars)
+03:31:32.305 [relay] tg-9275201490-34 r1 → delivered
+03:31:32.306 [relay] tg-9275201490-34 r1 → shown
+03:31:48.691 [note] tg-9275201490-36 from "Abhi" → p-abhi (7 chars)
+03:31:48.698 [relay] tg-9275201490-36 r1 → delivered
+03:31:48.700 [relay] tg-9275201490-36 r1 → shown
+03:32:01.567 [note] tg-9275201490-7 expired after 5 min unshown
+03:32:04.732 [note] tg-9275201490-38 from "Abhi" → p-abhi (7 chars)
+03:32:04.734 [relay] tg-9275201490-38 r1 → delivered
+03:32:12.495 [relay] tg-9275201490-38 r1 → shown
+03:32:31.924 [note] tg-9275201490-40 from "Abhi" → p-abhi (7 chars)
+03:32:31.926 [relay] tg-9275201490-40 r1 → delivered
+03:32:31.927 [relay] tg-9275201490-40 r1 → shown
+03:32:47.968 [note] tg-9275201490-42 from "Abhi" → p-abhi (7 chars)
+03:32:47.973 [relay] tg-9275201490-42 r1 → delivered
+03:32:54.921 [relay] tg-9275201490-42 r1 → shown
+03:33:04.365 [note] tg-9275201490-44 from "Abhi" → p-abhi (7 chars)
+03:33:04.367 [relay] tg-9275201490-44 r1 → delivered
+03:33:08.977 [relay] tg-9275201490-44 r1 → shown
+03:33:20.576 [note] tg-9275201490-46 from "Abhi" → p-abhi (7 chars)
+03:33:20.582 [relay] tg-9275201490-46 r1 → delivered
+03:33:23.045 [relay] tg-9275201490-46 r1 → shown
+03:33:47.943 [note] tg-9275201490-48 from "Abhi" → p-abhi (7 chars)
+03:33:47.945 [relay] tg-9275201490-48 r1 → delivered
+03:33:51.264 [relay] tg-9275201490-48 r1 → shown
+03:34:04.003 [note] tg-9275201490-50 from "Abhi" → p-abhi (7 chars)
+03:34:04.004 [relay] tg-9275201490-50 r1 → delivered
+03:34:05.406 [relay] tg-9275201490-50 r1 → shown
+03:34:20.678 [note] tg-9275201490-52 from "Abhi" → p-abhi (7 chars)
+03:34:20.680 [relay] tg-9275201490-52 r1 → delivered
+03:34:20.681 [relay] tg-9275201490-52 r1 → shown
+03:34:28.695 [relay] session s-mwyf6nvm-mjsa ended (ended by the app); 0 unshown note(s) expired

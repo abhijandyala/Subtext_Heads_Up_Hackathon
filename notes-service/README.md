@@ -287,6 +287,19 @@ On Nov 26, with the dev bot **@speaking_cues_dev_bot**:
 - **T2:** a real invite → card → Join paired the account with "Pitch · Speaking cues"
   ([`evidence/t2/`](../evidence/t2/README.md)).
 
+On Nov 27, **T12: real Telegram latency** ([`evidence/t12/`](../evidence/t12/README.md)). 21 real
+messages from one account in Telegram Web reached the glasses app in the simulator; 20 were shown.
+- **Sent during a pause:** on the lens **159 ms** after Telegram's timestamp (median), **719 ms**
+  at the slowest (11 notes). Telegram's timestamp is in whole seconds, so read these as ±1 s.
+- **Sent while the presenter speaks:** the note waits for the next pause, as designed.
+- **The sender's card** says "Shown" about 1.5 s after the lens (edits are spaced a second apart).
+- **Not measured:** a network blip (not tried), a second teammate, and real G2 hardware.
+- **Gap found:** under a steady stream of notes, an older note can wait for a free lens line until
+  it expires, while its card still says "It shows at the next pause". Not fixed yet.
+
+Rerun with `npm run rehearsal` in `glasses-app/`. Stop `npm run dev` first, because only one copy may
+poll the bot. `--fake` dry-runs it on the fake Telegram.
+
 **T5–T11 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 20/20 checks
 pass; also the "Telegram notes" stage of `npm run sim-test`): the real glasses app and this service,
 with the fake Telegram and Adhvik's side simulated. A scripted teammate paired through an invite

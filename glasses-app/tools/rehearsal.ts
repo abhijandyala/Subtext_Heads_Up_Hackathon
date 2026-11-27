@@ -321,7 +321,7 @@ try {
       '## Network blip',
       offline.length
         ? `Telegram became unreachable ${offline.length} time(s) during the run (see [log.txt](log.txt)). Notes marked “was pending” waited for the glasses app; the times above include any outage.`
-        : 'No outage was seen by the service during this run.',
+        : 'The service saw no outage during this run. (Say here whether a blip was attempted.)',
       '',
       'Each note links to a screenshot of the lens taken when the app reported it shown. Note text is not in this report or the log.',
       '',
