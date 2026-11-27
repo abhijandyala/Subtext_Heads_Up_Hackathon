@@ -65,6 +65,22 @@ describe('phone API', () => {
     expect(after[0].status).toBe('removed')
   })
 
+  it('refuses a presenter ID that belongs to another talk, and leaves that talk untouched', async () => {
+    const r = await running()
+    const res = await call(r, 'PUT', '/talks/talk-x', { title: 'Other', presenters: [{ presenter_id: 'p-adhvik', name: 'Adhvik', wears_glasses: true }] })
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { error: string }).error).toMatch(/p-adhvik already presents in talk-demo/)
+    const demo = (await (await call(r, 'GET', '/talks/talk-demo')).json()) as { presenters: Array<{ presenter_id: string; wears_glasses: boolean }> }
+    expect(demo.presenters.map(p => [p.presenter_id, p.wears_glasses])).toEqual([
+      ['p-abhi', true],
+      ['p-adhvik', false],
+    ])
+    expect((await call(r, 'GET', '/talks/talk-x')).status).toBe(404) // nothing half-made
+    // The store never moves a presenter between talks either.
+    r.svc.store.upsertPresenter({ presenter_id: 'p-abhi', talk_id: 'talk-other', name: 'X', wears_glasses: false })
+    expect(r.svc.store.getPresenter('p-abhi')).toMatchObject({ talk_id: 'talk-demo', name: 'Abhi', wears_glasses: true })
+  })
+
   it('rejects a bad invite request', async () => {
     const r = await running()
     expect((await call(r, 'POST', '/talks/talk-demo/invites', { recipient: 'p-nobody' })).status).toBe(400)

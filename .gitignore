@@ -27,3 +27,5 @@ notes-service/data/
 glasses-app/tools/notes-e2e-out/
 # T12 rehearsal scratch (logs, invite link, simulator mic audio)
 glasses-app/tools/rehearsal-out/
+# T13 demo scratch (lens frames, video frames, narration)
+glasses-app/tools/demo/out-telegram/

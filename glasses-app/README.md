@@ -133,6 +133,10 @@ npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidenc
 `npm run rehearsal` (T12) is the same route with **real** Telegram: the dev bot's token and database,
 a real account sending notes, and every stage timed into `../evidence/t12/`. Stop the dev bot first.
 
+`npm run demo:telegram` (T13) records the section demo with real Telegram. Stop the dev bot first. The lens is
+captured from the simulator, the teammate's Telegram Web screenshots go in `tools/demo/out-telegram/phone.json`,
+and `npm run demo:telegram:compose` then writes `../evidence/t13/demo.mp4`.
+
 A scripted teammate on the fake Telegram pairs through an invite from the phone API (`/start
 <token>`, Join). The check covers a note at a pause with and without an AI cue, tap and recall, an
 edit, Withdraw, `note_spoken`, hostile text, two notes during one stretch of speech (the older one

@@ -241,7 +241,8 @@ export class Store {
   upsertPresenter(p: Presenter): Presenter {
     this.run(
       `INSERT INTO presenters (presenter_id, talk_id, name, wears_glasses) VALUES (?, ?, ?, ?)
-       ON CONFLICT(presenter_id) DO UPDATE SET name = excluded.name, wears_glasses = excluded.wears_glasses`,
+       ON CONFLICT(presenter_id) DO UPDATE SET name = excluded.name, wears_glasses = excluded.wears_glasses
+       WHERE presenters.talk_id = excluded.talk_id`,
       p.presenter_id,
       p.talk_id,
       p.name,

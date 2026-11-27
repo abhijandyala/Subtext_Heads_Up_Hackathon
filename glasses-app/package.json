@@ -29,7 +29,9 @@
     "sim-test": "tsx tools/sim-test.ts",
     "demo": "tsx tools/demo/record-demo.ts",
     "notes-e2e": "tsx tools/notes-e2e.ts",
-    "rehearsal": "tsx tools/rehearsal.ts"
+    "rehearsal": "tsx tools/rehearsal.ts",
+    "demo:telegram": "tsx tools/demo/record-telegram.ts",
+    "demo:telegram:compose": "python3 tools/demo/compose-telegram.py tools/demo/out-telegram/ ../evidence/t13/"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"

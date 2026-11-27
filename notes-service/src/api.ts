@@ -42,6 +42,11 @@ export function phoneApi(opts: ApiOptions) {
       (m, b) => {
         const title = str(b.title, 'title', 120)
         const presenters = Array.isArray(b.presenters) ? b.presenters : []
+        // Presenter IDs are unique across talks: never move (or silently skip) one that belongs to another talk.
+        for (const p of presenters as Array<Record<string, unknown>>) {
+          const other = store.getPresenter(str(p.presenter_id, 'presenter_id', 64))
+          if (other && other.talk_id !== m[1]) throw new HttpFail(409, `${other.presenter_id} already presents in ${other.talk_id}; presenter IDs are unique across talks`)
+        }
         const talk = store.tx(() => {
           const t = store.upsertTalk(m[1], title)
           for (const p of presenters as Array<Record<string, unknown>>) {

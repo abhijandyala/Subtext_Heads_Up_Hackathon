@@ -14,6 +14,7 @@ Built for the DoraHacks Heads Up hackathon (Nov 2026).
 | `docs/notes-relay.md` | Notes relay between our notes-service and the glasses app (section 2). |
 | `docs/sdk-notes.md` | Verified Even Hub SDK and simulator behaviour. |
 | `evidence/g21/demo.mp4` | **45 s section demo** of the glasses half in Even's simulator (AI cues simulated, labelled). |
+| `evidence/t13/demo.mp4` | **27 s section 2 demo**: a real Telegram message reaches the lens, then tap, double tap, edit and Withdraw, with the real status card beside the lens. |
 | `evidence/` | Simulator screenshots that back up each phase. **Start with [`evidence/sim-test/`](evidence/sim-test/README.md)**: one unattended run of every check, with a screenshot after every step. |
 
 The AI, listening and speech service is built separately by Adhvik and talks to the app through `docs/contract.md`.

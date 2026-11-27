@@ -300,6 +300,11 @@ messages from one account in Telegram Web reached the glasses app in the simulat
   - The card says "On Abhi's glasses, waiting for a pause."
   - This is checked in the simulator and by unit tests, but not re-measured on real Telegram.
 
+**T13: section demo with real Telegram** ([`evidence/t13/demo.mp4`](../evidence/t13/demo.mp4), 27 s): a
+real Telegram message from Abhi's account reaches Adhvik's lens in the simulator. It waits during speech, shows at
+the pause beside the (simulated) AI cue, and goes through tap, tap and double tap. An edit updates the line, and
+Withdraw clears it. The real card is shown beside the lens the whole time. All 7 lens checks pass.
+
 Rerun with `npm run rehearsal` in `glasses-app/`. Stop `npm run dev` first, because only one copy may
 poll the bot. `--fake` dry-runs it on the fake Telegram.
 
