@@ -178,6 +178,7 @@ describe('pairing through the bot', () => {
     r.tg.replay(first) // Telegram redelivers the first press (same update_id)
     await r.settle()
     expect(r.tg.edits).toHaveLength(1)
+    expect(r.logs).toContain(`[bot] update ${first.update_id} seen before: skipped`) // it did reach the service
     expect(r.tg.callsTo('answerCallbackQuery')).toHaveLength(2) // the replay isn't handled at all
     expect(r.svc.store.counts()).toEqual(rows)
     expect(r.svc.store.counts().pairings).toBe(1)

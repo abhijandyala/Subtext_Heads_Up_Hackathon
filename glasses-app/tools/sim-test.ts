@@ -8,7 +8,10 @@
 // 4. Runs the gesture audit (G13), every cue/gesture/network scenario
 //    (G12, G14, G17) and the lifecycle check (G16), with a glasses
 //    screenshot after every step and the session log per scenario.
-// 5. Writes evidence/sim-test/README.md and exits non-zero on any failure.
+// 5. Section 2 (T11): stops that harness, then runs the Telegram notes check
+//    (notes-e2e: real notes-service, fake Telegram, its own simulator on
+//    :9900) into evidence/sim-test/telegram-notes/.
+// 6. Writes evidence/sim-test/README.md and exits non-zero on any failure.
 import { spawn, execSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -29,7 +32,7 @@ function runTool(name: string, script: string, out: string, args: string[] = [])
   return new Promise(resolve => {
     const child = spawn('npx', ['tsx', script, ...args], {
       cwd: ROOT,
-      env: { ...process.env, GATEWAY_HTTP: harness!.gwHttp, SIM_URL: harness!.simUrl, EVIDENCE_DIR: out },
+      env: { ...process.env, ...(harness ? { GATEWAY_HTTP: harness.gwHttp, SIM_URL: harness.simUrl } : {}), EVIDENCE_DIR: out },
     })
     let text = ''
     const take = (d: Buffer) => {
@@ -42,7 +45,7 @@ function runTool(name: string, script: string, out: string, args: string[] = [])
       writeFileSync(`${out}/output.txt`, text)
       const summary = text.trim().split('\n').filter(l => /pass|checks/.test(l)).at(-1) ?? '(no summary line)'
       say(`${name}: exit ${code}`)
-      resolve({ code: code ?? 1, summary: summary.replace(/^\[[a-z-]+\]\s*/, '').replace(/ · wrote .*$/, '') })
+      resolve({ code: code ?? 1, summary: summary.replace(/^\[[a-z0-9-]+\]\s*/, '').replace(/ (·|→) .*$/, '') })
     })
   })
 }
@@ -62,15 +65,24 @@ try {
     const r = await runTool(name, script, `${EVIDENCE}${folder}`, [...args])
     results.push({ name, folder, ...r })
   }
-  exitCode = results.every(r => r.code === 0) ? 0 : 1
 } catch (err) {
   say(`ERROR ${(err as Error).message}`)
   results.push({ name: 'Harness', folder: '', code: 1, summary: (err as Error).message })
 } finally {
   await harness?.stop()
+  harness = null
 }
+// 5. Section 2: the Telegram notes route. It brings its own notes-service,
+// fake Telegram, gateway and simulator (different ports), so it runs after.
+{
+  const name = 'Telegram notes (section 2, T5–T11)'
+  say(`▶ ${name}`)
+  const r = await runTool(name, 'tools/notes-e2e.ts', `${EVIDENCE}telegram-notes`)
+  results.push({ name, folder: 'telegram-notes', ...r })
+}
+exitCode = results.length > 0 && results.every(r => r.code === 0) ? 0 : 1
 
-// 5. summary for judges
+// 6. summary for judges
 const commit = (() => {
   try {
     return execSync('git rev-parse --short HEAD', { cwd: ROOT }).toString().trim()
@@ -100,6 +112,10 @@ writeFileSync(
     '| Check | Result | Evidence |',
     '|---|---|---|',
     ...results.map(r => `| ${r.name} | ${r.code === 0 ? 'PASS' : '**FAIL**'}: ${r.summary} | ${r.folder ? `[${r.folder}/](${r.folder}/)` : ''} |`),
+    '',
+    '`telegram-notes/report.md` is section 2: a scripted teammate on the fake Telegram pairs through the invite link, and',
+    'their notes reach the lens through the real notes-service (shown at a pause with and without an AI cue, tap and recall,',
+    'an edit, Withdraw, note_spoken, expiry at End), with a redelivered update and a 429 storm that send nothing twice.',
     '',
     'Inside `scenarios/`, each scenario folder has `NN-tTTTTT-<step>.png` after every step and `log.txt`',
     '(messages sent, gestures, what the lens showed, expectations). `scenarios/report.md` has the',

@@ -6,5 +6,5 @@
 [scenarios] 06-timing: 1/1 expects pass
 [scenarios] 09-tap-and-recall: 6/6 expects pass
 [scenarios] 10-network-drop: 5/5 expects pass
-[scenarios]   Audio: frames=121 audio=12.1s timeline=12.3s lead-in=163ms gaps=0ms segments=1 issues=0 resent-dupes=20 · resumes: ["reconnect"] · gaps reported: [] · issues: 0 · length diff: -55 ms
+[scenarios]   Audio: frames=121 audio=12.1s timeline=12.3s lead-in=166ms gaps=0ms segments=1 issues=0 resent-dupes=20 · resumes: ["reconnect"] · gaps reported: [] · issues: 0 · length diff: -50 ms
 [scenarios] 26/26 passed · wrote evidence/sim-test/scenarios/report.md

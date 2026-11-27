@@ -19,7 +19,7 @@ cd notes-service
 npm install
 npm run dev            # dev bot (.env)
 npm run demo           # demo bot (.env.demo)
-npm test               # 99 tests, fake Bot API, no network
+npm test               # 103 tests, fake Bot API, no network
 npm run typecheck
 npm run secret-scan    # no token-shaped string anywhere git can see; .env files ignored
 npm run invite -- [--to abhi] [--name Adhvik] [--minutes 15]
@@ -287,9 +287,12 @@ On Nov 26, with the dev bot **@speaking_cues_dev_bot**:
 - **T2:** a real invite → card → Join paired the account with "Pitch · Speaking cues"
   ([`evidence/t2/`](../evidence/t2/README.md)).
 
-**T5–T9 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 15/15 checks
-pass): the real glasses app and this service, with a fake Telegram and Adhvik's side simulated.
-The app opened the relay with a per-talk token from the phone API. The run showed:
+**T5–T11 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 20/20 checks
+pass; also the "Telegram notes" stage of `npm run sim-test`): the real glasses app and this service,
+with the fake Telegram and Adhvik's side simulated. A scripted teammate paired through an invite
+from the phone API, and the app opened the relay with a per-talk token from the phone API. The run
+showed:
+- pairing through `/start <token>` and Join
 - a note sent during speech appearing at the next pause, beside the AI cue
 - tap, tap and double tap recorded as shown → hidden → shown
 - an **edit** updating the lens line in place
@@ -298,9 +301,34 @@ The app opened the relay with a per-talk token from the phone API. The run showe
 - a hostile note staying one safe, attributed line
 - End expiring a note that was never shown
 - a service log with no note text or tokens
+- the same update delivered twice changing nothing
+- a 429 storm on every Telegram method: the note still shown once, one card, zero repeated sends
 
 At every step the sender's card said what the lens did.
 
-`npm run notes-e2e` in `glasses-app/` reruns it. Everything else is
-tested against the fake Bot API ([`tools/fake-telegram.ts`](tools/fake-telegram.ts)), which T11 grows
-into the scripted fake.
+`npm run notes-e2e` in `glasses-app/` reruns it.
+
+### Fake Telegram (T11)
+Everything is tested against a local fake of the Bot API,
+[`tools/fake-telegram/`](tools/fake-telegram/), through grammY's API root setting
+(`TELEGRAM_API_ROOT`). No network and no real Telegram are needed, so it runs the same anywhere.
+- **`server.ts`** answers `getUpdates` (long poll, offset confirms), `sendMessage`,
+  `editMessageText`, `answerCallbackQuery` and `setMessageReaction`, and records every call.
+  - `fail(method, …)` injects 429s (with `retry_after`) and 5xx errors, in order.
+  - `conflict` returns 409, and `offline` drops every connection.
+  - `replay(update)` is a real redelivery: the same `update_id`, handed to the next poll whatever
+    its offset, as Telegram does when a confirmation was lost.
+- **`teammate.ts`** scripts a teammate: `open(token)` (`/start <token>`), `join()`, `say()`,
+  `edit()`, `withdraw()` (the card's button) and `again(update)`.
+  - `duplicateSends()` and `cardsPerMessage()` check the release gate: **zero repeated sends**.
+- [`tests/route.test.ts`](tests/route.test.ts) drives the whole route with it: the phone API makes
+  the talk and the invite, the teammate joins, then come notes, an edit and Withdraw.
+  - A redelivery of every update changes nothing.
+  - A 429 storm on every method still gives one note and one card each.
+  - A 5xx on a send is never retried.
+
+T11 found two real problems:
+- The fake used to drop a replayed update before the service saw it, so earlier "twice" tests passed
+  without testing anything. They now check the log line saying the service skipped it.
+- A redelivered **old** update moved the saved poll offset backwards. The offset now only moves
+  forward (`src/poller.ts`).

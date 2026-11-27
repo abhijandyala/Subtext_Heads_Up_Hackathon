@@ -14,8 +14,10 @@ npm run demo       # G21: record the 45 s section demo → ../evidence/g21/demo.
 `sim-test` needs only `npm run dev` (it starts Vite itself if it isn't running). It runs its own fake
 gateway (:8797) and simulator (automation :9899), so it doesn't disturb a dev setup on :8787/:9898.
 It runs the gesture audit, every scenario with a screenshot after every step, and the lifecycle
-check. Then it writes `evidence/sim-test/README.md` (with no absolute paths) and exits non-zero on
-any failure. It takes about 100 s.
+check. Then it runs section 2's **Telegram notes** stage (`notes-e2e`, below) in a second simulator
+(automation :9900, gateway :8798) into `evidence/sim-test/telegram-notes/`. Last, it writes
+`evidence/sim-test/README.md` (with no absolute paths) and exits non-zero on any failure. It takes
+about 3 minutes.
 ### Fake gateway (stand-in for Adhvik's service)
 ```
 npm run gateway -- --sim http://127.0.0.1:9898   # ws://localhost:8787/session; --sim lets scenarios tap the simulator
@@ -126,8 +128,13 @@ panel header, never on the lens. A note with no characters the lens can draw (em
 shows as "Name · see phone" (`UNSHOWABLE_NOTE` in `src/lens/renderer.ts`).
 
 ```
-npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (15 checks: lens, service state, the sender's card, hostile text, log scan)
+npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (20 checks)
 ```
+A scripted teammate on the fake Telegram pairs through an invite from the phone API (`/start
+<token>`, Join). The check covers a note at a pause with and without an AI cue, tap and recall, an
+edit, Withdraw, `note_spoken`, hostile text, the same update delivered twice, a 429 storm on every
+Telegram method with zero repeated sends, expiry at End and a log scan. `npm run sim-test` runs it
+too.
 
 ## Readability glance test (G19)
 Open `http://localhost:5173/readability/` (needs only `npm run dev`). It shows 8 lens frames for 1 s

@@ -33,7 +33,7 @@ const ADHVIK = { id: 501, first_name: 'Adhvik' }
 /** The notes-service with a fake Telegram, a talk, Abhi wearing the glasses and Adhvik paired. */
 async function world() {
   const { startService } = await import('../../notes-service/src/service.ts')
-  const { FakeTelegram } = await import('../../notes-service/tools/fake-telegram.ts')
+  const { FakeTelegram } = await import('../../notes-service/tools/fake-telegram/server.ts')
   const { createInvite, joinWithInvite } = await import('../../notes-service/src/pairing.ts')
   const tg = await new FakeTelegram('123456:fake-test-token').start()
   const dir = mkdtempSync(join(tmpdir(), 'notes-app-'))

@@ -1,11 +1,13 @@
-// Section 2 T5–T8 check in Even's simulator:
-//   npm run notes-e2e
-// The real glasses app + the real notes-service (section 2) with a FAKE
-// Telegram, and the fake gateway standing in for Adhvik. A teammate's message
-// during speech must appear at the next pause beside the AI cue; taps and
-// recalls, a correction, the Withdraw button and note_spoken must reach the
-// service, and the sender's status card (T6) must say so. Lens screenshots +
-// report → evidence/t5/.
+// Section 2 check in Even's simulator (T5–T11):
+//   npm run notes-e2e            (also the "Telegram notes" stage of npm run sim-test)
+// The real glasses app + the real notes-service (section 2) with the FAKE
+// Telegram, and the fake gateway standing in for Adhvik. A scripted teammate
+// pairs through the invite link (/start <token>, Join). A message during speech
+// must appear at the next pause beside the AI cue; taps and recalls, a
+// correction, the Withdraw button and note_spoken must reach the service, and
+// the sender's status card (T6) must say so. Telegram's failure modes: the same
+// update delivered twice changes nothing, and a 429 storm sends nothing twice.
+// Lens screenshots + report → $EVIDENCE_DIR (default evidence/t5/).
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,9 +15,12 @@ import { fileURLToPath } from 'node:url'
 import { startHarness } from './harness'
 import type { ContractMessage } from '../src/contract/events'
 
-const OUT = fileURLToPath(new URL('../../evidence/t5/', import.meta.url))
+const OUT = (process.env.EVIDENCE_DIR ?? fileURLToPath(new URL('../../evidence/t5/', import.meta.url))).replace(/\/?$/, '/')
 const WORK = fileURLToPath(new URL('./notes-e2e-out/', import.meta.url))
 const NOTES_PORT = 8796 // not 8790: a real dev bot may be running there
+// Not sim-test's 8797/9899 either, so a just-stopped harness can't collide.
+const GW_PORT = 8798
+const SIM_PORT = 9900
 const ADHVIK = { id: 501, first_name: 'Adhvik' }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const say = (l: string) => console.log(`[notes-e2e] ${l}`)
@@ -26,8 +31,8 @@ rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 
 const { startService } = await import('../../notes-service/src/service.ts')
-const { FakeTelegram } = await import('../../notes-service/tools/fake-telegram.ts')
-const { createInvite, joinWithInvite } = await import('../../notes-service/src/pairing.ts')
+const { FakeTelegram } = await import('../../notes-service/tools/fake-telegram/server.ts')
+const { Teammate, duplicateSends, cardsPerMessage } = await import('../../notes-service/tools/fake-telegram/teammate.ts')
 
 const tg = await new FakeTelegram('123456:fake-test-token').start()
 const dbDir = mkdtempSync(join(tmpdir(), 'notes-e2e-'))
@@ -36,16 +41,20 @@ const svc = await startService(
   { token: '123456:fake-test-token', apiRoot: tg.url, dbPath: join(dbDir, 'notes.db'), port: NOTES_PORT, pollTimeoutS: 1, resendMs: 1000 },
   { log: l => (serviceLog.push(l), say(`service ${l}`)) },
 )
-// The seeded demo talk (T10): Abhi wears the glasses. Adhvik is paired as the teammate.
-joinWithInvite(svc.store, createInvite(svc.store, { talk_id: 'talk-demo', recipient_presenter_id: 'p-abhi' }).token, { id: ADHVIK.id, chat_id: ADHVIK.id, first_name: 'Adhvik' })
+const phone = async (path: string, body?: unknown) =>
+  (await (await fetch(`http://127.0.0.1:${NOTES_PORT}${path}`, { method: 'POST', headers: { authorization: `Bearer ${svc.ownerToken}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })).json()) as Record<string, string>
+// The seeded demo talk (T10): Abhi wears the glasses. Adhvik pairs through Telegram, below.
+const adhvik = new Teammate(tg, ADHVIK)
+const invite = await phone('/talks/talk-demo/invites', { recipient: 'p-abhi' })
 // T9: the glasses app gets a per-talk relay token from the phone API, like section 3 will.
-const tokenRes = await fetch(`http://127.0.0.1:${NOTES_PORT}/talks/talk-demo/app-token`, { method: 'POST', headers: { authorization: `Bearer ${svc.ownerToken}` } })
-const APP_TOKEN = ((await tokenRes.json()) as { app_token: string }).app_token
+const APP_TOKEN = (await phone('/talks/talk-demo/app-token')).app_token
 
 const harness = await startHarness({
   logDir: WORK,
   audioDir: `${WORK}audio`,
   say,
+  gwPort: GW_PORT,
+  simPort: SIM_PORT,
   appParams: { notes: `ws://localhost:${NOTES_PORT}/relay`, notes_token: APP_TOKEN, talk: 'talk-demo', wearer: 'p-abhi' },
 })
 
@@ -116,16 +125,34 @@ async function checkThat(step: string, expect: string, ok: (l: Lens | null) => b
   steps.push({ step, expect, got: `mate: ${got?.mate === null || got?.mate === undefined ? '—' : `"${got.mate}"`}`, pass, ms: pass ? Date.now() - t0 : undefined, shot: file })
   say(`${pass ? 'PASS' : 'FAIL'} ${step}`)
 }
-async function telegram(text: string) {
-  const u = tg.text(ADHVIK, text)
-  const id = `tg-${ADHVIK.id}-${u.message.message_id}`
+async function telegram(text: string, waitMs = 3000) {
+  const u = adhvik.say(text)
+  const id = u.note_id
   const t0 = Date.now()
-  while (Date.now() - t0 < 3000 && noteState(id) !== 'delivered') await sleep(25)
+  while (Date.now() - t0 < waitMs && noteState(id) !== 'delivered') await sleep(25)
   say(`telegram "${text}" → ${noteState(id)} on the app in ${Date.now() - t0} ms`)
-  return { id, msg: u.message.message_id, ms: Date.now() - t0 }
+  return { id, msg: u.message.message_id, ms: Date.now() - t0, update: u }
+}
+const until = async (ok: () => boolean, ms: number) => {
+  const t0 = Date.now()
+  while (Date.now() - t0 < ms && !ok()) await sleep(25)
+  return ok()
 }
 
 try {
+  // 0. Pairing (T2) the way a teammate does it: open the invite link, press Join.
+  adhvik.open(invite.token)
+  const cardShown = await until(() => adhvik.inbox().some(m => tg.buttons(ADHVIK.id, m.message_id).some(b => b.startsWith('join:'))), 4000)
+  if (cardShown) adhvik.join()
+  const paired = await until(() => svc.store.activePairing(ADHVIK.id)?.talk_id === 'talk-demo', 4000)
+  const joinedText = adhvik.inbox().map(m => tg.textOf(ADHVIK.id, m.message_id) ?? '').find(t => t.startsWith('You’re in.')) ?? ''
+  steps.push({
+    step: 'Pairing: /start <invite> from the phone API, then Join',
+    expect: 'invite card with Join; pairing active for talk-demo → p-abhi; card turns into “You’re in.”',
+    got: `invite card ${cardShown ? 'shown' : 'missing'}; pairing ${paired ? `active → ${svc.store.activePairing(ADHVIK.id)?.recipient_presenter_id}` : 'none'}; “${joinedText.split('.')[0]}.”`,
+    pass: cardShown && paired && svc.store.activePairing(ADHVIK.id)?.recipient_presenter_id === 'p-abhi' && joinedText.startsWith('You’re in. Your notes go to Abhi'),
+  })
+
   const before = new Set((await status()).map(s => s.session_id))
   await fetch(`${harness.gwHttp}/dev?cmd=start`, { method: 'POST' })
   for (let i = 0; i < 50 && !sessionId; i++) {
@@ -157,9 +184,9 @@ try {
   await check('Double tap recalls the note; the service records shown', { mate: 'Adhvik · Mention the pilot' }, { id: a.id, state: 'shown' })
 
   // 4. The sender corrects it (edits the Telegram message), then presses Withdraw on the card (T7).
-  tg.edit(ADHVIK, a.msg, 'Mention the pilot results')
+  adhvik.edit(a.msg, 'Mention the pilot results')
   await check('Edit while showing updates the line in place', { mate: 'Adhvik · Mention the pilot results' }, { id: a.id, state: 'shown', card: 'Updated. Shown to Abhi.' })
-  tg.press(ADHVIK, svc.store.getNote(a.id)!.status_message_id!, `wd:${a.id}`)
+  adhvik.withdraw(a.id, svc.store.getNote(a.id)!.status_message_id!)
   await check('Withdraw button on the card clears the line', { mate: null }, { id: a.id, state: 'withdrawn', card: 'Withdrawn and taken off Abhi’s lens.' })
 
   // 5. A second note in the next pause; Adhvik hears it said.
@@ -177,17 +204,53 @@ try {
     'mate starts “Adhvik · Mention the pilot”, no control or RTL characters',
     l => !!l?.mate && l.mate.startsWith('Adhvik · Mention the pilot') && !/[\u0000-\u001f\u202a-\u202e]/.test(l.mate),
   )
-  svc.relay.noteChanged(svc.store.setNoteState(hostile.id, 'withdrawn', 'telegram')!)
 
-  // 7. One more note while the presenter speaks, then End before any pause: it must expire (T8).
+  // 7. T11: Telegram delivers the same update again (its confirmation was lost). Nothing may change.
+  const mateBefore = (await lens())?.mate ?? null
+  const was = { sent: tg.sent.length, rows: JSON.stringify(svc.store.counts()), copies: harness.gw.sessions().find(s => s.start.session_id === sessionId)?.received.length ?? 0 }
+  adhvik.again(hostile.update)
+  const skipped = await until(() => serviceLog.includes(`[bot] update ${hostile.update.update_id} seen before: skipped`), 5000)
+  await sleep(600)
+  const nowCopies = harness.gw.sessions().find(s => s.start.session_id === sessionId)?.received.length ?? 0
+  const sameLens = (await lens())?.mate === mateBefore
+  steps.push({
+    step: 'The same Telegram update delivered twice changes nothing',
+    expect: 'service skips it; lens line, bot messages, database rows and Adhvik’s copies unchanged',
+    got: `${skipped ? 'skipped' : 'not seen'}; lens ${sameLens ? 'same' : 'changed'}; ${tg.sent.length - was.sent} new bot messages; rows ${JSON.stringify(svc.store.counts()) === was.rows ? 'same' : 'changed'}; ${nowCopies - was.copies} new copies`,
+    pass: skipped && sameLens && tg.sent.length === was.sent && JSON.stringify(svc.store.counts()) === was.rows && nowCopies === was.copies,
+    shot: await shot('duplicate-update-changes-nothing'),
+  })
+  svc.relay.noteChanged(svc.store.setNoteState(hostile.id, 'withdrawn', 'telegram')!)
   gw({ type: 'pause_end', pause_id: 'pz-2', at_ms: 14000 })
+
+  // 8. T11: a 429 storm on every Telegram method. The note still shows once; nothing is sent twice.
+  const storm = { status: 429, retryAfterS: 1 }
+  const sendCalls = tg.callsTo('sendMessage').length
+  tg.fail('getUpdates', storm)
+  tg.fail('sendMessage', storm, storm, storm)
+  tg.fail('editMessageText', storm, storm, storm)
+  tg.fail('setMessageReaction', storm, storm)
+  const d = await telegram('Slide 6 next', 8000)
+  gw({ type: 'pause_start', pause_id: 'pz-3', at_ms: 17000, turn_id: 1 })
+  await check('429 storm: the note still shows once at the pause', { cue: null, mate: 'Adhvik · Slide 6 next' }, { id: d.id, state: 'shown', card: 'Shown to Abhi.' }, 15_000)
+  const refused = tg.callsTo('sendMessage').length - sendCalls - 1
+  const dCards = cardsPerMessage(tg, ADHVIK.id).get(d.msg) ?? 0
+  steps.push({
+    step: '429 storm: Telegram refused 3 sends; still one card, zero duplicate sends',
+    expect: '3 refused sendMessage, then exactly 1 card for the note',
+    got: `${refused} refused, ${dCards} card${dCards === 1 ? '' : 's'}`,
+    pass: refused === 3 && dCards === 1,
+  })
+  gw({ type: 'pause_end', pause_id: 'pz-3', at_ms: 20000 })
+
+  // 9. One more note while the presenter speaks, then End before any pause: it must expire (T8).
   const c = await telegram('Mention the waitlist')
 
-  // 8. Adhvik got his copies (one per revision); End closes the route.
+  // 10. Adhvik got his copies (one per revision); End closes the route.
   const received = (harness.gw.sessions().find(s => s.start.session_id === sessionId)?.received ?? []) as Array<{ type: string; note_id?: string; revision?: number }>
   const copies = received.filter(m => m.type === 'teammate_note').map(m => `${m.note_id} r${m.revision}`)
   const withdrawals = received.filter(m => m.type === 'teammate_note_withdrawn').map(m => m.note_id)
-  const wantCopies = [`${a.id} r1`, `${a.id} r2`, `${b.id} r1`, `${hostile.id} r1`, `${c.id} r1`]
+  const wantCopies = [`${a.id} r1`, `${a.id} r2`, `${b.id} r1`, `${hostile.id} r1`, `${d.id} r1`, `${c.id} r1`]
   steps.push({
     step: 'Adhvik’s gateway got one teammate_note per revision and the withdrawal',
     expect: `teammate_note ${wantCopies.join(', ')}; withdrawn ${a.id}, ${hostile.id}`,
@@ -199,9 +262,20 @@ try {
   steps.push({ step: 'End closes the live route', expect: 'service session ended, 0 apps', got: `service session ${svc.store.getSession(sessionId)?.state}, ${svc.health().apps} apps`, pass: svc.store.getSession(sessionId)?.state === 'ended' && svc.health().apps === 0 })
   await check('End: the never-shown note expires and its card says so', { mate: null }, { id: c.id, state: 'expired', card: 'Not shown: the talk ended.' })
 
+  // T11 release gate: no message the bot sent twice, one card per note, over the whole run.
+  const dups = duplicateSends(tg)
+  const cards = cardsPerMessage(tg, ADHVIK.id)
+  const perNote = [a, b, hostile, d, c].map(n => cards.get(n.msg) ?? 0)
+  steps.push({
+    step: 'Whole run: zero repeated Telegram sends, one card per note',
+    expect: 'no message sent twice; every note has exactly 1 card',
+    got: `${dups.length} repeated; cards per note: ${perNote.join(', ')}`,
+    pass: dups.length === 0 && perNote.every(n => n === 1),
+  })
+
   // T9: the service log names notes by ID and length, never their text or the tokens.
   const logText = serviceLog.join('\n')
-  const leaks = ['Mention the pilot', 'Time check', 'waitlist', 'APPROVED', APP_TOKEN, svc.ownerToken, 'fake-test-token'].filter(x => logText.includes(x))
+  const leaks = ['Mention the pilot', 'Time check', 'waitlist', 'Slide 6', 'APPROVED', invite.token, APP_TOKEN, svc.ownerToken, 'fake-test-token'].filter(x => logText.includes(x))
   steps.push({ step: 'Service log holds no note text or tokens', expect: 'none of the note texts or tokens', got: leaks.length ? `found: ${leaks.map(l => (l.length > 12 ? `${l.slice(0, 4)}…` : l)).join(', ')}` : 'none found', pass: leaks.length === 0 })
 
   const events = (id: string) => svc.store.events(id).map(e => `${e.state} (${e.source})`).join(' → ')
@@ -210,12 +284,14 @@ try {
   writeFileSync(
     `${OUT}report.md`,
     [
-      `# T5–T9: Telegram notes on the lens, in the simulator (${new Date().toISOString()})`,
+      `# Telegram notes on the lens, in the simulator (section 2, T5–T11) · ${new Date().toISOString()}`,
       '',
-      'Real glasses app in Even’s simulator, real **notes-service** (section 2) with a **fake Telegram**, fake gateway as Adhvik',
-      '(AI cue simulated). Teammate “Adhvik” is paired to the seeded demo talk; the glasses belong to `p-abhi` and open the relay',
-      'with a per-talk token from the phone API (T9/T10), not an override.',
-      '`npm run notes-e2e` in `glasses-app/`.',
+      'Real glasses app in Even’s simulator, real **notes-service** (section 2) with the **fake Telegram**',
+      '(`notes-service/tools/fake-telegram/`), fake gateway as Adhvik (AI cue simulated). A scripted teammate “Adhvik” pairs',
+      'through an invite from the phone API (`/start <token>`, Join). The glasses belong to `p-abhi` and open the relay with a',
+      'per-talk token from the phone API (T9/T10), not an override. Telegram’s failure modes are injected by the fake: a',
+      'redelivered update and a 429 storm on every method (T11).',
+      '`npm run notes-e2e` in `glasses-app/`, or the “Telegram notes” stage of `npm run sim-test`.',
       '',
       '| Step | Expected | Got | ms | | Lens |',
       '|---|---|---|---|---|---|',
@@ -226,14 +302,15 @@ try {
       'What the service recorded (the sender’s status card is built from this):',
       `- ${a.id}: ${events(a.id)}`,
       `- ${b.id}: ${events(b.id)}`,
+      `- ${d.id}: ${events(d.id)}`,
       `- ${c.id}: ${events(c.id)}`,
       '',
       'Final status cards the sender saw (fake Telegram):',
-      ...[a, b, c].map(n => `- ${n.id}: “${tg.textOf(ADHVIK.id, svc.store.getNote(n.id)!.status_message_id!)?.replaceAll('\n', ' ')}”`),
+      ...[a, b, d, c].map(n => `- ${n.id}: “${tg.textOf(ADHVIK.id, svc.store.getNote(n.id)!.status_message_id!)?.replaceAll('\n', ' ')}”`),
       '',
     ].join('\n'),
   )
-  say(`${passed}/${steps.length} passed → evidence/t5/report.md`)
+  say(`${passed}/${steps.length} passed → ${OUT.replace(fileURLToPath(new URL('../../', import.meta.url)), '')}report.md`)
 } catch (err) {
   say(`ERROR ${err instanceof Error ? err.message : String(err)}`)
 } finally {

@@ -7,7 +7,7 @@ import { copy } from '../src/copy.ts'
 import { loadConfig, redactor, type Config } from '../src/config.ts'
 import { startService, type Service } from '../src/service.ts'
 import { Store } from '../src/store.ts'
-import { FakeTelegram } from '../tools/fake-telegram.ts'
+import { FakeTelegram } from '../tools/fake-telegram/server.ts'
 
 // Deliberately not token-shaped, so the secret scan never trips on tests.
 const TOKEN = '123456:fake-test-token'
@@ -42,7 +42,7 @@ async function until(what: string, check: () => boolean, ms = 5000) {
   throw new Error(`timed out: ${what}`)
 }
 /** Wait until the service has confirmed everything queued (it polled past it). */
-const drained = (svc: Service, tg: FakeTelegram, handled: number) => until('updates handled', () => svc.poller.handled >= handled && tg.pending().every(id => id < (svc.poller.offset ?? 0)))
+const drained = (svc: Service, tg: FakeTelegram, handled: number) => until('updates handled', () => svc.poller.handled >= handled && tg.idle && tg.pending().every(id => id < (svc.poller.offset ?? 0)))
 
 describe('notes-service boot', () => {
   it('removes any webhook without dropping queued updates, then registers commands once', async () => {

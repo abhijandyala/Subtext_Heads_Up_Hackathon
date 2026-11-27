@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { copy } from '../src/copy.ts'
-import { FakeTelegram } from '../tools/fake-telegram.ts'
+import { FakeTelegram } from '../tools/fake-telegram/server.ts'
 
 const TOKEN = '123456:fake-test-token'
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))

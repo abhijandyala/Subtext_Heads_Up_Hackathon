@@ -5,7 +5,7 @@ import { afterEach } from 'vitest'
 import { WebSocket } from 'ws'
 import type { Config } from '../src/config.ts'
 import { startService, type Service } from '../src/service.ts'
-import { FakeTelegram } from '../tools/fake-telegram.ts'
+import { FakeTelegram } from '../tools/fake-telegram/server.ts'
 
 // Deliberately not token-shaped, so the secret scan never trips on tests.
 export const TOKEN = '123456:fake-test-token'
@@ -38,7 +38,7 @@ export async function running(extra: Partial<Config> = {}) {
   cleanups.push(() => (stopped ? undefined : svc.stop()))
   /** Wait until every update pushed so far is handled and confirmed. */
   const settle = async () => {
-    await until('updates handled', () => tg.pending().every(id => id < (out.svc.poller.offset ?? 0)))
+    await until('updates handled', () => tg.idle && tg.pending().every(id => id < (out.svc.poller.offset ?? 0)))
   }
   /** Stop and start again on the same database (a restart mid-session). */
   const restart = async (between?: () => void) => {

@@ -77,7 +77,8 @@ export class Poller {
           this.opts.log(`[bot] update ${update.update_id} failed: ${e instanceof Error ? e.message : String(e)}`)
         }
         // Saved even when handling failed: a poison update must not block the queue.
-        this.store.setKv(OFFSET_KEY, String(update.update_id + 1))
+        // Never moved back: a redelivered old update must not re-open the ones after it.
+        if (update.update_id + 1 > (this.offset ?? 0)) this.store.setKv(OFFSET_KEY, String(update.update_id + 1))
         this.handled++
         this.lastUpdateAt = Date.now()
         if (this.abort.signal.aborted) break

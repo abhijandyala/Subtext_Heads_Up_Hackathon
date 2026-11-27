@@ -46,6 +46,7 @@ describe('note intake', () => {
     r.tg.replay(u)
     r.tg.replay(u)
     await r.settle()
+    expect(r.logs.filter(l => l === `[bot] update ${u.update_id} seen before: skipped`)).toHaveLength(2) // both reached the service
     expect(r.svc.store.listNotes('s-1')).toHaveLength(1)
     expect(r.tg.sent).toHaveLength(1)
   })

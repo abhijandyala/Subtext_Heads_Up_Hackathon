@@ -1,7 +1,13 @@
-// A small fake of the Telegram Bot API for tests (T0/T1; T11 grows it into
-// the scripted fake). It keeps Telegram's update semantics: updates stay
-// queued until a getUpdates with offset > update_id confirms them, so a
-// service that forgets its offset gets them again.
+// A local fake of the Telegram Bot API (T11). The service talks to it through
+// grammY's API root setting (TELEGRAM_API_ROOT), so the whole route runs with
+// no real Telegram: tests, the simulator check and CI.
+//
+// It keeps Telegram's update semantics: updates stay queued until a
+// getUpdates with offset > update_id confirms them, so a service that forgets
+// its offset gets them again. `replay` is a real redelivery (same update_id,
+// handed over once whatever the offset), the case the update log must catch.
+// `fail` injects 429 (with retry_after) and 5xx per method, in order.
+// `teammate.ts` scripts a teammate on top of it.
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 
 export interface FakeUser { id: number; first_name: string; username?: string }
@@ -42,7 +48,13 @@ export class FakeTelegram {
   ) {}
 
   async start(port = 0) {
-    this.server = createServer((req, res) => void this.handle(req).then(body => res.writeHead(body.status, { 'content-type': 'application/json' }).end(JSON.stringify(body.json))))
+    this.server = createServer((req, res) => {
+      const gone = { now: false }
+      res.once('close', () => (gone.now = true))
+      void this.handle(req, gone).then(body => {
+        if (!gone.now) res.writeHead(body.status, { 'content-type': 'application/json' }).end(JSON.stringify(body.json))
+      })
+    })
     await new Promise<void>(resolve => this.server!.listen(port, '127.0.0.1', () => resolve()))
     this.url = `http://127.0.0.1:${(this.server.address() as { port: number }).port}`
     return this
@@ -62,12 +74,18 @@ export class FakeTelegram {
     return update_id
   }
 
-  /** Re-queue an update exactly as before (same update_id), like a redelivery. */
+  /**
+   * Telegram delivers an update again with the same update_id (its
+   * confirmation was lost). The next getUpdates returns it whatever its offset,
+   * so it really reaches the service, which must handle it zero more times.
+   */
   replay(update: Record<string, unknown> & { update_id: number }) {
-    this.queue.push(update)
-    this.queue.sort((a, b) => a.update_id - b.update_id)
+    this.redeliver.push({ update, after: this.polls })
     for (const w of this.waiters) w()
   }
+  private redeliver: Array<{ update: Record<string, unknown> & { update_id: number }; after: number }> = []
+  /** getUpdates requests so far (a redelivery goes to the first one after it). */
+  private polls = 0
 
   /** A private-chat text message from `from` (optionally a reply). Returns the full update. */
   text(from: FakeUser, text: string, opts: { replyTo?: number } = {}) {
@@ -128,15 +146,27 @@ export class FakeTelegram {
     return this.messages.get(`${chatId}:${messageId}`)?.buttons ?? []
   }
 
+  /** Updates not yet confirmed (redeliveries count until handed over). */
   pending() {
-    return this.queue.map(u => u.update_id)
+    return [...this.redeliver.map(r => r.update), ...this.queue].map(u => u.update_id)
   }
+  /**
+   * The bot is parked in a long poll with nothing left to hand over, so every
+   * update so far has been handled (the poller only polls again after handling).
+   */
+  get idle() {
+    return this.redeliver.length === 0 && [...this.parked].some(p => p > this.lastGave)
+  }
+  /** Polls waiting right now, and the last poll that handed updates over. */
+  private parked = new Set<number>()
+  private lastGave = 0
 
   callsTo(method: string) {
     return this.calls.filter(c => c.method === method)
   }
 
-  private async handle(req: IncomingMessage): Promise<{ status: number; json: unknown }> {
+  /** `gone.now` turns true when the client hung up (a stopped bot's long poll). */
+  private async handle(req: IncomingMessage, gone: { now: boolean }): Promise<{ status: number; json: unknown }> {
     if (this.offline) {
       req.socket.destroy()
       return { status: 503, json: {} }
@@ -172,18 +202,27 @@ export class FakeTelegram {
       case 'answerCallbackQuery':
         return ok(true)
       case 'getUpdates': {
+        const poll = ++this.polls
         if (this.conflict) return { status: 409, json: { ok: false, error_code: 409, description: 'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running' } }
         const offset = typeof payload.offset === 'number' ? payload.offset : undefined
         if (offset !== undefined) this.queue = this.queue.filter(u => u.update_id >= offset)
-        if (!this.queue.length && Number(payload.timeout ?? 0) > 0) {
+        if (!this.queue.length && !this.redeliver.some(r => r.after < poll) && Number(payload.timeout ?? 0) > 0) {
           await new Promise<void>(resolve => {
-            const done = () => (this.waiters.delete(done), clearTimeout(t), resolve())
+            const done = () => (this.waiters.delete(done), this.parked.delete(poll), clearTimeout(t), resolve())
             const t = setTimeout(done, Math.min(Number(payload.timeout) * 1000, 2000))
             this.waiters.add(done)
-            req.once('close', done)
+            this.parked.add(poll)
+            req.socket.once('close', done)
           })
         }
-        return ok(this.queue.slice(0, Number(payload.limit ?? 100)))
+        // A poll whose bot already hung up takes nothing: Telegram would not count it either.
+        if (gone.now || req.socket.destroyed) return ok([])
+        // Only a poll that began after the replay gets it ("the next getUpdates").
+        const again = this.redeliver.filter(r => r.after < poll).map(r => r.update)
+        this.redeliver = this.redeliver.filter(r => r.after >= poll)
+        const out = [...again, ...this.queue].slice(0, Number(payload.limit ?? 100))
+        if (out.length) this.lastGave = poll
+        return ok(out)
       }
       case 'sendMessage': {
         const message_id = this.nextMessageId++
