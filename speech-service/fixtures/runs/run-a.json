@@ -1,0 +1,17 @@
+{
+  "name": "run-a-answered",
+  "description": "PRD p.25 Run A. Mid-workflow, the judge asks whether anyone pays; the speaker answers with the price. Pricing is covered and the workflow resumes.",
+  "talk": "../demo-talk.json",
+  "prep": [{"v":0,"type":"correction_confirmed","msg_id":"fx-fix","talk_id":"talk-demo","correction_id":"fix-1","conflict_id":"cf-customer-proof-pay-customer-number","resolution":"use_option","option_index":1,"author":{"presenter_id":"p-abhi","via":"phone"},"confirmed_wall":"2026-11-25T09:00:00Z"}],
+  "lines": [
+    {"at": 0.5, "dur": 3.0, "text": "Speakers lose their place when a question changes the order of the talk."},
+    {"at": 5.0, "dur": 2.5, "text": "Here is how it works. The glasses listen during the talk"},
+    {"at": 8.0, "dur": 1.2, "speaker": "other", "text": "Is anyone paying?"},
+    {"at": 11.0, "dur": 2.8, "text": "Our first customer pays thirty dollars a month."},
+    {"at": 15.5, "dur": 4.0, "text": "The glasses listen and show a short reminder after one second of silence."},
+    {"at": 21.2, "dur": 2.5, "text": "And a teammate can add a note from Telegram."},
+    {"at": 25.5, "dur": 2.5, "text": "We now have thirty paying customers."},
+    {"at": 30.0, "dur": 3.0, "speaker": "other", "text": "Our ask is two introductions to clinic networks."}
+  ],
+  "end_at": 36
+}

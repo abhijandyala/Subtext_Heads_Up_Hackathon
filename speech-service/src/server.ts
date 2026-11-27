@@ -1,0 +1,244 @@
+// WebSocket + HTTP front door (contract §2).
+// - WS (any path, e.g. /session): JSON text frames both ways, binary audio frames in.
+// - Prep messages work on the same socket or via POST /v0/messages (handy for the Telegram bot backend).
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { WebSocketServer, type WebSocket } from 'ws'
+import { claudeEnabled } from './ai/claude'
+import type { AbhiToAdhvik, AdhvikToAbhi } from './contract'
+import { decodeAudioFrame, validateMessage } from './contract'
+import { LiveSession } from './live/session'
+import { claudeSemanticMatcher } from './live/semantic'
+import { DeepgramTranscriber, type ServiceState, type Transcriber } from './live/transcriber'
+import { extractSourceClaude } from './prep/extract-claude'
+import { TalkStore, toConflicts, toPrepResult, type PrepMessage } from './prep/talk-store'
+
+const PREP_TYPES = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed'])
+const INBOUND = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed', 'session_start', 'capture_gap', 'capture_status', 'ui_feedback', 'teammate_note', 'teammate_note_withdrawn', 'session_end'])
+const REATTACH_MS = 60_000
+
+export interface ServerOptions {
+  port: number
+  /** Fixture(s) with prep messages to load at startup, e.g. fixtures/demo-talk.json */
+  preload?: string[]
+  /** Override the transcriber (tests). Default: Deepgram if DEEPGRAM_API_KEY is set. */
+  makeTranscriber?: () => Transcriber
+  claude?: boolean
+  log?: (line: string) => void
+}
+
+/** Used when no speech-to-text key is configured: pauses and section cues still work. */
+class NoTranscriber implements Transcriber {
+  readonly name = 'none'
+  onEvent = () => {}
+  onStatus: (s: ServiceState, r?: string) => void = () => {}
+  async start() {
+    this.onStatus('degraded', 'no transcription provider configured (set DEEPGRAM_API_KEY)')
+  }
+  push() {}
+  gap() {}
+  async finish() {}
+}
+
+interface Conn {
+  ws: WebSocket
+  seen: Set<string>
+  talks: Set<string>
+  session: LiveSession | null
+}
+
+export async function startServer(opts: ServerOptions) {
+  const log = opts.log ?? ((l: string) => console.log(l))
+  const useClaude = opts.claude ?? claudeEnabled()
+  const talks = new Map<string, TalkStore>()
+  const subscribers = new Map<string, Set<Conn>>()
+  const sessions = new Map<string, { session: LiveSession; conn: Conn | null; timer?: NodeJS.Timeout }>()
+
+  const talk = (id: string) => {
+    let store = talks.get(id)
+    if (!store) {
+      store = new TalkStore(id, { extractor: useClaude ? src => extractSourceClaude(src, log) : undefined, log })
+      talks.set(id, store)
+      let queued = false
+      store.onChange(() => {
+        if (queued) return
+        queued = true
+        queueMicrotask(() => {
+          queued = false
+          broadcastPrep(id)
+        })
+      })
+    }
+    return store
+  }
+  const prepMessages = (id: string): AdhvikToAbhi[] => {
+    const p = talk(id).prepared
+    return [toPrepResult(p), toConflicts(p)]
+  }
+  const broadcastPrep = (id: string) => {
+    const msgs = prepMessages(id)
+    for (const c of subscribers.get(id) ?? []) for (const m of msgs) sendTo(c, m)
+    const p = talk(id).prepared
+    log(`[prep] ${id} v${p.version}: ${p.sections.length} sections, ${p.sections.reduce((n, s) => n + s.points.length, 0)} points, ${p.conflicts.filter(c => !c.resolution).length} open conflicts`)
+  }
+  const subscribe = (c: Conn, id: string) => {
+    if (c.talks.has(id)) return
+    c.talks.add(id)
+    if (!subscribers.has(id)) subscribers.set(id, new Set())
+    subscribers.get(id)!.add(c)
+  }
+  const sendTo = (c: Conn | null, m: AdhvikToAbhi) => {
+    if (c && c.ws.readyState === c.ws.OPEN) c.ws.send(JSON.stringify(m))
+  }
+
+  for (const file of opts.preload ?? []) {
+    const fixture = JSON.parse(readFileSync(file, 'utf8')) as { messages: PrepMessage[] }
+    for (const m of fixture.messages) talk((m as { talk_id: string }).talk_id).apply(m)
+    log(`[prep] preloaded ${file}`)
+  }
+
+  function applyPrep(m: PrepMessage) {
+    talk(m.talk_id).apply(m)
+  }
+
+  function startSession(c: Conn, m: Extract<AbhiToAdhvik, { type: 'session_start' }>) {
+    const existing = sessions.get(m.session_id)
+    if (existing) {
+      // Reconnect: same session, new socket.
+      if (existing.timer) clearTimeout(existing.timer)
+      existing.conn = c
+      c.session = existing.session
+      log(`[session] ${m.session_id} reattached`)
+      return
+    }
+    const store = talk(m.talk_id)
+    const transcriber = opts.makeTranscriber?.() ?? (process.env.DEEPGRAM_API_KEY ? new DeepgramTranscriber(process.env.DEEPGRAM_API_KEY, log) : new NoTranscriber())
+    const entry: { session: LiveSession; conn: Conn | null; timer?: NodeJS.Timeout } = { session: null as unknown as LiveSession, conn: c }
+    entry.session = new LiveSession({
+      start: m,
+      store,
+      transcriber,
+      send: msg => sendTo(entry.conn, msg),
+      log: l => log(`[${m.session_id}] ${l}`),
+      semantic: useClaude && process.env.SEMANTIC !== 'off' ? claudeSemanticMatcher(l => log(`[${m.session_id}] ${l}`)) : null,
+    })
+    sessions.set(m.session_id, entry)
+    c.session = entry.session
+    void entry.session.start()
+    log(`[session] ${m.session_id} started for ${m.talk_id} (mic: ${m.mic_source}, stt: ${transcriber.name}, claude: ${useClaude ? 'on' : 'off'})`)
+  }
+
+  function handleJson(c: Conn, raw: string) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return log('[ws] ignoring non-JSON frame')
+    }
+    const check = validateMessage(parsed)
+    if (!check.ok) return log(`[ws] rejected: ${check.error}`)
+    const m = check.message
+    if (!INBOUND.has(m.type)) return log(`[ws] "${m.type}" is not an inbound message`)
+    if (c.seen.has(m.msg_id)) return
+    c.seen.add(m.msg_id)
+    if (c.seen.size > 20_000) c.seen.delete(c.seen.values().next().value as string)
+
+    if (PREP_TYPES.has(m.type)) {
+      const pm = m as PrepMessage
+      subscribe(c, pm.talk_id)
+      applyPrep(pm)
+      return
+    }
+    if (m.type === 'session_start') {
+      subscribe(c, m.talk_id)
+      for (const pm of prepMessages(m.talk_id)) sendTo(c, pm)
+      return startSession(c, m)
+    }
+    const msg = m as AbhiToAdhvik
+    const session = 'session_id' in msg ? sessions.get(msg.session_id)?.session : undefined
+    if (!session) return log(`[ws] ${msg.type} for unknown session`)
+    session.handleMessage(msg)
+  }
+
+  function handleBinary(c: Conn, data: Buffer) {
+    if (!c.session) return
+    try {
+      c.session.handleAudio(decodeAudioFrame(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)))
+    } catch (err) {
+      log(`[ws] bad audio frame: ${String(err)}`)
+    }
+  }
+
+  // ---- HTTP --------------------------------------------------------------
+  const http = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const json = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' })
+      res.end(JSON.stringify(body))
+    }
+    if (req.method === 'OPTIONS') return json(204, {})
+    const url = new URL(req.url ?? '/', 'http://x')
+    if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true, talks: [...talks.keys()], sessions: sessions.size, claude: useClaude, stt: process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none' })
+    const talkMatch = /^\/v0\/talks\/([^/]+)$/.exec(url.pathname)
+    if (req.method === 'GET' && talkMatch) {
+      const id = decodeURIComponent(talkMatch[1])
+      if (!talks.has(id)) return json(404, { error: 'unknown talk' })
+      return json(200, prepMessages(id))
+    }
+    if (req.method === 'POST' && url.pathname === '/v0/messages') {
+      let body = ''
+      req.on('data', chunk => (body += chunk))
+      req.on('end', async () => {
+        try {
+          const input = JSON.parse(body) as unknown
+          const list = Array.isArray(input) ? input : [input]
+          const touched = new Set<string>()
+          for (const item of list) {
+            const check = validateMessage(item)
+            if (!check.ok || !PREP_TYPES.has(check.message.type)) return json(400, { error: check.ok ? `${check.message.type} is not a prep message` : check.error })
+            const pm = check.message as PrepMessage
+            applyPrep(pm)
+            touched.add(pm.talk_id)
+          }
+          if (url.searchParams.get('wait') === 'model') await Promise.all([...touched].map(id => talk(id).settled()))
+          return json(200, [...touched].flatMap(id => prepMessages(id)))
+        } catch (err) {
+          return json(400, { error: String(err) })
+        }
+      })
+      return
+    }
+    json(404, { error: 'not found' })
+  })
+
+  const wss = new WebSocketServer({ server: http })
+  wss.on('connection', (ws, req) => {
+    const c: Conn = { ws, seen: new Set(), talks: new Set(), session: null }
+    log(`[ws] connected ${req.url ?? ''}`)
+    ws.on('message', (data, isBinary) => (isBinary ? handleBinary(c, data as Buffer) : handleJson(c, String(data))))
+    ws.on('close', () => {
+      for (const id of c.talks) subscribers.get(id)?.delete(c)
+      const s = c.session
+      if (!s || s.ended) return
+      const entry = sessions.get(s.session_id)
+      if (!entry || entry.conn !== c) return
+      entry.conn = null
+      log(`[session] ${s.session_id} socket closed; waiting ${REATTACH_MS / 1000} s for reconnect`)
+      s.handleMessage({ v: 0, type: 'capture_status', msg_id: `srv-close-${Date.now()}`, session_id: s.session_id, state: 'broken', at_ms: s.audioMs, reason: 'socket_closed' })
+      entry.timer = setTimeout(() => void s.end(), REATTACH_MS)
+    })
+  })
+
+  await new Promise<void>(resolve => http.listen(opts.port, resolve))
+  const port = (http.address() as { port: number }).port
+  log(`[server] listening on ws://localhost:${port} (claude: ${useClaude ? 'on' : 'off'}, stt: ${process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none'})`)
+  return {
+    port,
+    talks,
+    async close() {
+      for (const { timer } of sessions.values()) if (timer) clearTimeout(timer)
+      for (const client of wss.clients) client.terminate()
+      await new Promise<void>(r => wss.close(() => r()))
+      await new Promise<void>(r => http.close(() => r()))
+    },
+  }
+}

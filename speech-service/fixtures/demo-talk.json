@@ -1,0 +1,19 @@
+{
+  "note": "Synthetic demo talk (no real company data). Deck order from PRD p.25: problem, workflow, paid customer, ask. The script disagrees with slide 4 on paying customers (13 vs 30) so the conflict flow has something to resolve.",
+  "messages": [
+    {"v":0,"type":"talk_upsert","msg_id":"fx-1","talk_id":"talk-demo","title":"Demo pitch","time_limit_s":180,
+     "team":[{"presenter_id":"p-abhi","name":"Abhi","sections":["problem","how it works","customer proof"]},{"presenter_id":"p-adhvik","name":"Adhvik","sections":["the ask"]}],
+     "wearer_presenter_id":"p-abhi"},
+    {"v":0,"type":"source_upsert","msg_id":"fx-2","talk_id":"talk-demo","source_id":"deck","revision":1,"name":"Demo deck.pdf","format":"pdf","units":[
+      {"ref":"slide 1","kind":"slide","text":"Problem: Speakers lose their place when a question changes the order of the talk.","readable":true},
+      {"ref":"slide 2","kind":"slide","text":"How it works: The glasses listen during the talk and show a short reminder after one second of silence. A teammate can add a note from Telegram.","readable":true},
+      {"ref":"slide 3","kind":"slide","text":"Customer proof: First customer within 48 hours at $30 per month. Paying customers this month: 13.","readable":true},
+      {"ref":"slide 4","kind":"slide","text":"","readable":false},
+      {"ref":"slide 5","kind":"slide","text":"The ask: Two introductions to clinic networks.","readable":true}
+    ]},
+    {"v":0,"type":"source_upsert","msg_id":"fx-3","talk_id":"talk-demo","source_id":"script","revision":1,"name":"Pitch script","format":"text","units":[
+      {"ref":"para 1","kind":"paragraph","text":"We now have 30 paying customers this month.","readable":true},
+      {"ref":"para 2","kind":"paragraph","text":"We are also running a pilot with two clinics.","readable":true}
+    ]}
+  ]
+}

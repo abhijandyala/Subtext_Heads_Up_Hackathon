@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import { fileURLToPath } from 'node:url'
+import type { AdhvikToAbhi } from '../src/contract'
+import { validateMessage } from '../src/contract'
+import { loadScript, runReplay, type ReplayResult } from '../src/replay/run'
+
+const run = (name: string) => runReplay(loadScript(fileURLToPath(new URL(`../fixtures/runs/${name}.json`, import.meta.url))))
+const of = <T extends AdhvikToAbhi['type']>(r: ReplayResult, type: T) => r.out.filter(o => o.msg.type === type) as Array<{ t_ms: number; msg: Extract<AdhvikToAbhi, { type: T }> }>
+
+/** What the lens would show at each pause: the newest main cue shown for that pause or held before it. */
+function lensAtPauses(r: ReplayResult): Array<string | null> {
+  return r.session.pauses.map(p => {
+    const cue = r.session.cueHistory.find(c => c.slot === 'main' && c.shown_pause === p.pause_id)
+    return cue ? cue.text : null
+  })
+}
+
+describe('contract hygiene', () => {
+  it('every message is valid, msg_ids are unique and pauses alternate', async () => {
+    for (const name of ['run-a', 'run-b', 'run-c', 'integration-check', 'breath-and-mic']) {
+      const r = await run(name)
+      for (const { msg } of r.out) expect(validateMessage(msg), `${name} ${msg.type}`).toMatchObject({ ok: true })
+      const ids = r.out.map(o => o.msg.msg_id)
+      expect(new Set(ids).size).toBe(ids.length)
+      const seq = r.out.filter(o => o.msg.type === 'pause_start' || o.msg.type === 'pause_end').map(o => o.msg.type)
+      seq.forEach((t, i) => expect(t).toBe(i % 2 === 0 ? 'pause_start' : 'pause_end'))
+    }
+  })
+})
+
+describe('one-second pause rule (PRD p.10)', () => {
+  it('0.8 s breath: no pause; 1.2 s: exactly one; a dead mic is never a pause', async () => {
+    const r = await run('breath-and-mic')
+    const starts = of(r, 'pause_start').map(o => o.msg.at_ms)
+    expect(starts).toEqual([6000, 15500])
+    expect(r.review.gaps).toEqual([{ from_ms: 8500, to_ms: 11000, reason: 'frame_jump' }])
+  })
+})
+
+describe('the interruption experiment (PRD p.25)', () => {
+  it('Run A: the answer covers pricing, then the speaker is sent back to the workflow', async () => {
+    const r = await run('run-a')
+    const lens = lensAtPauses(r)
+    expect(lens[1]).toBe('First customer · $30/month · 48 hours') // the judge's question
+    expect(r.session.cueHistory.find(c => c.text === 'First customer · $30/month · 48 hours')!.cleared?.reason).toBe('spoken')
+    const back = r.session.cueHistory.find(c => c.label.startsWith('BACK TO'))!
+    expect(back.text).toBe('How it works · glasses listen')
+    expect(r.review.review.answered_questions).toHaveLength(1)
+    expect(lens.some(t => t?.includes('$30/month') && t !== lens[1])).toBe(false) // pricing never comes back
+  })
+
+  it('Run B: a deferral is not an answer; customer proof stays outstanding and returns later', async () => {
+    const r = await run('run-b')
+    const answer = r.session.cueHistory.find(c => c.label.startsWith('ANSWER'))!
+    expect(answer.cleared?.reason).toBe('stale')
+    const later = r.session.cueHistory.find(c => c.label.startsWith('YOUR ANSWER'))!
+    expect(later.text).toContain('$30/month')
+    expect(later.shown_pause).toBeDefined()
+    expect(later.cleared?.reason).toBe('spoken')
+  })
+
+  it('A and B get different advice at the same point in the talk', async () => {
+    const [a, b] = await Promise.all([run('run-a'), run('run-b')])
+    // Pause after the teammate-note sentence (5th pause in both runs)
+    expect(lensAtPauses(a)[4]).toBeNull()
+    expect(lensAtPauses(b)[4]).toBe('First customer · $30/month · 48 hours')
+  })
+
+  it('Run C: a different figure is kept as said and the deck value is offered separately', async () => {
+    const r = await run('run-c')
+    const heard = of(r, 'transcript_update').filter(o => o.msg.final).map(o => o.msg.text)
+    expect(heard).toContain('We charge thirty per year.')
+    const check = r.session.cueHistory.find(c => c.kind === 'contradiction')!
+    expect(check.text).toBe('Deck says · $30/month')
+    expect(check.shown_pause).toBeDefined()
+    expect(check.cleared?.reason).toBe('spoken')
+    expect(r.review.review.missed_points.some(m => m.text.includes('"30 per year"') || m.text.includes('thirty per year') || m.text.includes('30 per year'))).toBe(true)
+  })
+})
+
+describe('integration check from both briefs', () => {
+  it('cue at the pause, cleared by "two days", teammate note cleared when said', async () => {
+    const r = await run('integration-check')
+    const first = r.session.cueHistory[0]
+    expect(first.text).toBe('First customer · 48 hours')
+    expect(first.shown_pause).toBe('pz-1')
+    expect(first.cleared).toMatchObject({ reason: 'spoken', utterance_id: 'u-2' })
+    expect(of(r, 'note_spoken').map(o => o.msg.note_id)).toEqual(['tg-881'])
+    // A pause_start goes out even when there is no AI cue for it
+    expect(of(r, 'pause_start').length).toBeGreaterThanOrEqual(2)
+    // Taps are UI feedback only: nothing was marked spoken by them
+    expect(r.out.filter(o => o.msg.type === 'cue_clear' && o.t_ms >= 4300 && o.t_ms < 5000)).toHaveLength(0)
+  })
+
+  it('ending twice returns the same review', async () => {
+    const r = await run('integration-check')
+    const again = await r.session.end()
+    expect(again.msg_id).toBe(r.review.msg_id)
+    expect(r.review.transcript.map(t => t.text)).toEqual(['We signed our first customer in', 'two days.', 'and they renewed for a full year', "We're also running a pilot with two clinics"])
+  })
+})

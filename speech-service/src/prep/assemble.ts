@@ -1,0 +1,302 @@
+// Raw claims from every active source → sections, points, conflicts.
+// Pure function: same inputs, same IDs, so a rebuild after a correction keeps
+// every cue and conflict ID stable.
+import type { CorrectionConfirmed, SourceRef, SourceUpsert, TalkUpsert } from '../contract'
+import { extractQuantities, jaccard, keywords, kindsComparable, overlap, quantitiesEquivalent, slug, type Quantity } from '../text/normalize'
+import type { Conflict, Detail, Point, Prepared, RawDetail, RawPoint, Section } from './model'
+
+export interface AssembleInput {
+  talk_id: string
+  talk?: TalkUpsert
+  /** Active sources, in upload order. */
+  sources: SourceUpsert[]
+  raw: Map<string, RawPoint[]> // by source_id
+  corrections: CorrectionConfirmed[]
+  version: number
+}
+
+const DECK_FORMATS = new Set(['pdf', 'pptx'])
+const refNumber = (ref: string) => /(\d+)\s*$/.exec(ref)?.[1]
+const isCloseSection = (title: string) => /\b(ask|close|closing|conclusion|summary|next steps|call to action|thank)\b/i.test(title)
+
+interface Tagged {
+  raw: RawPoint
+  point_id: string
+  details: Detail[]
+}
+
+export function assemble(input: AssembleInput): Prepared {
+  const { talk, sources } = input
+  const ordered = [...sources].sort((a, b) => Number(DECK_FORMATS.has(b.format)) - Number(DECK_FORMATS.has(a.format)))
+
+  // 1. Tag every raw point and detail with stable IDs and a SourceRef.
+  const tagged: Tagged[] = []
+  for (const src of ordered) {
+    const perUnit = new Map<string, number>()
+    for (const raw of input.raw.get(src.source_id) ?? []) {
+      const i = perUnit.get(raw.unit_ref) ?? 0
+      perUnit.set(raw.unit_ref, i + 1)
+      const point_id = `pt-${slug(src.source_id)}-${slug(raw.unit_ref)}-${i}`
+      const details = raw.details.map((d, j): Detail => ({
+        ...d,
+        detail_id: `${point_id}-d${j}`,
+        source: { source_id: src.source_id, revision: src.revision, ref: raw.unit_ref, excerpt: d.excerpt.slice(0, 200) },
+        status: 'approved',
+      }))
+      tagged.push({ raw, point_id, details })
+    }
+  }
+
+  // 2. Conflicts: same measure and period, different value, across units.
+  const conflicts = findConflicts(tagged)
+  applyCorrections(conflicts, tagged, input.corrections)
+
+  // 3. Sections and points.
+  const sections = buildSections(ordered, tagged, talk)
+
+  const unreadable: SourceRef[] = []
+  for (const src of ordered)
+    for (const u of src.units) if (!u.readable) unreadable.push({ source_id: src.source_id, revision: src.revision, ref: u.ref })
+
+  return {
+    talk_id: input.talk_id,
+    version: input.version,
+    basis: ordered.map(s => ({ source_id: s.source_id, revision: s.revision })),
+    sections,
+    unreadable,
+    conflicts,
+    time_limit_s: talk?.time_limit_s,
+    wearer_presenter_id: talk?.wearer_presenter_id,
+    team: (talk?.team ?? []).map(p => ({ presenter_id: p.presenter_id, name: p.name })),
+    source_formats: Object.fromEntries(ordered.map(s => [s.source_id, s.format])),
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+function subjectsMatch(a: RawDetail, b: RawDetail, pa: RawPoint, pb: RawPoint): boolean {
+  if (a.subject && b.subject && a.subject.toLowerCase() === b.subject.toLowerCase()) return true
+  const ka = keywords(a.subject ?? pa.excerpt)
+  const kb = keywords(b.subject ?? pb.excerpt)
+  return jaccard(ka, kb) >= 0.5 || (overlap(ka, kb) >= 2 && overlap(ka, kb) >= Math.min(ka.length, kb.length) - 1)
+}
+
+function findConflicts(tagged: Tagged[]): Conflict[] {
+  const all = tagged.flatMap(t => t.details.map(d => ({ t, d })))
+  const parent = all.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  const conflicting = new Set<number>()
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const a = all[i]
+      const b = all[j]
+      if (!a.d.quantity || !b.d.quantity) continue
+      if (a.t === b.t) continue
+      if ((a.d.qualifier ?? 'actual') !== (b.d.qualifier ?? 'actual')) continue
+      if (!subjectsMatch(a.d, b.d, a.t.raw, b.t.raw)) continue
+      if (a.t.raw.source_id === b.t.raw.source_id && a.t.raw.unit_ref === b.t.raw.unit_ref) continue
+      if (!conflictComparable(a.d.quantity, b.d.quantity)) continue
+      const differ = !quantitiesEquivalent(a.d.quantity, b.d.quantity) && !quantitiesEquivalent(b.d.quantity, a.d.quantity)
+      parent[find(i)] = find(j)
+      {
+        if (differ) {
+          conflicting.add(i)
+          conflicting.add(j)
+        }
+      }
+    }
+  }
+  const groups = new Map<number, number[]>()
+  for (const i of conflicting) {
+    const r = find(i)
+    groups.set(r, [...(groups.get(r) ?? []), i])
+  }
+  // Pull equivalent members of a conflicting group in too (a third source agreeing with one side).
+  for (let i = 0; i < all.length; i++) {
+    const g = groups.get(find(i))
+    if (g && !g.includes(i)) g.push(i)
+  }
+
+  const out: Conflict[] = []
+  const usedIds = new Set<string>()
+  for (const members of groups.values()) {
+    const first = all[members[0]]
+    const subject = first.d.subject ? first.d.subject : first.t.raw.label
+    let conflict_id = `cf-${slug(subject)}-${first.d.quantity!.kind}`
+    for (let n = 2; usedIds.has(conflict_id); n++) conflict_id = `cf-${slug(subject)}-${first.d.quantity!.kind}-${n}`
+    usedIds.add(conflict_id)
+    const options: Conflict['options'] = []
+    for (const i of members.sort((x, y) => x - y)) {
+      const { d } = all[i]
+      d.status = 'conflicted'
+      const same = options.find(o => {
+        const od = all.find(x => x.d.detail_id === o.detail_ids[0])!.d
+        return quantitiesEquivalent(d.quantity!, od.quantity!)
+      })
+      if (same) same.detail_ids.push(d.detail_id)
+      else options.push({ value: d.text, source: d.source, detail_ids: [d.detail_id] })
+    }
+    out.push({ conflict_id, subject: prettySubject(subject), options })
+  }
+  return out
+}
+
+/** Same unit family: money vs money, a count vs a bare number of the same thing. Never money vs a count. */
+function conflictComparable(a: Quantity, b: Quantity): boolean {
+  const pair = new Set([a.kind, b.kind])
+  if (pair.size === 1) return kindsComparable(a, b)
+  return pair.has('number') && pair.has('count')
+}
+
+const prettySubject = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+function applyCorrections(conflicts: Conflict[], tagged: Tagged[], corrections: CorrectionConfirmed[]) {
+  const latest = new Map<string, CorrectionConfirmed>()
+  for (const c of corrections) {
+    if (!c.conflict_id) continue
+    const prev = latest.get(c.conflict_id)
+    if (!prev || prev.confirmed_wall <= c.confirmed_wall) latest.set(c.conflict_id, c)
+  }
+  const byId = new Map(tagged.flatMap(t => t.details.map(d => [d.detail_id, { t, d }] as const)))
+  for (const conflict of conflicts) {
+    const c = latest.get(conflict.conflict_id)
+    if (!c) continue
+    const allIds = conflict.options.flatMap(o => o.detail_ids)
+    for (const id of allIds) byId.get(id)!.d.status = 'excluded'
+    if (c.resolution === 'use_option' && c.option_index !== undefined && conflict.options[c.option_index]) {
+      for (const id of conflict.options[c.option_index].detail_ids) byId.get(id)!.d.status = 'corrected'
+    } else if (c.resolution === 'custom_value' && c.value) {
+      const owner = byId.get(allIds[0])!
+      const q = extractQuantities(c.value)[0]
+      owner.t.details.push({
+        detail_id: `${conflict.conflict_id}-fix`,
+        text: c.value.trim(),
+        quantity: q,
+        subject: owner.d.subject,
+        qualifier: owner.d.qualifier,
+        excerpt: c.value.trim(),
+        source: { source_id: 'correction', revision: 1, ref: `correction by ${c.author.presenter_id}`, excerpt: c.value.trim() },
+        status: 'corrected',
+      })
+    }
+    conflict.resolution = {
+      correction_id: c.correction_id,
+      kind: c.resolution,
+      value: c.value,
+      author: c.author.presenter_id,
+      confirmed_wall: c.confirmed_wall,
+    }
+  }
+}
+
+function buildSections(ordered: SourceUpsert[], tagged: Tagged[], talk?: TalkUpsert): Section[] {
+  const sections: Section[] = []
+  const byKey = new Map<string, Section>()
+  const hasDeck = ordered.some(s => DECK_FORMATS.has(s.format))
+  const formatOf = new Map(ordered.map(s => [s.source_id, s.format]))
+
+  const newSection = (key: string, title: string): Section => {
+    const s: Section = { section_id: `sec-${slug(key)}`, title, est_duration_s: 0, order: sections.length, points: [], keywords: [] }
+    sections.push(s)
+    byKey.set(key, s)
+    return s
+  }
+  const toPoint = (t: Tagged, section: Section): Point => ({
+    point_id: t.point_id,
+    section_id: section.section_id,
+    label: t.raw.label,
+    summary: t.raw.summary,
+    details: t.details,
+    keywords: t.raw.keywords,
+    sources: [{ source_id: t.raw.source_id, revision: t.raw.revision, ref: t.raw.unit_ref, excerpt: t.raw.excerpt.slice(0, 200) }],
+    priority: t.raw.priority,
+    order: 0,
+  })
+
+  for (const t of tagged) {
+    const r = t.raw
+    const isDeck = DECK_FORMATS.has(formatOf.get(r.source_id) ?? 'text')
+    if (isDeck || !hasDeck) {
+      // Speaker notes join the slide they belong to.
+      let key = `${r.source_id}-${r.unit_ref}`
+      if (r.unit_kind === 'speaker_notes') {
+        const n = refNumber(r.unit_ref)
+        const slide = [...byKey.keys()].find(k => k.startsWith(`${r.source_id}-`) && refNumber(k) === n)
+        if (slide) key = slide
+      }
+      const section = byKey.get(key) ?? newSection(key, r.section_title ?? r.label)
+      section.points.push(toPoint(t, section))
+      continue
+    }
+    // A script or brief alongside a deck: merge into the matching point, else the closest section.
+    let best: { p: Point; score: number } | null = null
+    for (const s of sections)
+      for (const p of s.points) {
+        const score = jaccard(p.keywords, r.keywords)
+        if (!best || score > best.score) best = { p, score }
+      }
+    if (best && best.score >= 0.5) {
+      const p = best.p
+      p.sources.push({ source_id: r.source_id, revision: r.revision, ref: r.unit_ref, excerpt: r.excerpt.slice(0, 200) })
+      p.keywords = [...new Set([...p.keywords, ...r.keywords])]
+      for (const d of t.details) {
+        const dup = p.details.some(x => x.quantity && d.quantity && quantitiesEquivalent(d.quantity, x.quantity) && d.status === 'approved' && x.status === 'approved')
+        if (!dup) p.details.push(d)
+      }
+      continue
+    }
+    let home: { s: Section; score: number } | null = null
+    for (const s of sections) {
+      const kw = [...new Set(s.points.flatMap(p => p.keywords))]
+      const score = overlap(kw, r.keywords)
+      if (!home || score > home.score) home = { s, score }
+    }
+    const section = home && home.score >= 2 ? home.s : newSection(`${r.source_id}-${r.unit_ref}`, r.section_title ?? r.label)
+    section.points.push(toPoint(t, section))
+  }
+
+  // Drop empty sections, fix order and keywords.
+  const kept = sections.filter(s => s.points.length > 0)
+  let order = 0
+  kept.forEach((s, i) => {
+    s.order = i
+    s.keywords = [...new Set([...keywords(s.title), ...s.points.flatMap(p => p.keywords)])]
+    for (const p of s.points) p.order = order++
+    if (isCloseSection(s.title)) for (const p of s.points) p.priority = Math.max(p.priority, 3)
+  })
+  assignPresenters(kept, talk)
+  assignDurations(kept, talk?.time_limit_s)
+  return kept
+}
+
+function assignPresenters(sections: Section[], talk?: TalkUpsert) {
+  if (!talk) return
+  const owners = talk.team.flatMap(p => (p.sections ?? []).map(name => ({ presenter_id: p.presenter_id, kw: keywords(name), name: name.toLowerCase() })))
+  let previous = talk.wearer_presenter_id
+  for (const s of sections) {
+    const titleKw = keywords(s.title)
+    let best: { id: string; score: number } | null = null
+    for (const o of owners) {
+      const exact = s.section_id.includes(slug(o.name)) || s.title.toLowerCase() === o.name ? 10 : 0
+      const score = exact + overlap(o.kw, titleKw) * 2 + overlap(o.kw, s.keywords)
+      if (score > 0 && (!best || score > best.score)) best = { id: o.presenter_id, score }
+    }
+    s.presenter_id = best?.id ?? previous
+    previous = s.presenter_id
+  }
+}
+
+function assignDurations(sections: Section[], limit?: number) {
+  const words = sections.map(s => s.points.reduce((n, p) => n + p.summary.split(/\s+/).length, 0) + 8)
+  if (!limit) {
+    sections.forEach((s, i) => (s.est_duration_s = Math.round(words[i] / 2.5)))
+    return
+  }
+  const last = sections.length - 1
+  const reserve = sections.length > 1 && isCloseSection(sections[last].title) ? Math.min(30, Math.round(limit * 0.15)) : 0
+  const rest = limit - reserve
+  const total = words.slice(0, reserve ? last : undefined).reduce((a, b) => a + b, 0) || 1
+  sections.forEach((s, i) => {
+    s.est_duration_s = reserve && i === last ? reserve : Math.max(5, Math.round((rest * words[i]) / total))
+  })
+}

@@ -1,0 +1,13 @@
+{
+  "name": "run-c-contradiction",
+  "description": "PRD p.25 Run C. The judge's question contains the right figure; the wearer says a different one. The actual words are kept and the deck's monthly figure is offered separately.",
+  "talk": "../demo-talk.json",
+  "lines": [
+    {"at": 0.5, "dur": 3.0, "text": "Speakers lose their place when a question changes the order of the talk."},
+    {"at": 5.0, "dur": 2.5, "text": "Here is how it works. The glasses listen during the talk"},
+    {"at": 8.0, "dur": 1.8, "speaker": "other", "text": "You charge thirty a month, right?"},
+    {"at": 11.0, "dur": 2.0, "text": "We charge thirty per year."},
+    {"at": 15.0, "dur": 2.0, "text": "Sorry, thirty dollars a month."}
+  ],
+  "end_at": 19
+}
