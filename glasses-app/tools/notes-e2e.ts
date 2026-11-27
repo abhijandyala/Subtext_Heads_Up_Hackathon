@@ -1,10 +1,11 @@
-// Section 2 T5 check in Even's simulator:
+// Section 2 T5–T8 check in Even's simulator:
 //   npm run notes-e2e
 // The real glasses app + the real notes-service (section 2) with a FAKE
 // Telegram, and the fake gateway standing in for Adhvik. A teammate's message
 // during speech must appear at the next pause beside the AI cue; taps and
-// recalls, a withdrawal and note_spoken must reach the service as the states
-// the bot will show the sender (T6). Lens screenshots + report → evidence/t5/.
+// recalls, a correction, the Withdraw button and note_spoken must reach the
+// service, and the sender's status card (T6) must say so. Lens screenshots +
+// report → evidence/t5/.
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -67,11 +68,18 @@ async function shot(name: string) {
   return file
 }
 /** Wait for the lens (and optionally the service) to match, then screenshot. */
-async function check(step: string, want: Partial<Lens>, note?: { id: string; state: string }, timeoutMs = 3000) {
+/** The sender's status card text (first line), as the fake Telegram shows it. */
+const cardOf = (id: string) => {
+  const m = svc.store.getNote(id)?.status_message_id
+  return m == null ? '' : (tg.textOf(ADHVIK.id, m) ?? '').split('\n')[0]
+}
+async function check(step: string, want: Partial<Lens>, note?: { id: string; state: string; card?: string }, timeoutMs = 4000) {
   const t0 = Date.now()
   let got: Lens | null = null
   const ok = () =>
-    got !== null && Object.entries(want).every(([k, v]) => (got as Record<string, unknown>)[k] === v) && (!note || noteState(note.id) === note.state)
+    got !== null &&
+    Object.entries(want).every(([k, v]) => (got as Record<string, unknown>)[k] === v) &&
+    (!note || (noteState(note.id) === note.state && (note.card === undefined || cardOf(note.id) === note.card)))
   while (Date.now() - t0 < timeoutMs) {
     got = await lens()
     if (ok()) break
@@ -82,8 +90,10 @@ async function check(step: string, want: Partial<Lens>, note?: { id: string; sta
   const file = await shot(step.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40))
   steps.push({
     step,
-    expect: fmt(want) + (note ? `<br>service: ${note.state}` : ''),
-    got: fmt(Object.fromEntries(Object.keys(want).map(k => [k, (got as Record<string, unknown> | null)?.[k] ?? null]))) + (note ? `<br>service: ${noteState(note.id)}` : ''),
+    expect: fmt(want) + (note ? `<br>service: ${note.state}${note.card !== undefined ? `<br>card: “${note.card}”` : ''}` : ''),
+    got:
+      fmt(Object.fromEntries(Object.keys(want).map(k => [k, (got as Record<string, unknown> | null)?.[k] ?? null]))) +
+      (note ? `<br>service: ${noteState(note.id)}${note.card !== undefined ? `<br>card: “${cardOf(note.id)}”` : ''}` : ''),
     pass,
     ms: pass ? Date.now() - t0 : undefined,
     shot: file,
@@ -96,7 +106,7 @@ async function telegram(text: string) {
   const t0 = Date.now()
   while (Date.now() - t0 < 3000 && noteState(id) !== 'delivered') await sleep(25)
   say(`telegram "${text}" → ${noteState(id)} on the app in ${Date.now() - t0} ms`)
-  return { id, ms: Date.now() - t0 }
+  return { id, msg: u.message.message_id, ms: Date.now() - t0 }
 }
 
 try {
@@ -114,25 +124,27 @@ try {
   // 1. Speech: a cue is prepared and a teammate sends a note. Both wait.
   gw({ type: 'cue_show', cue_id: 'c-1', kind: 'finish', label: 'DECK · SLIDE 4', text: 'First customer · 48 hours', sources: [{ source_id: 'deck', revision: 1, ref: 'slide 4' }], turn_id: 1, recipient_presenter_id: 'p-abhi', priority: 5, simulated: true })
   const a = await telegram('Mention the pilot')
-  await check('Note sent during speech waits (nothing on the lens)', { cue: null, mate: null }, { id: a.id, state: 'delivered' })
+  await check('Note sent during speech waits (nothing on the lens)', { cue: null, mate: null }, { id: a.id, state: 'delivered', card: 'On Abhi’s glasses. It shows at the next pause.' })
 
   // 2. Pause: both lines.
   gw({ type: 'pause_start', pause_id: 'pz-1', at_ms: 4000, turn_id: 1 })
-  await check('Pause: the note appears beside the AI cue', { cue: 'First customer · 48 hours', mate: 'Adhvik · Mention the pilot', focus: 'cue' }, { id: a.id, state: 'shown' })
+  await check('Pause: the note appears beside the AI cue', { cue: 'First customer · 48 hours', mate: 'Adhvik · Mention the pilot', focus: 'cue' }, { id: a.id, state: 'shown', card: 'Shown to Abhi.' })
 
   // 3. Taps: the AI cue first, then the teammate line.
   await input('click')
   await check('Tap 1 hides the AI cue; the note stays', { cue: null, mate: 'Adhvik · Mention the pilot' }, { id: a.id, state: 'shown' })
   await sleep(700)
   await input('click')
-  await check('Tap 2 hides the note; the service records hidden', { cue: null, mate: null }, { id: a.id, state: 'hidden' })
+  await check('Tap 2 hides the note; the service records hidden', { cue: null, mate: null }, { id: a.id, state: 'hidden', card: 'Shown to Abhi, then hidden from the lens. (Hiding doesn’t mean it was used or ignored.)' })
   await sleep(700)
   await input('double_click')
   await check('Double tap recalls the note; the service records shown', { mate: 'Adhvik · Mention the pilot' }, { id: a.id, state: 'shown' })
 
-  // 4. The sender withdraws it while it is showing (T7 adds the button; here the service does it).
-  svc.relay.noteChanged(svc.store.setNoteState(a.id, 'withdrawn', 'telegram')!)
-  await check('Withdrawal clears the line while it shows', { mate: null }, { id: a.id, state: 'withdrawn' })
+  // 4. The sender corrects it (edits the Telegram message), then presses Withdraw on the card (T7).
+  tg.edit(ADHVIK, a.msg, 'Mention the pilot results')
+  await check('Edit while showing updates the line in place', { mate: 'Adhvik · Mention the pilot results' }, { id: a.id, state: 'shown', card: 'Updated. Shown to Abhi.' })
+  tg.press(ADHVIK, svc.store.getNote(a.id)!.status_message_id!, `wd:${a.id}`)
+  await check('Withdraw button on the card clears the line', { mate: null }, { id: a.id, state: 'withdrawn', card: 'Withdrawn and taken off Abhi’s lens.' })
 
   // 5. A second note in the next pause; Adhvik hears it said.
   gw({ type: 'pause_end', pause_id: 'pz-1', at_ms: 9000 })
@@ -140,17 +152,27 @@ try {
   gw({ type: 'pause_start', pause_id: 'pz-2', at_ms: 11000, turn_id: 1 })
   await check('Next pause: the second note shows (no AI cue)', { cue: null, mate: 'Adhvik · Time check · 2 min left' }, { id: b.id, state: 'shown' })
   gw({ type: 'note_spoken', note_id: b.id, evidence_utterance_id: 'u-7' })
-  await check('note_spoken from the gateway clears it; the service records spoken', { mate: null }, { id: b.id, state: 'spoken' })
+  await check('note_spoken from the gateway clears it; the service records spoken', { mate: null }, { id: b.id, state: 'spoken', card: 'Abhi said it.' })
 
-  // 6. Adhvik got his copies; End closes the route.
-  const received = (harness.gw.sessions().find(s => s.start.session_id === sessionId)?.received ?? []) as Array<{ type: string; note_id?: string }>
-  const copies = received.filter(m => m.type === 'teammate_note').map(m => m.note_id)
+  // 6. One more note while the presenter speaks, then End before any pause: it must expire (T8).
+  gw({ type: 'pause_end', pause_id: 'pz-2', at_ms: 14000 })
+  const c = await telegram('Mention the waitlist')
+
+  // 7. Adhvik got his copies (one per revision); End closes the route.
+  const received = (harness.gw.sessions().find(s => s.start.session_id === sessionId)?.received ?? []) as Array<{ type: string; note_id?: string; revision?: number }>
+  const copies = received.filter(m => m.type === 'teammate_note').map(m => `${m.note_id} r${m.revision}`)
   const withdrawals = received.filter(m => m.type === 'teammate_note_withdrawn').map(m => m.note_id)
-  const copiesOk = copies.length === 2 && copies[0] === a.id && copies[1] === b.id && withdrawals.join() === a.id
-  steps.push({ step: 'Adhvik’s gateway got one teammate_note per note and the withdrawal', expect: `teammate_note ${a.id}, ${b.id}; withdrawn ${a.id}`, got: `teammate_note ${copies.join(', ') || '—'}; withdrawn ${withdrawals.join(', ') || '—'}`, pass: copiesOk })
+  const wantCopies = [`${a.id} r1`, `${a.id} r2`, `${b.id} r1`, `${c.id} r1`]
+  steps.push({
+    step: 'Adhvik’s gateway got one teammate_note per revision and the withdrawal',
+    expect: `teammate_note ${wantCopies.join(', ')}; withdrawn ${a.id}`,
+    got: `teammate_note ${copies.join(', ') || '—'}; withdrawn ${withdrawals.join(', ') || '—'}`,
+    pass: copies.join() === wantCopies.join() && withdrawals.join() === a.id,
+  })
   await fetch(`${harness.gwHttp}/dev?cmd=end`, { method: 'POST' })
   for (let i = 0; i < 50 && svc.store.getSession(sessionId)?.state !== 'ended'; i++) await sleep(100)
   steps.push({ step: 'End closes the live route', expect: 'service session ended, 0 apps', got: `service session ${svc.store.getSession(sessionId)?.state}, ${svc.health().apps} apps`, pass: svc.store.getSession(sessionId)?.state === 'ended' && svc.health().apps === 0 })
+  await check('End: the never-shown note expires and its card says so', { mate: null }, { id: c.id, state: 'expired', card: 'Not shown: the talk ended.' })
 
   const events = (id: string) => svc.store.events(id).map(e => `${e.state} (${e.source})`).join(' → ')
   const passed = steps.filter(s => s.pass).length
@@ -158,7 +180,7 @@ try {
   writeFileSync(
     `${OUT}report.md`,
     [
-      `# T5: Telegram notes on the lens, in the simulator (${new Date().toISOString()})`,
+      `# T5–T8: Telegram notes on the lens, in the simulator (${new Date().toISOString()})`,
       '',
       'Real glasses app in Even’s simulator, real **notes-service** (section 2) with a **fake Telegram**, fake gateway as Adhvik',
       '(AI cue simulated). Teammate “Adhvik” is paired to “Pitch · Speaking cues”; the glasses belong to `p-abhi`.',
@@ -170,9 +192,13 @@ try {
       '',
       `**${passed}/${steps.length} passed.** Telegram → app: note 1 in ${a.ms} ms, note 2 in ${b.ms} ms (fake Telegram, so this is the service and relay only).`,
       '',
-      'What the service recorded (the sender’s bot card is built from this in T6):',
+      'What the service recorded (the sender’s status card is built from this):',
       `- ${a.id}: ${events(a.id)}`,
       `- ${b.id}: ${events(b.id)}`,
+      `- ${c.id}: ${events(c.id)}`,
+      '',
+      'Final status cards the sender saw (fake Telegram):',
+      ...[a, b, c].map(n => `- ${n.id}: “${tg.textOf(ADHVIK.id, svc.store.getNote(n.id)!.status_message_id!)?.replaceAll('\n', ' ')}”`),
       '',
     ].join('\n'),
   )

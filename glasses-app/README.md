@@ -110,6 +110,7 @@ Real teammate notes come from our own `notes-service/` over a second socket, the
   | shown, or recalled | `shown` |
   | a tap | `hidden` |
   | Adhvik's `note_spoken` | `spoken` |
+  | a correction while showing (or hidden in this pause) | `shown` (or `hidden`) for the new revision |
 
   The bot tells the sender from these (T6).
 - Notes from the fake gateway's scenarios still work, through `acceptTeammateNotes`.
@@ -124,7 +125,7 @@ App URL parameters:
 panel header, never on the lens.
 
 ```
-npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (11 checks)
+npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (13 checks: lens, service state and the sender's card)
 ```
 
 ## Readability glance test (G19)

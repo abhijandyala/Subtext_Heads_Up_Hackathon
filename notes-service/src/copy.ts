@@ -42,9 +42,22 @@ export const copy = {
   alreadyJoined: 'You’ve already joined with this link.',
   declined: 'OK, you’re not paired, and this link is now cancelled. If that was a mistake, ask the presenter for a new link.',
   status: (o: { title: string; recipient: string; name: string }) => `You’re paired with “${o.title}”. Your notes go to ${o.recipient}, shown as “${o.name}”.`,
-  /** The status card's first text (T3; T6 edits it as the note moves). */
-  noteReceived: (recipient: string, long: boolean) =>
-    `Got it. Waiting for ${recipient}’s next pause.` + (long ? '\n\nLong note: the glasses show a short version.' : ''),
+  withdrawnOk: 'Withdrawn.',
+  notYours: 'Only the person who sent a note can withdraw it.',
+  tooLate: (state: string, recipient: string) =>
+    state === 'spoken'
+      ? `Too late to withdraw: ${recipient} already said it.`
+      : state === 'withdrawn'
+        ? 'Already withdrawn.'
+        : state === 'expired'
+          ? 'It already expired, so it won’t be shown.'
+          : 'That note wasn’t delivered, so there’s nothing to withdraw.',
+  editTooLate: (state: string, recipient: string) =>
+    state === 'spoken'
+      ? `${recipient} already said this note, so the change won’t be shown. Send a new message instead.`
+      : state === 'withdrawn'
+        ? 'This note was withdrawn, so the change won’t be shown. Send a new message instead.'
+        : 'This note is no longer delivered, so the change won’t be shown.',
   ended: (title: string) => `“${title}” has ended, so notes aren’t delivered any more.`,
   rateLimited: 'That’s a lot of notes at once. Wait a moment, then send the one that matters most.',
   unknownCommand: 'I don’t know that command. Send your note as plain text, or see /help.',
@@ -52,7 +65,7 @@ export const copy = {
   unpaired: (title: string) => `The presenter removed you from “${title}”, so your notes won’t reach them any more. Thanks for helping!`,
   notPaired: 'You’re not paired with a talk yet. Open the invite link the presenter sent you.',
   statusNotPaired: 'You’re not paired with a talk. Open an invite link from the presenter to pair.',
-  withdrawNothing: 'You have no notes to withdraw.',
+  withdrawNothing: 'You have no open notes to withdraw.',
   textOnly: 'Text only for now: send your note as a message.',
   help:
     'How it works\n' +

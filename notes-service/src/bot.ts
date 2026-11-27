@@ -5,22 +5,29 @@ import { Bot, GrammyError, InlineKeyboard, type Context } from 'grammy'
 import { autoRetry } from '@grammyjs/auto-retry'
 import { copy } from './copy.ts'
 import { checkInvite, cleanName, declineInvite, joinWithInvite } from './pairing.ts'
-import type { Note, Store } from './store.ts'
+import { FINAL_STATES } from './states.ts'
+import { noteIdFor, type Note, type Store } from './store.ts'
 
 /** Notes a sender may create per minute; more get a polite refusal (once a minute). */
 export const NOTES_PER_MINUTE = 5
-/** Longer than this, the lens shows a shortened version (G9 fitting). */
-export const LONG_NOTE = 80
 
 export interface BotHooks {
   /** A new note: relay it to the glasses app now (T4). */
   onNote(note: Note): void
+  /** The sender corrected or withdrew a note: relay it and update its card (T7). */
+  onChange(note: Note): void
+  /** The status card's content for a note (T6). */
+  card(note: Note): { text: string; buttons?: InlineKeyboard }
+  /** The card was sent: remember it and catch up with anything that happened meanwhile. */
+  cardSent(note: Note, text: string): void
 }
+
+const NO_HOOKS: BotHooks = { onNote: () => {}, onChange: () => {}, card: () => ({ text: '' }), cardSent: () => {} }
 
 export const ALLOWED_UPDATES = ['message', 'edited_message', 'callback_query', 'my_chat_member'] as const
 const TOKEN = '([A-Za-z0-9_-]{1,64})'
 
-export function createBot(token: string, apiRoot: string, store: Store, log: (line: string) => void, hooks: BotHooks = { onNote: () => {} }): Bot {
+export function createBot(token: string, apiRoot: string, store: Store, log: (line: string) => void, hooks: BotHooks = NO_HOOKS): Bot {
   const bot = new Bot(token, { client: { apiRoot } })
   // 429s are retried after `retry_after` (Telegram didn't act on them). A 5xx
   // or a network error may have gone through, so it is never retried blind:
@@ -75,7 +82,42 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
 
   dm.command('help', ctx => ctx.reply(copy.help))
   dm.command('status', ctx => ctx.reply(statusText(ctx.from.id) ?? copy.statusNotPaired)) // T6 adds the notes
-  dm.command('withdraw', ctx => ctx.reply(copy.withdrawNothing)) // T7
+
+  // T7: withdraw by reply (to the note or to its card), or the sender's latest open note.
+  dm.command('withdraw', async ctx => {
+    const replyTo = ctx.message.reply_to_message?.message_id
+    const note =
+      replyTo !== undefined
+        ? (store.getNote(noteIdFor(ctx.chat.id, replyTo)) ?? store.noteByStatusMessage(ctx.chat.id, replyTo))
+        : store.latestOpenNote(ctx.from.id)
+    if (!note) return void (await ctx.reply(copy.withdrawNothing))
+    await ctx.reply(withdraw(note, ctx.from.id))
+  })
+
+  /** Withdraw `note` for `userId`; returns what to tell them. Only the sender can. */
+  const withdraw = (note: Note, userId: number): string => {
+    if (note.sender_user_id !== userId) return copy.notYours
+    if (FINAL_STATES.has(note.state)) return copy.tooLate(note.state, recipientOf(note))
+    const after = store.setNoteState(note.note_id, 'withdrawn', 'telegram')
+    if (!after) return copy.tooLate(note.state, recipientOf(note))
+    log(`[note] ${note.note_id} withdrawn by its sender`)
+    hooks.onChange(after)
+    return copy.withdrawnOk
+  }
+  const recipientOf = (n: Note) => store.getPresenter(n.recipient_presenter_id)?.name ?? 'the presenter'
+
+  // T7: editing the original message corrects the note (a new revision), if the text changed.
+  dm.on('edited_message', async ctx => {
+    const msg = ctx.editedMessage
+    const note = store.getNote(noteIdFor(ctx.chat.id, msg.message_id))
+    const text = msg.text?.trim()
+    if (!note || !text || text === note.text || note.sender_user_id !== ctx.from?.id) return
+    if (FINAL_STATES.has(note.state)) return void (await ctx.reply(copy.editTooLate(note.state, recipientOf(note)), { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } }))
+    const revised = store.reviseNote(note.note_id, text)
+    if (!revised) return
+    log(`[note] ${note.note_id} corrected → r${revised.revision}`)
+    hooks.onChange(revised)
+  })
 
   // T3: a paired teammate's text during a live session becomes exactly one note.
   const lastLimitWarning = new Map<number, number>()
@@ -113,11 +155,15 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
     if (!created) return // the same Telegram message again: one note, one card
     log(`[note] ${note.note_id} from "${note.sender_name}" → ${note.recipient_presenter_id} (${text.length} chars)`)
     hooks.onNote(note) // to the glasses first: the card can wait a moment
-    const recipient = store.getPresenter(paired.recipient_presenter_id)?.name ?? 'the presenter'
-    const card = await ctx.reply(copy.noteReceived(recipient, text.length > LONG_NOTE), {
+    // One card per note, sent once (never retried: a failed send may have gone through).
+    const current = store.getNote(note.note_id) ?? note
+    const { text: cardText, buttons } = hooks.card(current)
+    const card = await ctx.reply(cardText, {
       reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
+      ...(buttons ? { reply_markup: buttons } : {}),
     })
     store.setStatusMessage(note.note_id, card.message_id)
+    hooks.cardSent(store.getNote(note.note_id)!, cardText)
   })
 
   // Button presses are answered first, so the teammate never sees a spinner.
@@ -142,6 +188,13 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
     const check = declineInvite(store, ctx.match[1])
     if (check.ok) log(`[pair] user ${ctx.from.id} pressed Not me: invite cancelled`)
     await editCard(ctx, check.ok ? copy.declined : copy.invite[check.problem])
+  })
+
+  // T7: the card's Withdraw button. Answered at once, with the outcome as a toast.
+  bot.callbackQuery(/^wd:(tg-[0-9-]+)$/, async ctx => {
+    const note = store.getNote(ctx.match[1])
+    const outcome = note ? withdraw(note, ctx.from.id) : copy.withdrawNothing
+    await ctx.answerCallbackQuery({ text: outcome })
   })
 
   // Anything else (old or unknown buttons): still answer, so there is no spinner.

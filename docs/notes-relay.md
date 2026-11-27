@@ -43,6 +43,8 @@ states come from model changes (`src/session/note-report.ts`):
 | note `dismissed` (a tap) | `hidden`, which **never** means "used" |
 | note `recalled` (a double tap) | `shown` |
 | note `cleared` because of Adhvik's `note_spoken` | `spoken` |
+| note `updated` (a correction) while showing | `shown` for the new revision |
+| note `updated` while hidden in this pause | `hidden` for the new revision |
 
 Reports made while the socket is down are queued in order and sent after the next `relay_ready`.
 
@@ -93,6 +95,9 @@ Close codes for refusals:
    - A `relay_hello` with a new `session_id` for the same talk ends a session the app never
      closed.
    - If the socket is down at End, the app keeps trying for up to 30 s to deliver `session_closed`.
+   - **Expiry (T8):** a note not shown within 5 minutes of its newest text expires. If the app
+     already holds it, it gets `teammate_note_withdrawn` with `reason: 'expired'`. It is never sent
+     as a note again.
 7. **Auth.**
    - `app_token` is a shared secret: `NOTES_APP_TOKEN`, or one generated once and kept in the
      service's database. It is compared in constant time and never logged.
@@ -103,11 +108,9 @@ Close codes for refusals:
    dev panel only.
 
 ## Not decided here
-These come in later cards:
-- the status card wording (T6)
-- correction and withdraw commands (T7)
-- the time-based expiry window and outage behaviour (T8)
-- per-session tokens (T9/T10)
+- Status card wording, corrections and withdraw paths are bot-side: see `notes-service/README.md`
+  (T6–T8).
+- Per-session tokens come later (T9/T10).
 
 On real hardware, `app.json` must allow the network host of the notes service, as it must for the
 gateway (see the glasses-app README).

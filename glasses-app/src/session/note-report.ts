@@ -10,7 +10,10 @@ export function noteReport(c: Change, state: SessionState): { note_id: string; r
   if (c.target !== 'note' || !c.id) return null
   const n = state.notes.find(x => x.note_id === c.id)
   if (!n) return null
+  // A correction (new revision) that lands while the note is on the lens, or
+  // hidden in this pause, keeps that state: report it for the new revision.
+  const updated = c.type === 'updated' ? (n.delivery === 'shown' ? 'shown' : n.delivery === 'dismissed' ? 'hidden' : null) : null
   const report: NoteReport | null =
-    c.type === 'shown' || c.type === 'recalled' ? 'shown' : c.type === 'dismissed' ? 'hidden' : c.type === 'cleared' && c.detail === 'spoken' ? 'spoken' : null
+    updated ?? (c.type === 'shown' || c.type === 'recalled' ? 'shown' : c.type === 'dismissed' ? 'hidden' : c.type === 'cleared' && c.detail === 'spoken' ? 'spoken' : null)
   return report ? { note_id: n.note_id, revision: n.revision, state: report } : null
 }

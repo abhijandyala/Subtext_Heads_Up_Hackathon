@@ -29,7 +29,9 @@ describe('note intake', () => {
     expect(notes).toHaveLength(1)
     expect(notes[0]).toMatchObject({ note_id: `tg-${ADHVIK.id}-${u.message.message_id}`, sender_name: 'Adhvik', recipient_presenter_id: 'abhi', text: 'Mention the pilot', revision: 1 })
     expect(r.tg.sent).toHaveLength(1)
-    expect(r.tg.sent[0].text).toBe(copy.noteReceived('Abhi', false))
+    // No glasses app on the relay yet, so the first card already says so (T6 wording).
+    expect(r.tg.sent[0].text.startsWith('Can’t reach Abhi’s glasses right now.')).toBe(true)
+    expect(r.tg.buttons(ADHVIK.id, r.tg.sent[0].message_id)).toEqual([`wd:tg-${ADHVIK.id}-${u.message.message_id}`])
     expect(r.tg.sent[0].payload.reply_parameters).toMatchObject({ message_id: u.message.message_id })
     expect(notes[0].status_message_id).toBe(r.tg.sent[0].message_id)
     // No glasses app connected: the note waits as pending.
@@ -56,7 +58,7 @@ describe('note intake', () => {
     const notes = r.svc.store.listNotes('s-1')
     expect(notes.map(n => n.text)).toEqual(Array.from({ length: NOTES_PER_MINUTE }, (_, i) => `note ${i + 1}`))
     expect(r.tg.sent.filter(m => m.text === copy.rateLimited)).toHaveLength(1)
-    expect(r.tg.sent.filter(m => m.text.startsWith('Got it'))).toHaveLength(NOTES_PER_MINUTE)
+    expect(r.tg.sent.filter(m => r.tg.buttons(ADHVIK.id, m.message_id).length > 0)).toHaveLength(NOTES_PER_MINUTE) // one card each
     // Another sender isn't affected.
     r.tg.text(SAM, 'Time check: 2 min')
     await r.settle()
@@ -91,7 +93,7 @@ describe('note intake', () => {
     live(r)
     r.tg.text(ADHVIK, 'Mention that the pilot with the logistics company started in March and already covers three warehouses')
     await r.settle()
-    expect(r.tg.sent[0].text).toBe(copy.noteReceived('Abhi', true))
+    expect(r.tg.sent[0].text).toContain('Long note: the glasses show a short version.')
   })
 
   it('never sends a second card when the first send failed with a 5xx', async () => {

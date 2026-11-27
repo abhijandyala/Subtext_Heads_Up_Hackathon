@@ -108,6 +108,21 @@ describe.skipIf(!haveService)('notes relay: app ↔ real notes-service (T5)', ()
     expect(w.svc.store.events(id).map(e => e.state)).toEqual(['received', 'delivered', 'shown', 'hidden', 'shown', 'spoken'])
   })
 
+  it('a correction while showing updates the line in place, and the service records it shown', async () => {
+    const w = await world()
+    const a = app(w.svc.port)
+    a.model.start('s-1')
+    a.notes.open('talk-demo', 's-1')
+    await until('relay open', () => a.notes.state === 'open')
+    a.adhvik({ type: 'pause_start', pause_id: 'pz-1', at_ms: 1000, turn_id: 1 })
+    const u = w.tg.text(ADHVIK, 'Mention the pilt')
+    const id = `tg-${ADHVIK.id}-${u.message.message_id}`
+    await until('shown', () => w.state(id) === 'shown')
+    w.tg.edit(ADHVIK, u.message.message_id, 'Mention the pilot')
+    await until('corrected on the lens', () => a.mate() === 'Adhvik · Mention the pilot')
+    await until('r2 shown', () => w.svc.store.getNote(id)?.revision === 2 && w.state(id) === 'shown')
+  })
+
   it('a withdrawal clears the line, even while it is showing', async () => {
     const w = await world()
     const a = app(w.svc.port)

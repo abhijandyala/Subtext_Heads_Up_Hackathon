@@ -27,19 +27,31 @@ export async function until(what: string, check: () => boolean, ms = 5000) {
 }
 
 /** A running service on a fake Bot API with an empty database. */
-export async function running() {
+export async function running(extra: Partial<Config> = {}) {
   const tg = await new FakeTelegram(TOKEN).start()
   const dir = mkdtempSync(join(tmpdir(), 'notes-'))
   cleanups.push(() => tg.stop(), () => rmSync(dir, { recursive: true, force: true }))
-  const config: Config = { token: TOKEN, apiRoot: tg.url, dbPath: join(dir, 'notes.db'), port: 0, pollTimeoutS: 1, appToken: APP_TOKEN, resendMs: 250 }
+  const config: Config = { token: TOKEN, apiRoot: tg.url, dbPath: join(dir, 'notes.db'), port: 0, pollTimeoutS: 1, appToken: APP_TOKEN, resendMs: 250, cardEveryMs: 150, ...extra }
   const logs: string[] = []
-  const svc = await startService(config, { log: l => logs.push(l) })
-  cleanups.push(() => svc.stop())
+  let svc = await startService(config, { log: l => logs.push(l) })
+  let stopped = false
+  cleanups.push(() => (stopped ? undefined : svc.stop()))
   /** Wait until every update pushed so far is handled and confirmed. */
   const settle = async () => {
-    await until('updates handled', () => tg.pending().every(id => id < (svc.poller.offset ?? 0)))
+    await until('updates handled', () => tg.pending().every(id => id < (out.svc.poller.offset ?? 0)))
   }
-  return { tg, svc, logs, settle }
+  /** Stop and start again on the same database (a restart mid-session). */
+  const restart = async (between?: () => void) => {
+    stopped = true
+    await svc.stop()
+    between?.()
+    svc = await startService(config, { log: l => logs.push(l) })
+    stopped = false
+    out.svc = svc
+    return svc
+  }
+  const out = { tg, svc, logs, settle, restart, config }
+  return out
 }
 
 export type Running = Awaited<ReturnType<typeof running>>

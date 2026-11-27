@@ -6,7 +6,8 @@ import { mkdirSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { dirname } from 'node:path'
 import { GrammyError, type Bot } from 'grammy'
-import { createBot } from './bot.ts'
+import { createBot, type BotHooks } from './bot.ts'
+import { cardButtons, cardText, CardUpdater } from './cards.ts'
 import { botIdOf, redactor, type Config } from './config.ts'
 import { COMMANDS, DESCRIPTION, SHORT_DESCRIPTION } from './copy.ts'
 import { takeLock } from './lock.ts'
@@ -19,6 +20,9 @@ export interface Service {
   store: Store
   poller: Poller
   relay: NotesRelay
+  cards: CardUpdater
+  /** Expire notes that waited too long (T8); runs on a timer, callable from tests. */
+  expireStale(now?: number): number
   /** What the glasses app must present on the relay (never logged). */
   appToken: string
   port: number
@@ -34,6 +38,9 @@ export interface Health {
   updates_handled: number
   /** Glasses apps on the notes relay (T4). */
   apps: number
+  /** "offline" while polling or card edits fail for network reasons (T8). */
+  telegram: 'ok' | 'offline'
+  card_edits_queued: number
   error: string | null
 }
 
@@ -48,11 +55,30 @@ export async function startService(
   let store: Store | undefined
   let server: Server | undefined
   let relayForCleanup: NotesRelay | undefined
+  let cardsForCleanup: CardUpdater | undefined
+  let sweepForCleanup: ReturnType<typeof setInterval> | undefined
   try {
     store = new Store(config.dbPath)
     const db = store
     let relay: NotesRelay | null = null
-    const bot = createBot(config.token, config.apiRoot, store, log, { onNote: note => relay?.noteChanged(note) })
+    let cards: CardUpdater | null = null
+    const expireMinutes = config.expireMinutes ?? 5
+    const hooks: BotHooks = {
+      onNote: note => relay?.noteChanged(note),
+      onChange: note => {
+        relay?.noteChanged(note)
+        cards?.update(note.note_id)
+      },
+      card: note => ({ text: cardText(note, cards!.facts(note)), buttons: cardButtons(note) }),
+      cardSent: (note, text) => {
+        cards?.sentNow(note, text)
+        cards?.update(note.note_id) // anything that happened while it was being sent
+      },
+    }
+    const bot = createBot(config.token, config.apiRoot, store, log, hooks)
+    cards = new CardUpdater(bot.api, store, { log, expireMinutes, everyMs: config.cardEveryMs })
+    const cardUpdater = cards
+    cardsForCleanup = cards
     try {
       await bot.init()
     } catch (err) {
@@ -76,9 +102,28 @@ export async function startService(
       appToken = randomBytes(18).toString('base64url')
       store.setKv('app_token', appToken)
     }
-    relay = new NotesRelay({ store: db, appToken, log, resendMs: config.resendMs })
+    relay = new NotesRelay({ store: db, appToken, log, resendMs: config.resendMs, onStateChange: note => cardUpdater.update(note.note_id) })
     const notesRelay = relay
     relayForCleanup = relay
+
+    // T8: a note not shown within the window has missed its moment. It is never
+    // resent; if the app already holds it, the relay withdraws it (reason: expired).
+    const expireStale = (now = Date.now()) => {
+      let n = 0
+      for (const note of db.expirable(now - expireMinutes * 60_000)) {
+        const after = db.setNoteState(note.note_id, 'expired', 'service')
+        if (!after) continue
+        n++
+        log(`[note] ${note.note_id} expired after ${expireMinutes} min unshown`)
+        notesRelay.noteChanged(after)
+        cardUpdater.update(after.note_id)
+      }
+      return n
+    }
+    const sweep = setInterval(() => expireStale(), config.sweepMs ?? 5000)
+    sweepForCleanup = sweep
+    // After a restart: cards may have missed changes while we were down.
+    for (const note of db.liveNotesWithCards()) cardUpdater.update(note.note_id)
 
     const poller = new Poller(bot, store, { timeoutS: config.pollTimeoutS, log, onFatal: opts.onFatal })
     void poller.start()
@@ -91,6 +136,8 @@ export async function startService(
       last_update_at: poller.lastUpdateAt === null ? null : new Date(poller.lastUpdateAt).toISOString(),
       updates_handled: poller.handled,
       apps: notesRelay.connected,
+      telegram: poller.state === 'retrying' || cardUpdater.offline ? 'offline' : 'ok',
+      card_edits_queued: cardUpdater.queued,
       error: poller.lastError,
     })
     server = createServer((req, res) => {
@@ -116,10 +163,14 @@ export async function startService(
       store: s,
       poller,
       relay: notesRelay,
+      cards: cardUpdater,
+      expireStale,
       appToken,
       port,
       health,
       async stop() {
+        clearInterval(sweep)
+        cardUpdater.stop()
         await poller.stop()
         await notesRelay.close()
         await new Promise<void>(resolve => srv.close(() => resolve()))
@@ -128,6 +179,8 @@ export async function startService(
       },
     }
   } catch (err) {
+    clearInterval(sweepForCleanup)
+    cardsForCleanup?.stop()
     await relayForCleanup?.close()
     server?.close()
     store?.close()

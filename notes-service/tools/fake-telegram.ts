@@ -18,8 +18,17 @@ export class FakeTelegram {
   private nextCallbackId = 1
   /** Answer getUpdates with 409, as Telegram does when a second process polls. */
   conflict = false
+  /** Telegram unreachable: every request's socket is dropped (a network error for the bot). */
+  offline = false
+  /** Reactions the bot set, keyed `${chat_id}:${message_id}` (latest wins; '' = removed). */
+  readonly reactions = new Map<string, string>()
   /** Fail the next call to a method once: 429 (with retry_after) or 5xx. */
   readonly failNext = new Map<string, { status: number; retryAfterS?: number }>()
+  private failQueue = new Map<string, Array<{ status: number; retryAfterS?: number }>>()
+  /** Fail the next calls to a method, in order (a retry storm). */
+  fail(method: string, ...fails: Array<{ status: number; retryAfterS?: number }>) {
+    this.failQueue.set(method, [...(this.failQueue.get(method) ?? []), ...fails])
+  }
   private queue: Array<Record<string, unknown> & { update_id: number }> = []
   private nextUpdateId = 1000
   private nextMessageId = 1
@@ -60,12 +69,28 @@ export class FakeTelegram {
     for (const w of this.waiters) w()
   }
 
-  /** A private-chat text message from `from`. Returns the full update. */
-  text(from: FakeUser, text: string) {
+  /** A private-chat text message from `from` (optionally a reply). Returns the full update. */
+  text(from: FakeUser, text: string, opts: { replyTo?: number } = {}) {
     const entities = text.startsWith('/') ? [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }] : undefined
-    const update = { message: { message_id: this.nextMessageId++, date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...from, is_bot: false }, text, entities } }
+    const chat = { id: from.id, type: 'private', first_name: from.first_name }
+    const reply_to_message = opts.replyTo === undefined ? undefined : { message_id: opts.replyTo, date: 0, chat, text: this.messages.get(`${from.id}:${opts.replyTo}`)?.text ?? '' }
+    const update = { message: { message_id: this.nextMessageId++, date: Math.floor(Date.now() / 1000), chat, from: { ...from, is_bot: false }, text, entities, reply_to_message } }
     const update_id = this.push(update)
     return { update_id, ...update }
+  }
+
+  /** The user edits one of their own messages (Telegram sends edited_message, same message_id). */
+  edit(from: FakeUser, messageId: number, text: string) {
+    const update = {
+      edited_message: { message_id: messageId, date: Math.floor(Date.now() / 1000) - 5, edit_date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...from, is_bot: false }, text },
+    }
+    const update_id = this.push(update)
+    return { update_id, ...update }
+  }
+
+  /** Current text of a bot message. */
+  textOf(chatId: number, messageId: number) {
+    return this.messages.get(`${chatId}:${messageId}`)?.text
   }
 
   /** Press an inline button on one of the bot's messages (by its callback data). */
@@ -112,6 +137,10 @@ export class FakeTelegram {
   }
 
   private async handle(req: IncomingMessage): Promise<{ status: number; json: unknown }> {
+    if (this.offline) {
+      req.socket.destroy()
+      return { status: 503, json: {} }
+    }
     const m = /^\/bot([^/]+)\/(\w+)/.exec(req.url ?? '')
     if (!m) return { status: 404, json: { ok: false, error_code: 404, description: 'Not Found' } }
     if (m[1] !== this.token) return { status: 401, json: { ok: false, error_code: 401, description: 'Unauthorized' } }
@@ -119,7 +148,7 @@ export class FakeTelegram {
     const payload = await readJson(req)
     this.calls.push({ method, payload })
     const ok = (result: unknown) => ({ status: 200, json: { ok: true, result } })
-    const fail = this.failNext.get(method)
+    const fail = this.failQueue.get(method)?.shift() ?? this.failNext.get(method)
     if (fail) {
       this.failNext.delete(method)
       const json =
@@ -131,6 +160,11 @@ export class FakeTelegram {
     switch (method) {
       case 'getMe':
         return ok({ ...this.bot, can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false })
+      case 'setMessageReaction': {
+        const r = (payload.reaction as Array<{ emoji?: string }> | undefined) ?? []
+        this.reactions.set(`${payload.chat_id}:${payload.message_id}`, r[0]?.emoji ?? '')
+        return ok(true)
+      }
       case 'deleteWebhook':
       case 'setMyCommands':
       case 'setMyDescription':

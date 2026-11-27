@@ -18,6 +18,12 @@ export interface Config {
   appToken?: string
   /** Notes relay resend interval (tests shorten it). */
   resendMs?: number
+  /** A note not shown within this many minutes expires (T8). Default 5. */
+  expireMinutes?: number
+  /** How often to look for expired notes. Default 5 s. */
+  sweepMs?: number
+  /** At most one status-card edit per card per this many ms. Default 1000. */
+  cardEveryMs?: number
 }
 
 /** A Telegram bot token: `<bot id>:<35-ish chars>`. */
@@ -45,6 +51,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pollTimeoutS: Number(env.NOTES_POLL_TIMEOUT_S ?? 30),
     appToken: env.NOTES_APP_TOKEN?.trim() || undefined,
     host: env.NOTES_HOST?.trim() || undefined,
+    expireMinutes: env.NOTES_EXPIRE_MIN ? Number(env.NOTES_EXPIRE_MIN) : undefined,
   }
 }
 

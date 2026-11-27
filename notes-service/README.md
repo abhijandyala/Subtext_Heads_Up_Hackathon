@@ -19,7 +19,7 @@ cd notes-service
 npm install
 npm run dev            # dev bot (.env)
 npm run demo           # demo bot (.env.demo)
-npm test               # 68 tests, fake Bot API, no network
+npm test               # 85 tests, fake Bot API, no network
 npm run typecheck
 npm run secret-scan    # no token-shaped string anywhere git can see; .env files ignored
 npm run invite -- --to Abhi --title "Pitch · Speaking cues" [--name Adhvik] [--minutes 15]
@@ -27,8 +27,13 @@ npm run invite -- --to Abhi --title "Pitch · Speaking cues" [--name Adhvik] [--
 npm run app-url -- [--wearer talk-demo:abhi]
                        # the glasses-app URL (simulator) that connects to this service's notes relay
 ```
-`GET http://127.0.0.1:8790/health` returns the bot username, polling state, last update time and the
-number of glasses apps on the relay. It returns 503 if polling has stopped. The relay is
+`GET http://127.0.0.1:8790/health` returns:
+- the bot username, polling state and last update time
+- the number of glasses apps on the relay
+- `telegram: ok | offline`
+- how many card edits are waiting
+
+It returns 503 if polling has stopped. The relay is
 `ws://127.0.0.1:8790/relay`.
 
 ## How it behaves (T0, T1)
@@ -94,9 +99,9 @@ Other cases:
 A paired teammate's text **while their talk's session is live** becomes one note:
 - The note ID is `tg-<chat_id>-<message_id>`, so the same message can never make two notes. A
   redelivered update is skipped before that.
-- The note goes **to the glasses first**, through the relay. Then the bot answers with one status
-  card, as a reply: "Got it. Waiting for Abhi's next pause." T6 edits this card as the note moves.
-  The card is sent once: a failed send (5xx) is not retried.
+- The note goes **to the glasses first**, through the relay. Then the bot answers with **one status
+  card**, as a reply, and edits it as the note moves (T6). The card is sent once: a failed send
+  (5xx) is not retried.
 - **Before Start:** "“<talk>” hasn't started yet". **After End:** "…has ended". Neither is queued,
   because an old tip shouldn't surface minutes later.
 - **Not text:** "Text only for now". **An unknown /command:** a pointer to /help.
@@ -113,13 +118,82 @@ The full protocol is in [`docs/notes-relay.md`](../docs/notes-relay.md). In shor
   while the app was away is never shown.
 - `session_closed` at End expires every note that was never shown.
 
+### Status card (T6)
+One card per note, edited in place ([`src/cards.ts`](src/cards.ts)). "Abhi" stands for the
+recipient:
+
+| State | Card |
+|---|---|
+| received | Got it. Waiting for Abhi's next pause. |
+| pending | Can't reach Abhi's glasses right now. It'll go through if it's still relevant. |
+| delivered | On Abhi's glasses. It shows at the next pause. |
+| shown | Shown to Abhi. |
+| hidden | Shown to Abhi, then hidden from the lens. (Hiding doesn't mean it was used or ignored.) |
+| spoken | Abhi said it. |
+| withdrawn | Withdrawn. It won't be shown. / Withdrawn and taken off Abhi's lens. |
+| expired | Not shown: the talk ended. / Not shown: it waited over 5 minutes, so it's too old now. |
+
+- Until the note is final, the card has a **Withdraw** button and says "Edit your message to
+  correct it". A corrected note says "Updated. …", and a note over 80 characters gets a warning.
+- **Edits are coalesced:** at most one per card per second, always the latest state. An unchanged
+  state costs nothing.
+- **Failed edits:**
+  - An edit that fails for network or 5xx reasons is retried later with backoff. That's safe,
+    because an edit can't create a message.
+  - A 429 waits `retry_after`.
+  - "Not modified" counts as success.
+  - "Message not found" or a block gives up.
+- **Reactions** on the teammate's own message: 👀 when shown and 🫡 when said. 👀 is removed if
+  the note is withdrawn. Bots can't use ✅. The card text is always the real status.
+
+### Correct and withdraw (T7)
+- **Correct:** editing the original Telegram message makes a new revision, **if the text changed**.
+  The new revision is relayed, and on the lens:
+  - it updates in place if the note is showing
+  - it stays hidden if the wearer hid it in this pause
+  - it waits for the next pause otherwise
+
+  Edits after the note was said or withdrawn get a polite "send a new message instead".
+- **Withdraw:** any of these works:
+  - the card's button, answered at once with a toast
+  - `/withdraw` as a reply to the note
+  - `/withdraw` as a reply to its card
+  - `/withdraw` alone, for your latest open note
+
+  The note leaves the lens even if it's showing. A second press says "Already withdrawn.", and
+  after "said" or "expired" the bot explains that nothing changes. **Only the sender** can
+  withdraw. **Deleting** a Telegram message does nothing, because bots aren't told about
+  deletions, and `/help` says so.
+
+### Lifecycle, expiry and outages (T8)
+- **End** (`session_closed`) expires every note that was never shown, and their cards say "the talk
+  ended".
+- **Expiry:** a note not shown within **5 minutes** (`NOTES_EXPIRE_MIN`) of its newest text
+  expires, because its moment has passed. If the app already holds it, the relay withdraws it
+  with `reason: expired`. It is never resent, even after a reconnect. A shown note never expires.
+- **Glasses unreachable:** notes and cards go to `pending`, and are delivered once each when the
+  app is back, if still eligible.
+- **Telegram unreachable:**
+  - Polling retries with backoff. Telegram keeps updates for 24 h, and replays are deduped.
+  - Card edits queue, only the latest state per card.
+  - The lens keeps working.
+  - `/health` says `telegram: offline`.
+- **Service restart:** notes, states and the poll offset come back from SQLite. Cards of live
+  sessions are re-checked, and the app's relay reconnects and resumes.
+
+Defaults taken for the open decisions in the phase card (easy to change in `src/copy.ts` and
+`src/cards.ts`):
+- notes sent before Start are refused, not queued
+- unshown notes expire after 5 minutes
+- the sender does see "hidden", worded so it doesn't read as ignored
+
 ### What the bot does today
 - `/start` with no link: says how to get invited, or shows the pairing if there is one. With a link:
   see Pairing above.
 - `/help`: explains notes, how to correct them, and how to withdraw them. It also explains that
   deleting a message does nothing, because Telegram doesn't tell bots about deletions.
 - `/status`: the talk, the recipient and the name on the lens. The note list arrives in T6.
-- `/withdraw`: nothing to withdraw yet (T7).
+- `/withdraw`: see T7.
 - A message from someone unpaired: "You're not paired with a talk yet".
 - A message from a paired teammate: a note during a live session, otherwise "hasn't started yet" or
   "has ended" (T3).
@@ -161,13 +235,17 @@ On Nov 26, with the dev bot **@speaking_cues_dev_bot**:
 - **T2:** a real invite → card → Join paired the account with "Pitch · Speaking cues"
   ([`evidence/t2/`](../evidence/t2/README.md)).
 
-**T5 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 11/11 checks pass):
-the real glasses app and this service, with a fake Telegram and Adhvik's side simulated, showed:
+**T5–T8 in Even's simulator** ([`evidence/t5/report.md`](../evidence/t5/report.md), 13/13 checks
+pass): the real glasses app and this service, with a fake Telegram and Adhvik's side simulated,
+showed:
 - a note sent during speech appearing at the next pause, beside the AI cue
 - tap, tap and double tap recorded as shown → hidden → shown
-- a withdrawal clearing the line
+- an **edit** updating the lens line in place
+- the card's **Withdraw** button clearing it
 - `note_spoken` recorded as spoken
-- End closing the route
+- End expiring a note that was never shown
+
+At every step the sender's card said what the lens did.
 
 `npm run notes-e2e` in `glasses-app/` reruns it. Everything else is
 tested against the fake Bot API ([`tools/fake-telegram.ts`](tools/fake-telegram.ts)), which T11 grows

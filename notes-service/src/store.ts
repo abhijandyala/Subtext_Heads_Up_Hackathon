@@ -402,6 +402,36 @@ export class Store {
     return this.one<{ n: number }>('SELECT count(*) AS n FROM notes WHERE sender_user_id = ? AND created_at >= ?', senderUserId, sinceMs)?.n ?? 0
   }
 
+  /** The note whose status card is this bot message (a /withdraw sent as a reply to the card). */
+  noteByStatusMessage(chatId: number, messageId: number): Note | undefined {
+    return this.one<Note>('SELECT * FROM notes WHERE chat_id = ? AND status_message_id = ?', chatId, messageId)
+  }
+
+  /** The sender's most recent note that can still be withdrawn, in a live session. */
+  latestOpenNote(senderUserId: number): Note | undefined {
+    return this.one<Note>(
+      `SELECT n.* FROM notes n JOIN sessions s ON s.session_id = n.session_id
+       WHERE n.sender_user_id = ? AND s.state = 'live' AND n.state NOT IN ('spoken', 'withdrawn', 'expired', 'rejected')
+       ORDER BY n.created_at DESC, n.message_id DESC LIMIT 1`,
+      senderUserId,
+    )
+  }
+
+  /** Notes in live sessions still waiting to be shown whose newest text is older than `cutoffMs` (T8). */
+  expirable(cutoffMs: number): Note[] {
+    return this.all<Note>(
+      `SELECT n.* FROM notes n JOIN sessions s ON s.session_id = n.session_id
+       WHERE s.state = 'live' AND n.state IN ('received', 'pending', 'delivered')
+         AND (SELECT max(at) FROM note_revisions r WHERE r.note_id = n.note_id) < ?`,
+      cutoffMs,
+    )
+  }
+
+  /** Notes with a status card in live sessions (cards to catch up after a restart). */
+  liveNotesWithCards(): Note[] {
+    return this.all<Note>("SELECT n.* FROM notes n JOIN sessions s ON s.session_id = n.session_id WHERE s.state = 'live' AND n.status_message_id IS NOT NULL")
+  }
+
   getNote(noteId: string): Note | undefined {
     const row = this.one<Note>('SELECT * FROM notes WHERE note_id = ?', noteId)
     if (row && !isNoteState(row.state)) throw new Error(`note ${noteId} has unknown state ${row.state}`)

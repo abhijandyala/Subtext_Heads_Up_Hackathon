@@ -20,7 +20,8 @@ export const FINAL_STATES: ReadonlySet<NoteState> = new Set(['spoken', 'withdraw
 const NEXT: Record<NoteState, readonly NoteState[]> = {
   received: ['pending', 'delivered', 'spoken', 'withdrawn', 'expired', 'rejected'],
   pending: ['delivered', 'spoken', 'withdrawn', 'expired'],
-  delivered: ['pending', 'shown', 'spoken', 'withdrawn', 'expired'],
+  // delivered → hidden: a correction that arrives while the wearer has it hidden in this pause.
+  delivered: ['pending', 'shown', 'hidden', 'spoken', 'withdrawn', 'expired'],
   shown: ['hidden', 'spoken', 'withdrawn'],
   hidden: ['shown', 'spoken', 'withdrawn'],
   spoken: [],
