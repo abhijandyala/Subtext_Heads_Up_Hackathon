@@ -10,7 +10,7 @@
 | 1 · Glasses and gestures | ✓ done (G0–G21), `sim-test` green |
 | 2 · Telegram live notes | ✓ done (T0–T13); real Telegram latency and a demo clip recorded |
 | 3 · Phone | ✓ P0–P2, P4–P8 done (P6 on Nov 28). See `03-phone.md` |
-| 4 · Telegram prep conflicts | Q0–Q4 built and tested on the fake Telegram (Nov 28); **real-Telegram proof (Q5) left**: `04-telegram-prep.md` |
+| 4 · Telegram prep conflicts | Q0–Q4 built and tested on the fake Telegram (Nov 28); **Q5 real-Telegram proof done** (Nov 28): `evidence/q5/` |
 | 5 · Speech and AI (Adhvik's, handed over) | merged and running with real keys (S0–S7 ✓ Nov 28; S2 with your voice pending): `05-speech-and-ai.md` |
 
 **Optional extras, all built Nov 28 (after S0–S7, F0, F3):**

@@ -293,8 +293,13 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
         main = h(
           'div',
           { class: 'ph-grid' },
-          h('div', { class: 'ph-row' }, h('span', null, 'Using ', h('strong', null, describeDecision(k.decision, k, nameOf))), statusChip(k.decision)),
-          h('p', { class: 'ph-muted' }, `Decided ${k.decision.via === 'telegram' ? 'in Telegram' : 'on the phone'} ${clockAgo(k.decision.at)} · ${STATUS[k.decision.status][1]}`),
+          h(
+            'div',
+            { class: 'ph-row' },
+            k.decision.resolution === 'exclude' ? h('span', null, h('strong', null, 'Not used'), ' in this talk') : h('span', null, 'Using ', h('strong', null, describeDecision(k.decision, k, nameOf))),
+            statusChip(k.decision),
+          ),
+          h('p', { class: 'ph-muted' }, `Decided ${k.decision.via === 'telegram' ? 'in Telegram' : 'on the phone'} ${clockAgo(k.decision.at)} · ${k.decision.resolution === 'exclude' && k.decision.status === 'in_use' ? 'live prompts leave it out' : STATUS[k.decision.status][1]}`),
           h('button', { class: 'ph-linkish', onclick: () => draw('choose') }, 'Change'),
         )
       } else if (mode === 'view' || mode === 'choose') main = choose()

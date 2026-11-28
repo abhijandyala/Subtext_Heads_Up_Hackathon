@@ -64,6 +64,14 @@ assistant ── conflicts ──► notes-service ──► speaker's Telegram:
 - **Real Telegram check: paused.** Telegram Web showed a new-login security notice on your account
   (Chrome on macOS, Naaldwijk, Netherlands), and that's yours to confirm first. The rest is Q5.
 
+**Status, Nov 28 (early morning): Q5 done on real Telegram** (`evidence/q5/README.md`). The account was secured
+first. Proved in both directions:
+- Telegram → phone, on screen.
+- Phone → Telegram: the card replaced an open read-back, so the stale Confirm was gone.
+- One record, three versions.
+
+Found and fixed: a "Don't use" decision read "Using not used… live prompts use it", in both the card and the phone.
+
 ### Q0 ★ · Link the speaker's Telegram
 - The phone's Team tab (P6) gets **"Get conflicts in Telegram"**. It shows a single-use link
   (`/start s_<token>`, 15 minutes), the same way as teammate invites.

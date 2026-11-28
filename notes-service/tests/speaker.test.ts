@@ -233,7 +233,7 @@ describe('Q2 decide in Telegram, with a read-back', () => {
     expect(t.now().text).toContain('Don’t use “paying customers this month” at all in this talk?')
     await t.press('k')
     expect(t.decisions().at(-1)).toMatchObject({ resolution: 'exclude', version: 3 })
-    await until('card', () => t.now().text.includes('✅ Using not used'))
+    await until('card', () => t.now().text.includes('✅ Not used in this talk, decided in Telegram.') && !t.now().text.includes('Using not used'))
   })
 })
 

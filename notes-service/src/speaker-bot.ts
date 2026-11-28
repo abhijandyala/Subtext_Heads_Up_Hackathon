@@ -229,8 +229,13 @@ export class SpeakerBot {
     }
     if (mode === 'view' && k.decision) {
       const dec = k.decision
-      lines.push(`✅ Using ${describe({ resolution: dec.resolution, option_index: dec.option_index ?? undefined, value: dec.value ?? undefined })}, decided ${dec.via === 'telegram' ? 'in Telegram' : 'on your phone'}.`)
-      lines.push(STATUS[dec.status] ?? dec.status)
+      const by = `decided ${dec.via === 'telegram' ? 'in Telegram' : 'on your phone'}`
+      lines.push(
+        dec.resolution === 'exclude'
+          ? `✅ Not used in this talk, ${by}.`
+          : `✅ Using ${describe({ resolution: dec.resolution, option_index: dec.option_index ?? undefined, value: dec.value ?? undefined })}, ${by}.`,
+      )
+      lines.push(dec.resolution === 'exclude' && dec.status === 'in_use' ? 'In use · live prompts leave it out' : (STATUS[dec.status] ?? dec.status))
       return out(lines.join('\n'), new InlineKeyboard().text('Change', data('c')))
     }
     if (mode === 'prompt') {
