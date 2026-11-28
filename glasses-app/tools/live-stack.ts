@@ -140,6 +140,10 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
       now,
       audioFrames: () => audioFrames,
       stop,
+      /** A dev command to the app (start, end, mic_fault_on, …). */
+      dev,
+      ownerToken: service.ownerToken,
+      notesUrl: `http://localhost:${PORTS.notes}`,
 
       /** Wait for an outline about the current material, after the model's extraction of `sources` sources. */
       async waitOutline(talkId: string, sources: number) {
@@ -163,14 +167,20 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
         return mate
       },
 
-      /** Vite (if not running) and the simulator with the app, wired to the proxy and the notes relay. */
-      async startSimulator(talkId: string, wearer: string) {
+      /**
+       * Vite (if not running) and the simulator with the app, wired to the proxy and the notes relay.
+       * `phoneSetup`: the app is set up like a real phone (a setup link with the laptop service and
+       * phone token), so it gets its own relay token and forwards the review (S5).
+       */
+      async startSimulator(talkId: string, wearer: string, o: { phoneSetup?: boolean } = {}) {
         if (!(await reachable(VITE))) {
           background('npx', ['vite', '--port', '5173', '--strictPort'], { cwd: ROOT, logFile: `${work}run/vite.log` })
           await waitFor('Vite', () => reachable(VITE), 30_000)
         }
-        const appToken = (await phone('POST', `/talks/${talkId}/app-token`)).app_token as string
-        const appUrl = `${VITE}/?${new URLSearchParams({ autostart: '0', gateway: `ws://localhost:${PORTS.proxy}/session`, notes: `ws://localhost:${PORTS.notes}/relay`, notes_token: appToken, talk: talkId, wearer })}`
+        const wiring: Record<string, string> = o.phoneSetup
+          ? { service: `http://localhost:${PORTS.notes}`, phone_token: service.ownerToken }
+          : { notes: `ws://localhost:${PORTS.notes}/relay`, notes_token: (await phone('POST', `/talks/${talkId}/app-token`)).app_token as string }
+        const appUrl = `${VITE}/?${new URLSearchParams({ autostart: '0', gateway: `ws://localhost:${PORTS.proxy}/session`, ...wiring, talk: talkId, wearer })}`
         const mic = opts.live ? (opts.mic ?? 'coreaudio:BuiltInMicrophoneDevice') : 'coreaudio:BlackHole2ch_UID'
         background('npx', ['evenhub-simulator', appUrl, '--automation-port', String(PORTS.sim), '--aid', mic], { cwd: ROOT, logFile: `${work}run/simulator.log` })
         await waitFor('the app in the simulator', async () => {

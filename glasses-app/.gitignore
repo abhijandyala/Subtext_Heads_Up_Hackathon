@@ -7,3 +7,4 @@ tools/fake-gateway/out
 tools/live-check-out
 tools/runs-check-out
 tools/s4-check-out
+tools/review-check-out

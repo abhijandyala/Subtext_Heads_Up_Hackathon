@@ -341,6 +341,7 @@ function injectStyles() {
     .ph-line { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; align-items: baseline; padding: 4px; border-radius: 8px; }
     .ph-line.gap { background: #3b2f12; }
     .ph-line.ph-here { outline: 1px solid #4ade80; }
+    .ph-unit.ph-here { border: 1px solid #4ade80; }
     .ph-who { color: #9a9a9a; font-size: 12px; }
     .ph-main button.ph-linkish { background: none; border: none; color: #86efac; padding: 0; justify-self: start; text-align: left; }
     .ph-main button.danger { border-color: #7f3b3b; color: #fca5a5; }

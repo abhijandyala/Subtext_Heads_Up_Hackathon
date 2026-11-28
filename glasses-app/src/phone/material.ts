@@ -207,8 +207,13 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
       }),
     ),
   )
-  // `?at=slide 5` opens the source at that part (links from the outline, P4).
-  if (at) main.querySelector(`[data-ref="${CSS.escape(at)}"]`)?.scrollIntoView({ block: 'start' })
+  // `?at=slide 5` opens the source at that part (links from the outline, P4, and the review, P8),
+  // and marks it, so the link visibly lands even when everything fits on one screen.
+  const target = at ? main.querySelector(`[data-ref="${CSS.escape(at)}"]`) : null
+  if (target) {
+    target.classList.add('ph-here')
+    target.scrollIntoView({ block: 'start' })
+  }
 }
 
 /** The sample deck or script (public/fixtures), through the same path as a picked file. */

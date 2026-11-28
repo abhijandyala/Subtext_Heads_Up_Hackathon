@@ -203,7 +203,16 @@ service (`evidence/s4/`).
 
 **Done when:** each of the three shows on the lens in a recorded run, in `evidence/s4/`.
 
-### S5 · The real review on the phone
+### S5 · The real review on the phone · ✓ done Nov 28
+**Result:** `npm run review-check` passes all 6 checks (`evidence/s5/`).
+- The app is set up like a real phone. The real `session_review` reaches notes-service through the
+  app and isn't simulated.
+- All 13 time links are transcript lines, and all 12 source links are the talk's sources.
+- The 3 s mic drop is a gap, and voices are `uncertain`.
+- On the phone: time links highlight the transcript line, slide links open the deck there (now
+  outlined: the one fix needed), "Not sure who" and "Audio missing" show, and there's no SIMULATED
+  banner.
+
 - The real `session_review` arrives over the session socket. The app already forwards it to the
   service, and P8 renders it.
 - **Check:**

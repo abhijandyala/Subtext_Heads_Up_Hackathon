@@ -43,7 +43,15 @@ takes about 4 minutes.
 - a handoff, then timing warnings, from the phone's plan
 - coverage for the whole team: the same point with and without a teammate giving the price
 
-It writes the results to `evidence/s4/`. All three checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
+It writes the results to `evidence/s4/`.
+
+`npm run review-check` (S5) records a session with a 3 s mic drop:
+- The app is set up like a real phone, so it forwards the review to notes-service.
+- The check confirms the stored review's time links, source links and gaps.
+- It then stays up so you can open the review on the phone screen (touch
+  `tools/review-check-out/stop` to finish).
+
+All four checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
 service on :8787 are untouched.
 
 ### Fake gateway (the simulated stand-in for the speech service)
