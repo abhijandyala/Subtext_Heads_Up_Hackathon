@@ -92,6 +92,14 @@ export class NotesRelay {
     else if (note.state === 'received') this.opts.store.setNoteState(note.note_id, 'pending', 'service')
   }
 
+  /** T14: a teammate is taking over. Sent now or not at all (an old "taking over" would mislead). */
+  handoff(sessionId: string, who: { name: string; presenter_id?: string | null }): boolean {
+    const conn = this.bySession.get(sessionId)
+    if (!conn || conn.ws.readyState !== conn.ws.OPEN) return false
+    this.send(conn, { type: 'teammate_handoff', session_id: sessionId, name: who.name, ...(who.presenter_id ? { presenter_id: who.presenter_id } : {}), sent_wall: new Date().toISOString() })
+    return true
+  }
+
   // ── connections ────────────────────────────────────────────────────────────
   private accept(ws: WebSocket) {
     const conn: Conn = { ws, sessionId: null, alive: true }

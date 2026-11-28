@@ -6,7 +6,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AdhvikToAbhi, TeammateNote } from '../src/contract/events'
+import type { AdhvikToAbhi, TeammateHandoff, TeammateNote } from '../src/contract/events'
+import { handoffCue } from '../src/session/handoff'
 import { SessionModel, type Change } from '../src/session/model'
 import { noteReport } from '../src/session/note-report'
 import { NotesClient } from '../src/transport/notes-client'
@@ -177,6 +178,28 @@ describe.skipIf(!haveService)('notes relay: app ↔ real notes-service (T5)', ()
     await until('ended', () => w.svc.store.getSession('s-1')?.state === 'ended')
     expect(w.state(id)).toBe('expired')
     expect(a.notes.state).toBe('off')
+  })
+
+  it('T14: a teammate’s /next reaches the app, and the lens status line says who is taking over', async () => {
+    const w = await world()
+    const a = app(w.svc.port)
+    const got: TeammateHandoff[] = []
+    a.notes.onHandoff(hd => {
+      got.push(hd)
+      a.apply(a.model.receive(handoffCue(hd, a.model.state, got.length).show, performance.now()))
+    })
+    a.model.start('s-1')
+    a.model.setLink('open') // the session socket, as main.ts reports it
+    a.notes.open('talk-demo', 's-1')
+    await until('relay open', () => a.notes.state === 'open')
+    w.tg.text(ADHVIK, '/next')
+    await until('handoff', () => got.length === 1)
+    expect(got[0]).toMatchObject({ type: 'teammate_handoff', session_id: 's-1', name: 'Adhvik' })
+    expect(a.model.view().status).toBe('Listening') // held: the lens changes only at a pause
+    a.adhvik({ type: 'pause_start', pause_id: 'pz-1', at_ms: 1000, turn_id: 1 })
+    expect(a.model.view().status).toBe('Adhvik is taking over')
+    a.apply(a.model.receive(handoffCue(got[0], a.model.state, 1).clear, performance.now()))
+    expect(a.model.view().status).not.toBe('Adhvik is taking over')
   })
 
   it('stops for good when the service refuses the token', async () => {

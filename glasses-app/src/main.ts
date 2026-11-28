@@ -18,6 +18,7 @@ import { loadConnection } from './phone/connection'
 import { Lens } from './lens/lens'
 import { SLOT_ORDER } from './lens/layout'
 import { SessionModel, type Change } from './session/model'
+import { handoffCue, HANDOFF_SHOW_MS, HANDOFF_WAIT_MS } from './session/handoff'
 import { noteReport } from './session/note-report'
 
 const params = new URLSearchParams(location.search)
@@ -173,6 +174,7 @@ gateway.onTeammateNote(n => {
 
 // ---- notes relay (section 2, T5) ------------------------------------------------
 let notes: NotesClient | null = null
+let handoffN = 0
 let lastNote = ''
 function attachNotes(client: NotesClient) {
   notes = client
@@ -188,6 +190,27 @@ function attachNotes(client: NotesClient) {
     apply(changes, at)
     // Forward to Adhvik so he can report note_spoken (contract). Never a fact.
     if (changes.some(c => c.type !== 'ignored')) forwardNote(n)
+  })
+  // T14: a teammate is taking over. The status line says so for 10 s (the same slot as the service's
+  // own "You're next"), and the speech service moves section timing to them.
+  client.onHandoff(hd => {
+    const at = performance.now()
+    push(`telegram handoff: ${hd.name} is taking over`)
+    const { cue_id, show, clear } = handoffCue(hd, session.state, ++handoffN)
+    apply(session.receive(show, at), at)
+    // Clear it HANDOFF_SHOW_MS after it reaches the lens, or drop it if no pause came in time.
+    const started = performance.now()
+    let shownAt: number | null = null
+    const watch = setInterval(() => {
+      const c = session.state.cues.find(x => x.cue_id === cue_id)
+      const now = performance.now()
+      if (c?.state === 'shown' && shownAt === null) shownAt = now
+      if (!c || c.state === 'cleared' || c.state === 'stale' || (shownAt !== null && now - shownAt >= HANDOFF_SHOW_MS) || (shownAt === null && now - started >= HANDOFF_WAIT_MS)) {
+        clearInterval(watch)
+        apply(session.receive(clear, now), now)
+      }
+    }, 500)
+    if (gateway.sessionId) gateway.send({ ...hd, msg_id: gateway.nextId(), session_id: gateway.sessionId })
   })
   client.onWithdrawn(w => {
     const at = performance.now()

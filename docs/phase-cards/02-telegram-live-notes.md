@@ -456,7 +456,17 @@ and the README links it.
 
 ## Stretch (only if T0–T13 are done)
 
-### T14 · Handoff signal from the bot
+### ✓ T14 · Handoff signal from the bot (done Nov 28)
+**Result:** `/next` from a paired teammate during a live talk.
+- notes-service relays `teammate_handoff` to the app, never queued.
+- The app shows "<name> is taking over" on the status line at the next pause, for 10 s, and forwards
+  it to the speech service. The service moves section timing to the teammate's section.
+- **Tests:**
+  - notes-service `relay.test.ts`: sent, not started, rate limit, glasses offline
+  - glasses-app `notes-relay.test.ts`: real notes-service → app → lens status
+  - speech-service `live.test.ts`: timing moves
+- The contract addition is in `docs/contract.md` §8b.
+
 A paired teammate sends `/next` (or presses "I'm taking over") when the talk order changes (PRD
 p.18). The service relays it to the app as a status-line handoff cue ("Adhvik is taking over").
 It also sends it to Adhvik, so his section timing follows. This needs a contract addition, so agree

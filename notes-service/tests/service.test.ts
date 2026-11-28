@@ -52,7 +52,7 @@ describe('notes-service boot', () => {
     expect(del).toHaveLength(1)
     expect(del[0].payload.drop_pending_updates).toBe(false)
     expect(tg.callsTo('setMyCommands')[0].payload).toMatchObject({ scope: { type: 'all_private_chats' } })
-    expect((tg.callsTo('setMyCommands')[0].payload.commands as Array<{ command: string }>).map(c => c.command)).toEqual(['start', 'status', 'withdraw', 'help', 'conflicts', 'stop'])
+    expect((tg.callsTo('setMyCommands')[0].payload.commands as Array<{ command: string }>).map(c => c.command)).toEqual(['start', 'status', 'withdraw', 'help', 'next', 'conflicts', 'stop'])
     await svc.stop()
     cleanups.pop()
     await boot()

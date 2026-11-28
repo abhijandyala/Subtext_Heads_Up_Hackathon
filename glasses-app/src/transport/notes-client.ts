@@ -11,7 +11,7 @@
 // - Reports made while the socket is down wait in order and go out after the
 //   next relay_ready.
 import { validateMessage } from '../contract/validate'
-import type { TeammateNote, TeammateNoteWithdrawn } from '../contract/events'
+import type { TeammateHandoff, TeammateNote, TeammateNoteWithdrawn } from '../contract/events'
 
 export type NotesState = 'off' | 'connecting' | 'open' | 'closed' | 'refused'
 export type NoteReport = 'delivered' | 'shown' | 'hidden' | 'spoken'
@@ -44,6 +44,7 @@ export class NotesClient {
   private queue: Array<Record<string, unknown>> = []
   private noteListeners = new Set<(n: TeammateNote) => void>()
   private withdrawListeners = new Set<(w: TeammateNoteWithdrawn & { reason?: string }) => void>()
+  private readonly handoffListeners = new Set<(h: TeammateHandoff) => void>()
   private stateListeners = new Set<(s: NotesState) => void>()
   private readonly log: (line: string) => void
 
@@ -60,6 +61,10 @@ export class NotesClient {
   }
   onWithdrawn(fn: (w: TeammateNoteWithdrawn & { reason?: string }) => void) {
     this.withdrawListeners.add(fn)
+  }
+  /** T14: a teammate says they're taking over. */
+  onHandoff(fn: (h: TeammateHandoff) => void) {
+    this.handoffListeners.add(fn)
   }
   onState(fn: (s: NotesState) => void) {
     this.stateListeners.add(fn)
@@ -157,6 +162,13 @@ export class NotesClient {
         if (check.message.session_id !== this.session?.sessionId) return
         const reason = typeof m.reason === 'string' ? m.reason : undefined
         for (const fn of this.withdrawListeners) fn({ ...check.message, ...(reason ? { reason } : {}) })
+        return
+      }
+      case 'teammate_handoff': {
+        const check = validateMessage(m)
+        if (!check.ok || check.message.type !== 'teammate_handoff') return this.log('[notes] bad teammate_handoff')
+        if (check.message.session_id !== this.session?.sessionId) return
+        for (const fn of this.handoffListeners) fn(check.message)
         return
       }
       default:

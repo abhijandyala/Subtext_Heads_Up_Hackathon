@@ -172,3 +172,41 @@ describe('notes relay', () => {
     expect(early.closed()?.code).toBe(4002)
   })
 })
+
+describe('T14: "I’m taking over" (/next)', () => {
+  it('reaches the glasses now, says so to the teammate, and isn’t a note', async () => {
+    const r = await ready()
+    // Before the talk: nothing to take over.
+    r.tg.text(ADHVIK, '/next')
+    await r.settle()
+    expect(r.tg.sent.at(-1)!.text).toBe(copy.notStarted('Pitch · Speaking cues'))
+
+    const app = await fakeApp(r.svc.port, TALK)
+    await until('ready', () => app.got.some(m => m.type === 'relay_ready'))
+    r.tg.text(ADHVIK, '/next')
+    await r.settle()
+    await until('handoff', () => app.got.some(m => m.type === 'teammate_handoff'))
+    const h = app.got.find(m => m.type === 'teammate_handoff')!
+    expect(h).toMatchObject({ v: 0, type: 'teammate_handoff', session_id: 's-1', name: 'Adhvik' })
+    expect(Date.parse(h.sent_wall as string)).not.toBeNaN()
+    expect(r.tg.sent.at(-1)!.text).toBe(copy.handoffSent('Abhi'))
+    expect(r.svc.store.listNotes('s-1')).toHaveLength(0) // not a note
+
+    // Again right away: not sent twice.
+    r.tg.text(ADHVIK, '/next')
+    await r.settle()
+    expect(r.tg.sent.at(-1)!.text).toBe(copy.handoffAgain('Abhi'))
+    expect(app.got.filter(m => m.type === 'teammate_handoff')).toHaveLength(1)
+  })
+
+  it('with the glasses disconnected, the teammate is told it didn’t arrive (never queued for later)', async () => {
+    const r = await ready()
+    const app = await fakeApp(r.svc.port, TALK)
+    await until('ready', () => app.got.some(m => m.type === 'relay_ready'))
+    app.close()
+    await until('gone', () => r.svc.health().apps === 0)
+    r.tg.text(ADHVIK, '/next')
+    await r.settle()
+    expect(r.tg.sent.at(-1)!.text).toBe(copy.handoffNotSent('Abhi'))
+  })
+})

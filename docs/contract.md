@@ -200,7 +200,13 @@ fake gateway's stand-in is on `ws://localhost:8786/prep`.
    - The rest share what's left by material length.
    - When team `sections` are exact outline titles (as the phone sends them), only exact titles assign
      owners.
-7. **`session_review`** comes on the session socket. The app forwards it to notes-service
+7. **`teammate_handoff`** (T14, Nov 28), app → service: `name`, `presenter_id?`, `sent_wall`.
+   - A paired teammate sent `/next` in Telegram.
+   - The service moves section timing to that presenter's next section. Without a presenter ID, it
+     moves to the next section that isn't the wearer's.
+   - The app shows "<name> is taking over" on the status line at the next pause, for 10 s.
+   - It is never a note and never a fact.
+8. **`session_review`** comes on the session socket. The app forwards it to notes-service
    (`PUT /sessions/:id/review`).
 
 ## 9. Changing the contract

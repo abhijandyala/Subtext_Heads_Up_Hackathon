@@ -22,6 +22,7 @@ export interface ReplayScript {
     | { at: number; note: { id: string; text: string; from: string; revision?: number } }
     | { at: number; tap: 'dismiss' | 'recall' }
     | { at: number; prep: PrepMessage }
+    | { at: number; handoff: { name: string; presenter_id?: string } }
   >
   /** Audio missing (frames never arrive) for these spans, in seconds. */
   gaps?: Array<{ from: number; to: number }>
@@ -115,6 +116,9 @@ export async function runReplay(
         const noteMsg: AbhiToAdhvik = { v: 0, type: 'teammate_note', msg_id: `rp-note-${ev.note.id}-${ev.note.revision ?? 1}`, session_id: start.session_id, note_id: ev.note.id, revision: ev.note.revision ?? 1, sender: { name: ev.note.from }, recipient_presenter_id: store.prepared.wearer_presenter_id ?? 'wearer', text: ev.note.text, sent_wall: new Date(t).toISOString() }
         notes.push({ t_ms: t, msg: noteMsg })
         inc(noteMsg)
+      } else if ('handoff' in ev) {
+        say(`${fmtMs(t)}  ← telegram  ${ev.handoff.name}: /next (taking over)`)
+        inc({ v: 0, type: 'teammate_handoff', msg_id: `rp-handoff-${t}`, session_id: start.session_id, name: ev.handoff.name, ...(ev.handoff.presenter_id ? { presenter_id: ev.handoff.presenter_id } : {}), sent_wall: new Date(t).toISOString() })
       } else if ('tap' in ev) {
         const cue = [...session.cueHistory].reverse().find(c => c.slot === 'main' && c.shown_pause && (ev.tap === 'recall' || !c.cleared))
         say(`${fmtMs(t)}  ← wearer   ${ev.tap === 'dismiss' ? 'single tap' : 'double tap'}${cue ? ` on ${cue.cue_id}` : ''}`)

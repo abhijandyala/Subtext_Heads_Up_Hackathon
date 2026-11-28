@@ -20,6 +20,7 @@ const REQUIRED: Record<MessageType, Spec> = {
   ui_feedback: { ...SESSION, cue_id: 'string', action: 'string', at_ms: 'number' },
   teammate_note: { ...SESSION, note_id: 'string', revision: 'number', sender: 'object', recipient_presenter_id: 'string', text: 'string', sent_wall: 'string' },
   teammate_note_withdrawn: { ...SESSION, note_id: 'string' },
+  teammate_handoff: { ...SESSION, name: 'string', sent_wall: 'string' },
   session_end: { ...SESSION, ended_wall: 'string', at_ms: 'number' },
   // Adhvik → Abhi
   prep_result: { talk_id: 'string', basis: 'array', sections: 'array', unreadable: 'array' },

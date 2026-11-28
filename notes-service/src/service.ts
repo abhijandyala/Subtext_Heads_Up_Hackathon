@@ -95,6 +95,7 @@ export async function startService(
         cards?.update(note.note_id)
       },
       card: note => ({ text: cardText(note, cards!.facts(note)), buttons: cardButtons(note) }),
+      onHandoff: (sessionId, who) => relay?.handoff(sessionId, who) ?? false,
       cardSent: (note, text) => {
         opts.timing?.({ kind: 'card_sent', note_id: note.note_id, at: Date.now() })
         cards?.sentNow(note, text)

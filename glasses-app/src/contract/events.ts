@@ -169,6 +169,19 @@ export interface TeammateNote extends Base<'teammate_note'> {
   sent_wall: string
 }
 
+/**
+ * T14 (added Nov 28): a paired teammate said in Telegram that they're taking over (`/next`). The
+ * service moves section timing to their next section; the lens shows "Adhvik is taking over".
+ */
+export interface TeammateHandoff extends Base<'teammate_handoff'> {
+  session_id: string
+  /** The teammate's name, as on the lens. */
+  name: string
+  /** Their presenter ID, when the talk lists them as a presenter. */
+  presenter_id?: string
+  sent_wall: string
+}
+
 export interface TeammateNoteWithdrawn extends Base<'teammate_note_withdrawn'> {
   session_id: string
   note_id: string
@@ -192,6 +205,7 @@ export type AbhiToAdhvik =
   | UiFeedback
   | TeammateNote
   | TeammateNoteWithdrawn
+  | TeammateHandoff
   | SessionEnd
 
 // ---------------------------------------------------------------------------

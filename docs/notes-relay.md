@@ -54,6 +54,7 @@ Reports made while the socket is down are queued in order and sent after the nex
 | `relay_ready` | `session_id`, `talk_id` | Hello accepted. Queued reports may now be sent. |
 | `teammate_note` | **exactly the contract's shape:** `session_id`, `note_id`, `revision`, `sender {name}`, `recipient_presenter_id`, `text`, `sent_wall` | A note or a new revision. `SessionModel.receiveNote` takes it as is. |
 | `teammate_note_withdrawn` | `session_id`, `note_id`, `reason?: 'expired'` | Take it off the lens, or never show it. |
+| `teammate_handoff` | **the contract's shape:** `session_id`, `name`, `presenter_id?`, `sent_wall` | T14: a paired teammate sent `/next`. The status line says "<name> is taking over" at the next pause, and the app forwards it to the speech service. It's sent only while the app is connected, and never queued (an old "taking over" would mislead). |
 | `relay_error` | `reason` | Refused. The socket closes and the app does **not** reconnect. |
 
 Close codes for refusals:

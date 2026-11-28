@@ -97,6 +97,19 @@ describe('AI timeout (PRD p.22)', () => {
   })
 })
 
+describe('T14: a teammate takes over from Telegram', () => {
+  it('section timing moves to their section; without a presenter ID, to the next one that isn’t the wearer’s', async () => {
+    const base = loadScript(fileURLToPath(new URL('../fixtures/runs/run-a.json', import.meta.url)))
+    const named = await runReplay({ ...base, events: [{ at: 6, handoff: { name: 'Adhvik', presenter_id: 'p-adhvik' } }] })
+    const ask = (named.session as unknown as { prepared: Prepared }).prepared.sections.find(x => x.presenter_id === 'p-adhvik')!
+    expect(named.session.handoffs).toEqual([{ name: 'Adhvik', at_ms: expect.any(Number), section_id: ask.section_id }])
+    expect(named.session.log.some(l => l.includes(`[handoff] Adhvik is taking over at "${ask.title}"`))).toBe(true)
+    const unnamed = await runReplay({ ...base, events: [{ at: 6, handoff: { name: 'Sam' } }] })
+    expect(unnamed.session.handoffs[0].section_id).toBe(ask.section_id) // the only section not the wearer's
+    for (const { msg } of named.out) expect(validateMessage(msg).ok).toBe(true)
+  })
+})
+
 describe('a dropped socket that comes back with all its audio', () => {
   it('is not reported as missing audio; a drop with nothing after it, or a real hole, is', async () => {
     const r = await run('run-a')

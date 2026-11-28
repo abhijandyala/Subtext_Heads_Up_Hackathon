@@ -317,6 +317,11 @@ Tests: `tests/speaker.test.ts`, on the fake Telegram.
 - `/status`: the talk, the recipient and the name on the lens. The note list arrives in T6.
 - `/withdraw`: see T7.
 - `/conflicts`, `/stop`: for a linked speaker (section 4, above). Anyone else gets "unknown command".
+- `/next` (T14), from a paired teammate during a live talk:
+  - The presenter's glasses say "<name> is taking over" at their next pause, and section timing moves
+    to that teammate's section.
+  - It's sent only if the glasses are connected; the teammate is told either way.
+  - Once per 20 s per teammate.
 - A message from someone unpaired: "You're not paired with a talk yet".
 - A message from a paired teammate: a note during a live session, otherwise "hasn't started yet" or
   "has ended" (T3).

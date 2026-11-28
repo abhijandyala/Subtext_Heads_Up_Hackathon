@@ -256,6 +256,8 @@ export class LiveSession {
       case 'teammate_note_withdrawn':
         this.notes.delete(msg.note_id)
         return
+      case 'teammate_handoff':
+        return this.onHandoff(msg.name, msg.presenter_id)
       case 'session_end':
         void this.end()
         return
@@ -669,6 +671,24 @@ export class LiveSession {
 
   private wearer(): string {
     return this.prepared.wearer_presenter_id ?? 'wearer'
+  }
+
+  /**
+   * T14: a teammate says in Telegram that they're taking over. Section timing moves to their next
+   * section (from the current one on), or, if we don't know which presenter they are, to the next
+   * section that isn't the wearer's. The app shows "<name> is taking over" itself.
+   */
+  readonly handoffs: Array<{ name: string; at_ms: number; section_id: string | null }> = []
+  private onHandoff(name: string, presenterId?: string) {
+    const secs = this.prepared.sections
+    const target = presenterId
+      ? secs.find(s => s.order >= this.currentSection && s.presenter_id === presenterId)
+      : secs.find(s => s.order > this.currentSection && !this.isWearerSection(s))
+    this.handoffs.push({ name, at_ms: this.audioMs, section_id: target?.section_id ?? null })
+    if (!target) return this.note(`[handoff] ${name} is taking over (no section of theirs ahead: timing unchanged)`)
+    this.currentSection = target.order
+    this.note(`[handoff] ${name} is taking over at "${target.title}"`)
+    this.plan()
   }
 
   private isWearerSection(s: Section | undefined): boolean {

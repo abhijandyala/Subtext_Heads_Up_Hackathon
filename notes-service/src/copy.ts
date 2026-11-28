@@ -6,6 +6,7 @@ export const COMMANDS = [
   { command: 'status', description: 'Which talk your notes go to' },
   { command: 'withdraw', description: 'Take back a note (reply to it)' },
   { command: 'help', description: 'How notes reach the presenter' },
+  { command: 'next', description: 'Tell the presenter you’re taking over' },
   { command: 'conflicts', description: 'Speakers: facts to settle before the talk' },
   { command: 'stop', description: 'Speakers: stop getting conflict cards' },
 ] as const
@@ -75,6 +76,9 @@ export const copy = {
   notStarted: (title: string) => `“${title}” hasn’t started yet. Send your note once the presenter starts.`,
   unpaired: (title: string) => `The presenter removed you from “${title}”, so your notes won’t reach them any more. Thanks for helping!`,
   notPaired: 'You’re not paired with a talk yet. Open the invite link the presenter sent you.',
+  handoffSent: (r: string) => `Told ${r}’s glasses you’re taking over.`,
+  handoffNotSent: (r: string) => `${r}’s glasses aren’t connected right now, so they didn’t get it. Tell them out loud.`,
+  handoffAgain: (r: string) => `${r} was just told. Send /next again in a few seconds if it changed.`,
   statusNotPaired: 'You’re not paired with a talk. Open an invite link from the presenter to pair.',
   withdrawNothing: 'You have no open notes to withdraw.',
   textOnly: 'Text only for now: send your note as a message.',
@@ -83,6 +87,7 @@ export const copy = {
     '1. Open the invite link from the presenter and press Join.\n' +
     '2. During the talk, send a short message, for example “Mention the pilot”.\n' +
     '3. It shows on their glasses with your name at their next pause. I’ll tell you when it’s shown.\n\n' +
+    'Taking over the talk? Send /next and their glasses say so.\n\n' +
     'Edit your message to correct the note. To take it back, press Withdraw or reply /withdraw to it. ' +
     'Deleting the message in Telegram does not remove it: Telegram doesn’t tell bots about deletions.',
 } as const

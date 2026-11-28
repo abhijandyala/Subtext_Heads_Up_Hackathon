@@ -20,9 +20,13 @@ export interface BotHooks {
   card(note: Note): { text: string; buttons?: InlineKeyboard }
   /** The card was sent: remember it and catch up with anything that happened meanwhile. */
   cardSent(note: Note, text: string): void
+  /** T14: a paired teammate is taking over. True if the presenter's glasses got it. */
+  onHandoff?(sessionId: string, who: { name: string; presenter_id: string | null }): boolean
 }
 
 const NO_HOOKS: BotHooks = { onNote: () => {}, onChange: () => {}, card: () => ({ text: '' }), cardSent: () => {} }
+/** One "taking over" per teammate per this long. */
+export const HANDOFF_EVERY_MS = 20_000
 
 export const ALLOWED_UPDATES = ['message', 'edited_message', 'callback_query', 'my_chat_member'] as const
 const TOKEN = '([A-Za-z0-9_-]{1,64})'
@@ -95,6 +99,27 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
   })
 
   dm.command('help', ctx => ctx.reply(copy.help))
+
+  // T14: "I'm taking over" (/next). Never a note and never a fact: just who is speaking now.
+  const lastHandoff = new Map<number, number>()
+  dm.command('next', async ctx => {
+    const paired = store.activePairing(ctx.from.id)
+    if (!paired) return void (await ctx.reply(copy.notPaired))
+    const recipient = store.getPresenter(paired.recipient_presenter_id)?.name ?? 'the presenter'
+    const title = store.getTalk(paired.talk_id)?.title ?? 'The talk'
+    const session = store.liveSession(paired.talk_id)
+    if (!session) return void (await ctx.reply(store.lastSession(paired.talk_id)?.state === 'ended' ? copy.ended(title) : copy.notStarted(title)))
+    const now = Date.now()
+    if (now - (lastHandoff.get(ctx.from.id) ?? 0) < HANDOFF_EVERY_MS) return void (await ctx.reply(copy.handoffAgain(recipient)))
+    lastHandoff.set(ctx.from.id, now)
+    // Their presenter ID: the one their invite named, or a presenter of this talk with their name.
+    const invite = paired.invite_token ? store.getInvite(paired.invite_token) : undefined
+    const byName = store.listPresenters(paired.talk_id).find(p => p.name.toLowerCase() === paired.display_name.toLowerCase())
+    const presenter_id = invite?.sender_presenter_id ?? byName?.presenter_id ?? null
+    const sent = hooks.onHandoff?.(session.session_id, { name: paired.display_name, presenter_id }) ?? false
+    log(`[handoff] user ${ctx.from.id} taking over in ${session.session_id}: ${sent ? 'sent' : 'glasses not connected'}`)
+    await ctx.reply(sent ? copy.handoffSent(recipient) : copy.handoffNotSent(recipient))
+  })
   dm.command('status', ctx => ctx.reply(statusText(ctx.from.id) ?? copy.statusNotPaired)) // T6 adds the notes
 
   // T7: withdraw by reply (to the note or to its card), or the sender's latest open note.
