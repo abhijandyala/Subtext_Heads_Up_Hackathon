@@ -23,7 +23,13 @@ try {
   if (!store.getTalk(a.talk)) throw new Error(`talk ${a.talk} doesn't exist: run \`npm run dev\` once (it seeds talk-demo)`)
   const token = randomBytes(24).toString('base64url')
   const expires = store.issueAppToken(token, a.talk, APP_TOKEN_TTL_MS)
+  // Section 3: the phone screen in the same page connects to this service too (owner token).
+  const owner = config.ownerToken ?? store.getKv('owner_token')
   const params = new URLSearchParams({ notes: `ws://localhost:${config.port}/relay`, notes_token: token, talk: a.talk, wearer: a.wearer })
+  if (owner) {
+    params.set('service', `http://localhost:${config.port}`)
+    params.set('phone_token', owner)
+  }
   if (a.gateway) params.set('gateway', a.gateway)
   console.log(`${a.vite}/?${params}`)
   console.error(`(relay token for ${a.talk}, valid until ${new Date(expires).toLocaleTimeString()})`)

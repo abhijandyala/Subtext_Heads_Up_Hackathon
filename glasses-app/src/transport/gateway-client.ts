@@ -53,6 +53,7 @@ export class GatewayClient {
   private noteListeners = new Set<Listener<TeammateNote>>()
   private stateListeners = new Set<Listener<ConnectionState>>()
   private devListeners = new Set<Listener<DevCommand>>()
+  private devRouteListeners = new Set<Listener<string>>()
   private readonly log: (line: string) => void
 
   constructor(
@@ -235,6 +236,12 @@ export class GatewayClient {
     return () => void this.devListeners.delete(cb)
   }
 
+  /** Dev-only: the fake gateway asks the phone screen to show a route (section 3 screenshots). */
+  onDevRoute(cb: Listener<string>) {
+    this.devRouteListeners.add(cb)
+    return () => void this.devRouteListeners.delete(cb)
+  }
+
   onState(cb: Listener<ConnectionState>) {
     this.stateListeners.add(cb)
     return () => void this.stateListeners.delete(cb)
@@ -259,6 +266,11 @@ export class GatewayClient {
     if ((parsed as { type?: unknown })?.type === 'dev') {
       const cmd = (parsed as { cmd?: unknown }).cmd as DevCommand
       if (!this.opts.acceptDevCommands) return this.log('[gateway] dev command not accepted on this socket')
+      // Section 3 evidence: `route:#/talk/x` moves the phone screen (fake gateway only).
+      if (typeof cmd === 'string' && /^route:#\/[\w/%.:-]*$/.test(cmd)) {
+        for (const cb of this.devRouteListeners) cb((cmd as string).slice(6))
+        return
+      }
       if (!DEV_COMMANDS.includes(cmd)) return this.log(`[gateway] unknown dev command ${String(cmd)}`)
       for (const cb of this.devListeners) cb(cmd)
       return

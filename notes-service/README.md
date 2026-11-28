@@ -19,13 +19,14 @@ cd notes-service
 npm install
 npm run dev            # dev bot (.env)
 npm run demo           # demo bot (.env.demo)
-npm test               # 103 tests, fake Bot API, no network
+npm test               # 115 tests, fake Bot API, no network
 npm run typecheck
 npm run secret-scan    # no token-shaped string anywhere git can see; .env files ignored
 npm run invite -- [--to abhi] [--name Adhvik] [--minutes 15]
                        # dev stand-in for the phone: a single-use invite link + a terminal QR code (demo talk by default)
 npm run app-url        # the glasses-app URL for the simulator, with a fresh per-talk relay token (12 h)
 npm run owner-token    # the phone's API token (Authorization: Bearer …); treat it like a password
+npm run phone-setup    # section 3: a link + QR that connects a phone to this laptop (--local: simulator/browser)
 ```
 `GET http://127.0.0.1:8790/health` returns:
 - the bot username, polling state and last update time
@@ -234,7 +235,33 @@ CORS is allowed only for `NOTES_CORS_ORIGINS`, which defaults to the Vite dev se
 | `DELETE /talks/:id/teammates/:user` | end the pairing and tell the teammate politely |
 | `POST /talks/:id/app-token` | `{app_token, expires_at}` for the glasses app's relay |
 | `GET /sessions/:id/notes` | every note with its full text, revisions and delivery log |
-| `DELETE /sessions/:id` | delete an ended session's notes (409 while live) |
+| `DELETE /sessions/:id` | delete an ended session's notes and review (409 while live) |
+
+**Section 3 (P1): the talk itself.** Material arrives as text units, because the phone extracts them
+and files never leave the device. Every source revision is kept. Decisions are versioned.
+
+| Route | Does |
+|---|---|
+| `GET /talks` | every talk, with presenters and source count |
+| `PUT /talks/:id` adds `time_limit_s?`, `wearer_presenter_id?`, `presenters[].sections?` | the plan; relayed as `talk_upsert` |
+| `POST /talks/:id/sources` `{source_id?, name, format: pdf\|text\|pptx\|docx, units:[{ref, kind, text, readable}]}` | a new source, or a **new revision** of the same `source_id` (up to 4 MB) |
+| `GET /talks/:id/sources` · `GET …/sources/:sid` | list (units, unreadable count, preview) · one source's current units |
+| `PATCH …/sources/:sid` `{name}` · `DELETE …/sources/:sid` | rename · stop using it (relayed as `source_remove`) |
+| `GET /talks/:id/prep` | the latest prep result and conflicts **that match the current material**, plus decisions with status `saved \| sent \| in_use \| replaced`, and `assistant: connected \| offline \| off` |
+| `POST /talks/:id/corrections` `{conflict_id \| point_id, resolution, option_index?, value?, version}` | a decision. `version` = how many decisions you saw; **409 + `latest`** if someone decided meanwhile |
+| `GET /sessions/:id/review` · `PUT …/review` | the stored `session_review` (`{pending: true}` until it arrives) · the app forwards one |
+| `POST /probe` · `GET /probe` | the phone's WebView check report (P0) |
+
+**The prep link** (`src/prep.ts`) relays to Adhvik's prep endpoint, `NOTES_PREP_URL`. It defaults to the
+fake gateway's `ws://localhost:8787/prep`, and `off` disables it.
+- It replays each talk on every reconnect, with stable message IDs (`docs/contract.md` §8b).
+- `/health` shows `assistant: connected | offline | off`. It's readable from the phone page (CORS).
+- That module is the only code that builds prep messages. Nothing a teammate can reach imports it,
+  and `tests/security.test.ts` checks this.
+
+**Connecting a phone:** `npm run phone-setup` prints a link and a QR code for a phone on the same Wi-Fi,
+and the environment both servers need. `--local` gives a link for the simulator or a browser on this
+laptop. The link holds the phone token, and the page removes it from the address bar on open.
 
 Until section 3 creates talks, the service seeds **`talk-demo` "Speaking cues · pitch"** with Abhi
 (`p-abhi`, wearing the G2) and Adhvik (`p-adhvik`). That's the glasses app's default talk.

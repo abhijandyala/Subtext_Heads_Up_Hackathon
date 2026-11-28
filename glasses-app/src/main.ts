@@ -13,6 +13,7 @@ import { AudioSession } from './audio/audio-session'
 import { rmsDbfs } from './audio/pcm'
 import { FaultInjectingBridge } from './dev/fault-bridge'
 import { mountDevPanel } from './app/dev-panel'
+import { mountPhone } from './phone/phone'
 import { Lens } from './lens/lens'
 import { SLOT_ORDER } from './lens/layout'
 import { SessionModel, type Change } from './session/model'
@@ -113,7 +114,9 @@ function describe(m: AdhvikToAbhi): string {
 }
 
 // ---- phone dev panel -----------------------------------------------------------
-const panel = mountDevPanel(document.getElementById('app')!, {
+// Section 3: the phone screens. The dev panel stays, folded under "Developer".
+void mountPhone(document.getElementById('phone')!, { host: bridge, glassesTalkId: TALK_ID })
+const panel = mountDevPanel(document.getElementById('dev')!, {
   onStart: source => void start(source),
   onEnd: () => void end(),
   onMicFault: active => setMicFault(active),
@@ -189,6 +192,7 @@ lens.onWrite((slot, text) => {
   gateway.sendDevReport('dev_lens', { session_id: gateway.sessionId, shown, focus: session.view().focus })
 })
 gateway.onDevCommand(cmd => handleDev(cmd))
+gateway.onDevRoute(hash => (location.hash = hash))
 
 // Gestures (G13–G15). Tap hides the focused line (AI cue first, then the
 // teammate line). Double tap recalls during a session and opens Even's exit

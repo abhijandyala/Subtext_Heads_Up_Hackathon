@@ -8,6 +8,15 @@
   "entrypoint": "index.html",
   "permissions": [
     {
+      "name": "network",
+      "desc": "Connects to the speaker's own laptop service (talk material, teammate notes) and the assistant service during a talk.",
+      "whitelist": [
+        "http://localhost:8790",
+        "ws://localhost:8790",
+        "ws://localhost:8787"
+      ]
+    },
+    {
       "name": "g2-microphone",
       "desc": "Listens during an active talk so the app can tell when you pause and what you have already said."
     },
@@ -16,5 +25,7 @@
       "desc": "Optional: use the phone's microphone instead of the glasses in a loud room."
     }
   ],
-  "supported_languages": ["en"]
+  "supported_languages": [
+    "en"
+  ]
 }

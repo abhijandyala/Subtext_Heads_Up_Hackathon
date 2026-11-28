@@ -15,6 +15,7 @@ import { takeLock } from './lock.ts'
 import { Poller, type PollState } from './poller.ts'
 import { NotesRelay, RELAY_PATH } from './relay.ts'
 import { Store, type Note } from './store.ts'
+import { PrepLink, type AssistantState } from './prep.ts'
 
 export interface Service {
   bot: Bot
@@ -22,6 +23,8 @@ export interface Service {
   poller: Poller
   relay: NotesRelay
   cards: CardUpdater
+  /** Section 3: the link to Adhvik's prep endpoint. */
+  prep: PrepLink
   /** Expire notes that waited too long (T8); runs on a timer, callable from tests. */
   expireStale(now?: number): number
   /** The speaker's phone presents this on the HTTP API (never logged). */
@@ -42,6 +45,8 @@ export interface Health {
   /** "offline" while polling or card edits fail for network reasons (T8). */
   telegram: 'ok' | 'offline'
   card_edits_queued: number
+  /** Section 3: Adhvik's prep endpoint ('off' when none is configured). */
+  assistant: AssistantState
   error: string | null
 }
 
@@ -67,6 +72,7 @@ export async function startService(
   let relayForCleanup: NotesRelay | undefined
   let cardsForCleanup: CardUpdater | undefined
   let sweepForCleanup: ReturnType<typeof setInterval> | undefined
+  let prepForCleanup: PrepLink | undefined
   try {
     store = new Store(config.dbPath)
     const db = store
@@ -167,14 +173,19 @@ export async function startService(
       apps: notesRelay.connected,
       telegram: poller.state === 'retrying' || cardUpdater.offline ? 'offline' : 'ok',
       card_edits_queued: cardUpdater.queued,
+      assistant: prepLink.state,
       error: poller.lastError,
     })
+    const prepLink = new PrepLink(config.prepUrl ?? null, db, log)
+    prepForCleanup = prepLink
+    prepLink.start()
     const handleApi = phoneApi({
+      prep: prepLink,
       store: db,
       api: bot.api,
       ownerToken,
       botUsername: () => bot.botInfo.username ?? '',
-      corsOrigins: config.corsOrigins ?? ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      corsOrigins: config.corsOrigins ?? DEFAULT_CORS,
       log,
     })
     server = createServer((req, res) => {
@@ -184,6 +195,9 @@ export async function startService(
     })
     const plain = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => {
       if (req.method === 'GET' && req.url?.split('?')[0] === '/health') {
+        // Open and secret-free, so the phone screen may read it too (section 3 P0).
+        const origin = req.headers.origin
+        if (origin && (config.corsOrigins ?? DEFAULT_CORS).includes(origin)) res.setHeader('access-control-allow-origin', origin)
         const h = health()
         res.writeHead(h.ok ? 200 : 503, { 'content-type': 'application/json' }).end(JSON.stringify(h))
       } else if (req.method === 'GET' && req.url?.split('?')[0] === '/') {
@@ -206,6 +220,7 @@ export async function startService(
       poller,
       relay: notesRelay,
       cards: cardUpdater,
+      prep: prepLink,
       expireStale,
       ownerToken,
       port,
@@ -213,6 +228,7 @@ export async function startService(
       async stop() {
         clearInterval(sweep)
         cardUpdater.stop()
+        prepLink.stop()
         await poller.stop()
         await notesRelay.close()
         await new Promise<void>(resolve => srv.close(() => resolve()))
@@ -223,6 +239,7 @@ export async function startService(
   } catch (err) {
     clearInterval(sweepForCleanup)
     cardsForCleanup?.stop()
+    prepForCleanup?.stop()
     await relayForCleanup?.close()
     server?.close()
     store?.close()
@@ -230,6 +247,8 @@ export async function startService(
     throw err
   }
 }
+
+const DEFAULT_CORS = ['http://localhost:5173', 'http://127.0.0.1:5173']
 
 /** Commands and profile text live in the repo; they're only re-sent when they change. */
 async function syncProfile(bot: Bot, store: Store, log: (line: string) => void) {
@@ -250,6 +269,7 @@ export const DEMO_TALK = {
     { presenter_id: 'p-abhi', name: 'Abhi', wears_glasses: true },
     { presenter_id: 'p-adhvik', name: 'Adhvik', wears_glasses: false },
   ],
+  wearer: 'p-abhi',
 }
 
 function seedDemoTalk(store: Store, log: (line: string) => void) {
@@ -257,6 +277,7 @@ function seedDemoTalk(store: Store, log: (line: string) => void) {
   store.tx(() => {
     store.upsertTalk(DEMO_TALK.talk_id, DEMO_TALK.title)
     for (const p of DEMO_TALK.presenters) store.upsertPresenter({ ...p, talk_id: DEMO_TALK.talk_id })
+    store.setTalkPlan(DEMO_TALK.talk_id, { time_limit_s: null, wearer_presenter_id: DEMO_TALK.wearer })
   })
   log(`[service] seeded the demo talk "${DEMO_TALK.title}" (${DEMO_TALK.talk_id})`)
 }

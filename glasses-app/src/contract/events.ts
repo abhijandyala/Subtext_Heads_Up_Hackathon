@@ -100,6 +100,8 @@ export interface CorrectionConfirmed extends Base<'correction_confirmed'> {
   correction_id: string
   /** Set when resolving a conflict Adhvik reported. */
   conflict_id?: string
+  /** PROPOSED (section 3, P4): a correction to one point of the outline instead of a conflict. */
+  point_id?: string
   resolution: 'use_option' | 'custom_value' | 'exclude'
   /** For use_option: which of the conflict's options. */
   option_index?: number
@@ -204,6 +206,11 @@ export interface PrepResult extends Base<'prep_result'> {
     points: Array<{ point_id: string; summary: string; details: string[]; sources: SourceRef[] }>
   }>
   unreadable: SourceRef[]
+  /** PROPOSED (section 3, P5): the correction_ids this result already applies, so the
+   *  phone can show "in use" (brief p.1: "Show when that correction takes effect"). */
+  applied_corrections?: string[]
+  /** True when produced by a fake service; the phone labels it "simulated". */
+  simulated?: boolean
 }
 
 /** Prep: facts that disagree across active sources (e.g. 13 vs 30 customers). */
@@ -216,6 +223,8 @@ export interface ConflictsReport extends Base<'conflicts'> {
     subject: string
     options: Array<{ value: string; source: SourceRef }>
   }>
+  /** True when produced by a fake service; the phone labels it "simulated". */
+  simulated?: boolean
 }
 
 /** Live: ~1 s of silence after meaningful speech. Owned entirely by Adhvik.
@@ -313,6 +322,8 @@ export interface SessionReview extends Base<'session_review'> {
     open_questions: ReviewItem[]
     missed_points: ReviewItem[]
   }
+  /** True when produced by a fake service; the phone labels it "simulated". */
+  simulated?: boolean
 }
 
 export interface ReviewItem {

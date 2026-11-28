@@ -107,11 +107,23 @@ describe('T9 names and the fact boundary', () => {
   })
 
   it('the service has no path from a teammate to facts, sources or corrections', () => {
+    // Section 3 relays the SPEAKER's prep (owner-token API only) through src/prep.ts.
+    // That one module may build prep messages. Nothing a teammate can reach may build
+    // them or import it, and nothing anywhere builds cues.
     const dir = new URL('../src/', import.meta.url).pathname
-    const code = readdirSync(dir).map(f => readFileSync(dir + f, 'utf8')).join('\n')
-    for (const forbidden of ['correction_confirmed', 'source_upsert', 'source_remove', 'talk_upsert', 'cue_show', 'cue_update', 'prep_result', 'conflicts']) {
-      expect(code, forbidden).not.toContain(`'${forbidden}'`)
+    const files = readdirSync(dir).filter(f => f.endsWith('.ts'))
+    expect(files).toContain('prep.ts')
+    for (const f of files.filter(f => f !== 'prep.ts')) {
+      const code = readFileSync(dir + f, 'utf8')
+      // Outgoing writes only: storing what Adhvik returns (prep_result, conflicts) is fine.
+      for (const forbidden of ['correction_confirmed', 'source_upsert', 'source_remove', 'talk_upsert', 'cue_show', 'cue_update']) {
+        expect(code, `${f}: ${forbidden}`).not.toContain(`'${forbidden}'`)
+      }
     }
+    for (const f of ['bot.ts', 'relay.ts', 'pairing.ts', 'cards.ts', 'copy.ts', 'poller.ts']) {
+      expect(readFileSync(dir + f, 'utf8'), `${f} must not reach the prep path`).not.toMatch(/from '\.\/(prep|api)\.ts'/)
+    }
+    expect(readFileSync(dir + 'prep.ts', 'utf8')).not.toMatch(/'cue_(show|update|clear)'/)
   })
 
   it('the relay only ever sends attributed notes, withdrawals and its own handshake', async () => {

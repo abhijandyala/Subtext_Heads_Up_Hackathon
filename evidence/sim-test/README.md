@@ -1,6 +1,6 @@
 # Simulator evidence (`npm run sim-test`)
 
-Run 2026-11-27T03:40:34.692Z · commit `93f37a4` · Even Hub SDK 0.0.16 · simulator 0.9.5 · 118 s, unattended.
+Run 2026-11-28T03:10:14.165Z · commit `ef8e256` · Even Hub SDK 0.0.16 · simulator 0.9.5 · 118 s, unattended.
 
 The real app runs in Even's official simulator. A fake gateway stands in for the AI service and plays
 scripted messages; every message it sends is marked simulated, and the lens shows `SIM`. Gestures are

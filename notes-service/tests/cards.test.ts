@@ -55,7 +55,7 @@ describe('T6 status card', () => {
     await waitCard(r, n, 'Abhi said it.')
     expect(card(r, n)).toBe('Abhi said it.') // final: no correction hint
     expect(r.tg.buttons(ADHVIK.id, n.card)).toEqual([]) // and no Withdraw
-    expect(r.tg.reactions.get(`${ADHVIK.id}:${n.msg}`)).toBe('🫡')
+    await until('🫡 reaction', () => r.tg.reactions.get(`${ADHVIK.id}:${n.msg}`) === '🫡') // set right after the card edit
     expect(r.tg.sent).toHaveLength(1) // one card, only ever edited
   })
 

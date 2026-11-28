@@ -2,7 +2,7 @@
 [gw] app connected
 [gw] DEV end → 1 app(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfolsu-rv55 started (talk talk-demo, mic glasses)
+[gw] session s-mwzu1fpu-syxk started (talk talk-demo, mic glasses)
 [gw] input tap (temple_r)
 [gw] input double_tap (temple_r)
 [gw] input swipe_up (unknown)
@@ -22,208 +22,216 @@
 [gw] input long_press (unknown)
 [gw] input long_release (unknown)
 [gw] DEV end → 1 app(s)
-[gw] + 12476ms ← session_end 
-[gw] session s-mwyfolsu-rv55 ended. frames=123 audio=12.3s timeline=12.5s lead-in=201ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 12470ms vs audio timeline 12501ms → diff -31ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfolsu-rv55.wav
+[gw] + 12390ms ← session_end 
+[gw] session s-mwzu1fpu-syxk ended. frames=118 audio=11.8s timeline=12.4s lead-in=587ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 12356ms vs audio timeline 12387ms → diff -31ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu1fpu-syxk.wav
+[gw]   review (simulated, 0 transcript lines) → 0 prep link(s)
 [gw] DEV end → 1 app(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfow3y-jzgx started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 01-first-customer (r1-mwyfowff, speed ×1): 48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said.
-[gw] +  3057ms → transcript_update "We signed our first customer in"
-[gw] +  3307ms → cue_show "First customer · 48 hours"
-[gw] +  3606ms   EXPECT PASS {"cue":null}  (Cue is held: still speaking.)
-[gw] +  4006ms → pause_start
-[gw] +  4306ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours"}
-[gw] +  4806ms → pause_end
-[gw] +  5406ms   EXPECT PASS {"cue":"First customer · 48 hours"}  (Speech resumed; cue must stay.)
-[gw] +  6058ms → transcript_update "We signed our first customer in two days"
-[gw] +  6107ms → cue_clear
-[gw] +  6407ms   EXPECT PASS {"cue":null}
+[gw] session s-mwzu1pwl-afsl started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 01-first-customer (r1-mwzu1q7s, speed ×1): 48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said.
+[gw] +  3054ms → transcript_update "We signed our first customer in"
+[gw] +  3304ms → cue_show "First customer · 48 hours"
+[gw] +  3604ms   EXPECT PASS {"cue":null}  (Cue is held: still speaking.)
+[gw] +  4005ms → pause_start
+[gw] +  4305ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours"}
+[gw] +  4804ms → pause_end
+[gw] +  5404ms   EXPECT PASS {"cue":"First customer · 48 hours"}  (Speech resumed; cue must stay.)
+[gw] +  6054ms → transcript_update "We signed our first customer in two days"
+[gw] +  6104ms → cue_clear
+[gw] +  6404ms   EXPECT PASS {"cue":null}
 [gw] DEV end → 1 app(s)
-[gw] +  6958ms ← session_end 
-[gw] session s-mwyfow3y-jzgx ended. frames=68 audio=6.8s timeline=7.0s lead-in=167ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 6918ms vs audio timeline 6967ms → diff -49ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfow3y-jzgx.wav
+[gw] +  6938ms ← session_end 
+[gw] session s-mwzu1pwl-afsl ended. frames=68 audio=6.8s timeline=6.9s lead-in=149ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 6905ms vs audio timeline 6949ms → diff -44ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu1pwl-afsl.wav
+[gw]   review (simulated, 1 transcript lines) → 0 prep link(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfp1ww-zvgx started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 02-pause-no-ai-cue (r1-mwyfp287, speed ×1): A pause with no AI cue still shows a waiting teammate note, which clears when its substance is spoken.
+[gw] session s-mwzu1vp4-15jq started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 02-pause-no-ai-cue (r1-mwzu1w0b, speed ×1): A pause with no AI cue still shows a waiting teammate note, which clears when its substance is spoken.
 [gw] +  1905ms → tg teammate_note "Mention the pilot"
 [gw] +  2404ms   EXPECT PASS {"mate":null}  (Note is held during speech.)
-[gw] +  3056ms → transcript_update "and they renewed for a full year"
+[gw] +  3054ms → transcript_update "and they renewed for a full year"
 [gw] +  4005ms → pause_start
-[gw] +  4305ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}
+[gw] +  4304ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}
 [gw] +  4905ms → pause_end
-[gw] +  6806ms → transcript_update "We're also running a pilot with two clinics"
-[gw] +  6905ms → note_spoken
-[gw] +  7204ms   EXPECT PASS {"mate":null}
+[gw] +  6805ms → transcript_update "We're also running a pilot with two clinics"
+[gw] +  6904ms → note_spoken
+[gw] +  7205ms   EXPECT PASS {"mate":null}
 [gw] DEV end → 1 app(s)
-[gw] +  7770ms ← session_end 
-[gw] session s-mwyfp1ww-zvgx ended. frames=76 audio=7.6s timeline=7.8s lead-in=167ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 7716ms vs audio timeline 7767ms → diff -51ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfp1ww-zvgx.wav
+[gw] +  7748ms ← session_end 
+[gw] session s-mwzu1vp4-15jq ended. frames=76 audio=7.6s timeline=7.7s lead-in=146ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 7706ms vs audio timeline 7746ms → diff -40ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu1vp4-15jq.wav
+[gw]   review (simulated, 2 transcript lines) → 0 prep link(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfp8c2-d99d started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 03-both-lines (r1-mwyfp8ne, speed ×1): AI cue and a teammate note on the same pause, on separate lines. Nothing clears them.
+[gw] session s-mwzu223x-cxyf started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 03-both-lines (r1-mwzu22f4, speed ×1): AI cue and a teammate note on the same pause, on separate lines. Nothing clears them.
 [gw] +  1402ms → tg teammate_note "Mention the pilot"
 [gw] +  3052ms → transcript_update "Our revenue model is"
 [gw] +  3303ms → cue_show "Recurring revenue · $30/month"
-[gw] +  4003ms → pause_start
-[gw] +  4303ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot","focus":"cue"}
-[gw] +  5403ms → pause_end
-[gw] +  5902ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot"}
+[gw] +  4002ms → pause_start
+[gw] +  4302ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot","focus":"cue"}
+[gw] +  5402ms → pause_end
+[gw] +  5903ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot"}
 [gw] DEV end → 1 app(s)
-[gw] +  6440ms ← session_end 
-[gw] session s-mwyfp8c2-d99d ended. frames=63 audio=6.3s timeline=6.5s lead-in=165ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 6417ms vs audio timeline 6465ms → diff -48ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfp8c2-d99d.wav
+[gw] +  6426ms ← session_end 
+[gw] session s-mwzu223x-cxyf ended. frames=63 audio=6.3s timeline=6.4s lead-in=147ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 6408ms vs audio timeline 6447ms → diff -39ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu223x-cxyf.wav
+[gw]   review (simulated, 0 transcript lines) → 0 prep link(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfpdr3-ynw8 started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 04-late-update-after-dismiss (r1-mwyfpe2f, speed ×1): Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
-[gw] +  3306ms → cue_show "First customer · 48 hours"
-[gw] +  4006ms → pause_start
-[gw] +  4306ms   EXPECT PASS {"cue":"First customer · 48 hours"}
+[gw] session s-mwzu27im-wfo8 started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 04-late-update-after-dismiss (r1-mwzu27tv, speed ×1): Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
+[gw] +  3307ms → cue_show "First customer · 48 hours"
+[gw] +  4007ms → pause_start
+[gw] +  4307ms   EXPECT PASS {"cue":"First customer · 48 hours"}
+[gw] +  4611ms   GESTURE click → simulator HTTP 200
 [gw] input tap (temple_r)
-[gw] +  4619ms   GESTURE click → simulator HTTP 200
-[gw] +  4619ms ← ui_feedback dismiss c-4
+[gw] +  4611ms ← ui_feedback dismiss c-4
 [gw] +  4707ms → cue_update "First paid customer · 48 hours"
 [gw] +  4907ms   EXPECT PASS {"cue":null}  (Still hidden despite the update.)
 [gw] +  5608ms   GESTURE double_click → simulator HTTP 200
 [gw] input double_tap (temple_r)
-[gw] +  5613ms ← ui_feedback recall c-4
+[gw] +  5609ms ← ui_feedback recall c-4
 [gw] +  5907ms   EXPECT PASS {"cue":"First paid customer · 48 hours"}  (Recall shows the newest text.)
-[gw] +  6407ms → pause_end
+[gw] +  6408ms → pause_end
 [gw] DEV end → 1 app(s)
 [gw] +  6955ms ← session_end 
-[gw] session s-mwyfpdr3-ynw8 ended. frames=68 audio=6.8s timeline=7.0s lead-in=166ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 6914ms vs audio timeline 6966ms → diff -52ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfpdr3-ynw8.wav
+[gw] session s-mwzu27im-wfo8 ended. frames=68 audio=6.8s timeline=7.0s lead-in=163ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 6910ms vs audio timeline 6963ms → diff -53ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu27im-wfo8.wav
+[gw]   review (simulated, 0 transcript lines) → 0 prep link(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfpjjx-gvkz started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 05-stale-turn (r1-mwyfpjv9, speed ×1): A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown.
-[gw] +  3307ms → cue_show "How it works · one example"
-[gw] +  3506ms → transcript_update "Is anyone paying?"
-[gw] +  4507ms → cue_show "First customer · $30/month"
-[gw] +  4508ms → pause_start
-[gw] +  4806ms   EXPECT PASS {"label":"ANSWER · SLIDE 4","cue":"First customer · $30/month"}
-[gw] +  5007ms → cue_show "Problem · speakers lose their place"
-[gw] +  5306ms   EXPECT PASS {"cue":"First customer · $30/month"}  (Turn-1 cue dropped even with higher priority.)
-[gw] +  5907ms → pause_end
+[gw] session s-mwzu2dbb-glxy started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 05-stale-turn (r1-mwzu2dmi, speed ×1): A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown.
+[gw] +  3304ms → cue_show "How it works · one example"
+[gw] +  3504ms → transcript_update "Is anyone paying?"
+[gw] +  4504ms → cue_show "First customer · $30/month"
+[gw] +  4505ms → pause_start
+[gw] +  4804ms   EXPECT PASS {"label":"ANSWER · SLIDE 4","cue":"First customer · $30/month"}
+[gw] +  5004ms → cue_show "Problem · speakers lose their place"
+[gw] +  5304ms   EXPECT PASS {"cue":"First customer · $30/month"}  (Turn-1 cue dropped even with higher priority.)
+[gw] +  5904ms → pause_end
 [gw] DEV end → 1 app(s)
-[gw] +  6444ms ← session_end 
-[gw] session s-mwyfpjjx-gvkz ended. frames=63 audio=6.3s timeline=6.5s lead-in=164ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 6414ms vs audio timeline 6464ms → diff -50ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfpjjx-gvkz.wav
+[gw] +  6455ms ← session_end 
+[gw] session s-mwzu2dbb-glxy ended. frames=63 audio=6.3s timeline=6.5s lead-in=175ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 6407ms vs audio timeline 6475ms → diff -68ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu2dbb-glxy.wav
+[gw]   review (simulated, 1 transcript lines) → 0 prep link(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfpoyt-raqc started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 06-timing (r1-mwyfppa2, speed ×1): A timing cue goes on the status line beside the existing cue, never replacing it.
-[gw] +  3306ms → cue_show "The ask · two introductions"
+[gw] session s-mwzu2iq0-qjbt started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 06-timing (r1-mwzu2j18, speed ×1): A timing cue goes on the status line beside the existing cue, never replacing it.
+[gw] +  3305ms → cue_show "The ask · two introductions"
 [gw] +  3405ms → cue_show "20 s left · move to ask"
-[gw] +  4005ms → pause_start
-[gw] +  4305ms   EXPECT PASS {"cue":"The ask · two introductions","status":"20 s left · move to ask"}
+[gw] +  4004ms → pause_start
+[gw] +  4304ms   EXPECT PASS {"cue":"The ask · two introductions","status":"20 s left · move to ask"}
 [gw] +  5405ms → pause_end
 [gw] DEV end → 1 app(s)
-[gw] +  5969ms ← session_end 
-[gw] session s-mwyfpoyt-raqc ended. frames=58 audio=5.8s timeline=6.0s lead-in=160ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 5916ms vs audio timeline 5960ms → diff -44ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfpoyt-raqc.wav
+[gw] +  5972ms ← session_end 
+[gw] session s-mwzu2iq0-qjbt ended. frames=58 audio=5.8s timeline=6.0s lead-in=167ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 5910ms vs audio timeline 5967ms → diff -57ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu2iq0-qjbt.wav
+[gw]   review (simulated, 0 transcript lines) → 0 prep link(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfptzz-9a47 started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 09-tap-and-recall (r1-mwyfpube, speed ×1): PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap brings the AI cue back; cue_clear spoken clears it; a tap 1.2 s into a pause plus a late cue_update leaves the cue hidden at 1.3 s.
-[gw] +   907ms → tg teammate_note "Mention the pilot"
-[gw] +  1007ms → cue_show "First customer · 48 hours"
-[gw] +  1407ms → pause_start
-[gw] +  1706ms   EXPECT PASS {"cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (Both lines visible, focus on the AI cue.)
-[gw] +  2015ms   GESTURE click → simulator HTTP 200
+[gw] session s-mwzu2nqw-dm8n started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 09-tap-and-recall (r1-mwzu2o24, speed ×1): PRD p.12 pass condition: both lines → tap keeps the teammate line; double tap brings the AI cue back; cue_clear spoken clears it; a tap 1.2 s into a pause plus a late cue_update leaves the cue hidden at 1.3 s.
+[gw] +   904ms → tg teammate_note "Mention the pilot"
+[gw] +  1004ms → cue_show "First customer · 48 hours"
+[gw] +  1405ms → pause_start
+[gw] +  1704ms   EXPECT PASS {"cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (Both lines visible, focus on the AI cue.)
+[gw] +  2006ms   GESTURE click → simulator HTTP 200
 [gw] input tap (temple_r)
-[gw] +  2016ms ← ui_feedback dismiss c-9
-[gw] +  2306ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot","focus":"mate"}  (1. Tap hides the AI cue; the teammate line remains.)
-[gw] +  2612ms   GESTURE double_click → simulator HTTP 200
+[gw] +  2007ms ← ui_feedback dismiss c-9
+[gw] +  2305ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot","focus":"mate"}  (1. Tap hides the AI cue; the teammate line remains.)
+[gw] +  2605ms   GESTURE double_click → simulator HTTP 200
 [gw] input double_tap (temple_r)
-[gw] +  2614ms ← ui_feedback recall c-9
-[gw] +  2906ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (2. Double tap brings the AI cue back with its label.)
-[gw] +  3207ms → pause_end
-[gw] +  3608ms → transcript_update "we signed our first customer in two days"
-[gw] +  3706ms → cue_clear
-[gw] +  4006ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (3. cue_clear spoken clears the AI cue; the note stays until it is said.)
-[gw] +  4211ms → cue_show "Recurring revenue · $30/month"
-[gw] +  4408ms → pause_start
-[gw] +  4707ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","focus":"cue"}
-[gw] +  5610ms   GESTURE click → simulator HTTP 200
+[gw] +  2606ms ← ui_feedback recall c-9
+[gw] +  2904ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":"Adhvik · Mention the pilot","focus":"cue"}  (2. Double tap brings the AI cue back with its label.)
+[gw] +  3205ms → pause_end
+[gw] +  3604ms → transcript_update "we signed our first customer in two days"
+[gw] +  3705ms → cue_clear
+[gw] +  4004ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (3. cue_clear spoken clears the AI cue; the note stays until it is said.)
+[gw] +  4205ms → cue_show "Recurring revenue · $30/month"
+[gw] +  4405ms → pause_start
+[gw] +  4705ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","focus":"cue"}
+[gw] +  5605ms   GESTURE click → simulator HTTP 200
 [gw] input tap (temple_r)
-[gw] +  5613ms ← ui_feedback dismiss c-9b
-[gw] +  5657ms → cue_update "Paid monthly · $30/month"
-[gw] +  5706ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (4. Late cue_update after the dismiss: still hidden at 1.3 s.)
-[gw] +  6008ms → pause_end
+[gw] +  5606ms ← ui_feedback dismiss c-9b
+[gw] +  5655ms → cue_update "Paid monthly · $30/month"
+[gw] +  5704ms   EXPECT PASS {"cue":null,"mate":"Adhvik · Mention the pilot"}  (4. Late cue_update after the dismiss: still hidden at 1.3 s.)
+[gw] +  6004ms → pause_end
 [gw] DEV end → 1 app(s)
-[gw] +  6560ms ← session_end 
-[gw] session s-mwyfptzz-9a47 ended. frames=64 audio=6.4s timeline=6.6s lead-in=165ms gaps=0ms segments=1 issues=0
-[gw]   length check: session 6520ms vs audio timeline 6565ms → diff -45ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfptzz-9a47.wav
+[gw] +  6561ms ← session_end 
+[gw] session s-mwzu2nqw-dm8n ended. frames=64 audio=6.4s timeline=6.6s lead-in=164ms gaps=0ms segments=1 issues=0
+[gw]   length check: session 6511ms vs audio timeline 6564ms → diff -53ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu2nqw-dm8n.wav
+[gw]   review (simulated, 1 transcript lines) → 0 prep link(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfpzhu-05ds started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 10-network-drop (r1-mwyfpzt6, speed ×1): G17: the connection drops while a judge asks a question and comes back after the answer moment. Adhvik's held messages arrive late; none may reach the lens. Audio queued during the outage is sent after reconnect, with no gap.
-[gw] +  1407ms → cue_show "First customer · 48 hours"
-[gw] +  1907ms → pause_start
-[gw] +  2207ms   EXPECT PASS {"cue":"First customer · 48 hours"}
-[gw] +  2608ms → pause_end
-[gw] +  3007ms → transcript_update "Is anyone paying?"
+[gw] session s-mwzu2t8i-wdto started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 10-network-drop (r1-mwzu2tjq, speed ×1): G17: the connection drops while a judge asks a question and comes back after the answer moment. Adhvik's held messages arrive late; none may reach the lens. Audio queued during the outage is sent after reconnect, with no gap.
+[gw] +  1404ms → cue_show "First customer · 48 hours"
+[gw] +  1904ms → pause_start
+[gw] +  2203ms   EXPECT PASS {"cue":"First customer · 48 hours"}
+[gw] +  2604ms → pause_end
+[gw] +  3004ms → transcript_update "Is anyone paying?"
 [gw] OUTAGE for 4000 ms: dropping 1 app socket(s), refusing connections
 [gw] app disconnected
-[gw] audio so far: frames=32 audio=3.2s timeline=3.4s lead-in=163ms gaps=0ms segments=1 issues=0
-[gw] +  3907ms   EXPECT {"cue":"First customer · 48 hours","status":"Reconnecting"} (checked after reconnect)
-[gw] +  4007ms   (app offline) held cue_show "Problem · speakers lose their place"
-[gw] +  4107ms   (app offline) held pause_start
-[gw] +  4206ms   (app offline) held cue_show "First customer · $30/month"
-[gw] +  4993ms AUDIO STALLED: no frames for 1500ms (expect capture_status/capture_gap from the app)
-[gw] +  5007ms   (app offline) held pause_end
-[gw] +  5407ms   EXPECT {"status":"Reconnecting"} (checked after reconnect)
+[gw] audio so far: frames=32 audio=3.2s timeline=3.4s lead-in=169ms gaps=0ms segments=1 issues=0
+[gw] +  3904ms   EXPECT {"cue":"First customer · 48 hours","status":"Reconnecting"} (checked after reconnect)
+[gw] +  4004ms   (app offline) held cue_show "Problem · speakers lose their place"
+[gw] +  4104ms   (app offline) held pause_start
+[gw] +  4204ms   (app offline) held cue_show "First customer · $30/month"
+[gw] +  4961ms AUDIO STALLED: no frames for 1500ms (expect capture_status/capture_gap from the app)
+[gw] +  5005ms   (app offline) held pause_end
+[gw] +  5404ms   EXPECT {"status":"Reconnecting"} (checked after reconnect)
 [gw] outage over: accepting connections
 [gw] app connected
-[gw] +  7478ms session s-mwyfpzhu-05ds RESUMED (reconnect); sending 4 held message(s) late
-[gw] +  7478ms → (late) cue_show "Problem · speakers lose their place"
-[gw] +  7481ms → (late) pause_start
-[gw] +  7482ms → (late) cue_show "First customer · $30/month"
-[gw] +  7482ms → (late) pause_end
-[gw] +  7482ms AUDIO RESUMED (segment 0)
-[gw] + 10207ms   EXPECT PASS {"label":null,"cue":null,"status":"Listening"}  (After reconnect the late backlog is dropped: old-turn cue, a pause that is long over, and its answer. The turn-1 cue left with that pause.)
-[gw] + 10407ms → cue_show "The ask · two introductions"
-[gw] + 10907ms → pause_start
-[gw] + 11207ms   EXPECT PASS {"cue":"The ask · two introductions","status":"Listening"}  (Live again: new cues show normally.)
-[gw] + 11707ms → pause_end
+[gw] +  7422ms session s-mwzu2t8i-wdto RESUMED (reconnect); sending 4 held message(s) late
+[gw] +  7422ms → (late) cue_show "Problem · speakers lose their place"
+[gw] +  7422ms → (late) pause_start
+[gw] +  7423ms → (late) cue_show "First customer · $30/month"
+[gw] +  7423ms → (late) pause_end
+[gw] +  7423ms AUDIO RESUMED (segment 0)
+[gw] + 10204ms   EXPECT PASS {"label":null,"cue":null,"status":"Listening"}  (After reconnect the late backlog is dropped: old-turn cue, a pause that is long over, and its answer. The turn-1 cue left with that pause.)
+[gw] + 10405ms → cue_show "The ask · two introductions"
+[gw] + 10904ms → pause_start
+[gw] + 11203ms   EXPECT PASS {"cue":"The ask · two introductions","status":"Listening"}  (Live again: new cues show normally.)
+[gw] + 11704ms → pause_end
 [gw] DEV end → 1 app(s)
-[gw] + 12265ms ← session_end 
-[gw] session s-mwyfpzhu-05ds ended. frames=121 audio=12.1s timeline=12.3s lead-in=163ms gaps=0ms segments=1 issues=0 resent-dupes=20
-[gw]   length check: session 12212ms vs audio timeline 12263ms → diff -51ms OK (≤100ms)
-[gw]   wrote evidence/sim-test/audio/s-mwyfpzhu-05ds.wav
+[gw] + 12267ms ← session_end 
+[gw] session s-mwzu2t8i-wdto ended. frames=121 audio=12.1s timeline=12.3s lead-in=169ms gaps=0ms segments=1 issues=0 resent-dupes=20
+[gw]   length check: session 12208ms vs audio timeline 12269ms → diff -61ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu2t8i-wdto.wav
+[gw]   review (simulated, 1 transcript lines) → 0 prep link(s)
 [gw] DEV end → 1 app(s)
 [gw] DEV end → 1 app(s)
 [gw] DEV start → 1 app(s)
-[gw] session s-mwyfqaug-f5xu started (talk talk-demo, mic glasses)
-[gw] ▶ scenario 01-first-customer (r1-mwyfqbs0, speed ×1): 48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said.
-[gw] +  3858ms → transcript_update "We signed our first customer in"
-[gw] +  4107ms → cue_show "First customer · 48 hours"
-[gw] +  4406ms   EXPECT PASS {"cue":null}  (Cue is held: still speaking.)
-[gw] +  4807ms → pause_start
-[gw] +  5106ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours"}
+[gw] session s-mwzu34hb-iwk6 started (talk talk-demo, mic glasses)
+[gw] ▶ scenario 01-first-customer (r1-mwzu35es, speed ×1): 48 hours: a cue prepared during speech shows at the pause, survives speech, clears when 'two days' is said.
+[gw] +  3855ms → transcript_update "We signed our first customer in"
+[gw] +  4103ms → cue_show "First customer · 48 hours"
+[gw] +  4404ms   EXPECT PASS {"cue":null}  (Cue is held: still speaking.)
+[gw] +  4805ms → pause_start
+[gw] +  5104ms   EXPECT PASS {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours"}
 [gw] DEV reload → 1 app(s)
 [gw] app disconnected
-[gw] audio so far: frames=52 audio=5.2s timeline=5.4s lead-in=160ms gaps=0ms segments=1 issues=0
+[gw] audio so far: frames=52 audio=5.2s timeline=5.4s lead-in=175ms gaps=0ms segments=1 issues=0
 [gw] app connected
-[gw] +  5477ms session s-mwyfqaug-f5xu RESUMED (app_restart); sending 0 held message(s) late
-[gw] +  5543ms ← capture_gap 5360-5443ms (app_restarted)
-[gw] +  5606ms → pause_end
-[gw] +  6207ms   EXPECT FAIL {"cue":"First customer · 48 hours"} got {"cue":null}  (Speech resumed; cue must stay.)
-[gw] +  6856ms → transcript_update "We signed our first customer in two days"
-[gw] +  6906ms → cue_clear
-[gw] +  7206ms   EXPECT PASS {"cue":null}
+[gw] +  5460ms session s-mwzu34hb-iwk6 RESUMED (app_restart); sending 0 held message(s) late
+[gw] +  5604ms → pause_end
+[gw] +  6204ms   EXPECT FAIL {"cue":"First customer · 48 hours"} got {"cue":null}  (Speech resumed; cue must stay.)
+[gw] +  6855ms → transcript_update "We signed our first customer in two days"
+[gw] +  6905ms → cue_clear
+[gw] +  7204ms   EXPECT PASS {"cue":null}
 [gw] DEV sim_fg_exit → 1 app(s)
 [gw] DEV sim_fg_enter → 1 app(s)
 [gw] DEV end → 1 app(s)
-[gw] + 11757ms ← session_end 
-[gw] session s-mwyfqaug-f5xu ended. frames=115 audio=11.5s timeline=11.7s lead-in=160ms gaps=83ms segments=3 issues=0 seq-skipped=50
-[gw]   length check: session 11724ms vs audio timeline 11743ms → diff -19ms OK (≤100ms)
-[gw]   gaps reported by app: 5360-5443ms app_restarted
-[gw]   wrote evidence/sim-test/audio/s-mwyfqaug-f5xu.wav
+[gw] + 11774ms ← session_end 
+[gw] session s-mwzu34hb-iwk6 ended. frames=116 audio=11.6s timeline=11.8s lead-in=175ms gaps=0ms segments=3 issues=0 seq-skipped=50
+[gw]   length check: session 11699ms vs audio timeline 11775ms → diff -76ms OK (≤100ms)
+[gw]   wrote evidence/sim-test/audio/s-mwzu34hb-iwk6.wav
+[gw]   review (simulated, 1 transcript lines) → 0 prep link(s)
 [gw] DEV end → 1 app(s)
 [gw] app disconnected

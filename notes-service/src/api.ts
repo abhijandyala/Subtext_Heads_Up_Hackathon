@@ -4,14 +4,19 @@
 //
 // Auth: `Authorization: Bearer <owner token>` (the speaker's phone). CORS only
 // for the configured app origins. /health stays open and holds no secrets.
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Api } from 'grammy'
 import { createInvite, inviteLink, INVITE_TTL_MS, removeTeammate } from './pairing.ts'
-import type { Store } from './store.ts'
+import { prepView, type PrepLink } from './prep.ts'
+import { SOURCE_FORMATS, UNIT_KINDS, type Resolution, type SourceFormat, type SourceUnit, type Store, type UnitKind } from './store.ts'
 
 export const APP_TOKEN_TTL_MS = 12 * 60 * 60 * 1000
 const MAX_BODY = 16 * 1024
+/** A deck's text (P2) or a full review is much bigger than a request. */
+const MAX_BIG_BODY = 4 * 1024 * 1024
+const MAX_UNITS = 1000
+const MAX_UNIT_TEXT = 20_000
 
 export interface ApiOptions {
   store: Store
@@ -20,6 +25,8 @@ export interface ApiOptions {
   botUsername: () => string
   corsOrigins: string[]
   log: (line: string) => void
+  /** Section 3: relays prep to Adhvik's service (P1). */
+  prep: PrepLink
 }
 
 class HttpFail extends Error {
@@ -42,6 +49,8 @@ export function phoneApi(opts: ApiOptions) {
       (m, b) => {
         const title = str(b.title, 'title', 120)
         const presenters = Array.isArray(b.presenters) ? b.presenters : []
+        const timeLimit = b.time_limit_s === undefined || b.time_limit_s === null ? null : Number(b.time_limit_s)
+        if (timeLimit !== null && !(Number.isInteger(timeLimit) && timeLimit >= 30 && timeLimit <= 4 * 3600)) throw new HttpFail(400, 'time_limit_s must be whole seconds between 30 and 14400, or null')
         // Presenter IDs are unique across talks: never move (or silently skip) one that belongs to another talk.
         for (const p of presenters as Array<Record<string, unknown>>) {
           const other = store.getPresenter(str(p.presenter_id, 'presenter_id', 64))
@@ -50,14 +59,139 @@ export function phoneApi(opts: ApiOptions) {
         const talk = store.tx(() => {
           const t = store.upsertTalk(m[1], title)
           for (const p of presenters as Array<Record<string, unknown>>) {
-            store.upsertPresenter({ presenter_id: str(p.presenter_id, 'presenter_id', 64), talk_id: t.talk_id, name: str(p.name, 'name', 40), wears_glasses: p.wears_glasses === true })
+            const sections = p.sections === undefined ? [] : Array.isArray(p.sections) && p.sections.length <= 50 ? p.sections.map((x, i) => str(x, `sections[${i}]`, 80)) : bad('sections must be a list of up to 50 names')
+            store.upsertPresenter({ presenter_id: str(p.presenter_id, 'presenter_id', 64), talk_id: t.talk_id, name: str(p.name, 'name', 40), wears_glasses: p.wears_glasses === true, sections })
           }
+          const team = store.listPresenters(t.talk_id)
+          const wearer = b.wearer_presenter_id === undefined ? (store.getTalk(t.talk_id)!.wearer_presenter_id ?? team.find(p => p.wears_glasses)?.presenter_id ?? null) : b.wearer_presenter_id === null ? null : str(b.wearer_presenter_id, 'wearer_presenter_id', 64)
+          if (wearer !== null && !team.some(p => p.presenter_id === wearer)) throw new HttpFail(400, `${wearer} doesn't present in this talk`)
+          store.setTalkPlan(t.talk_id, { time_limit_s: timeLimit, wearer_presenter_id: wearer })
           return t
         })
-        return [200, { ...talk, presenters: store.listPresenters(talk.talk_id) }]
+        opts.prep.talkChanged(talk.talk_id)
+        return [200, talkOut(talk.talk_id)]
       },
     ],
-    ['GET', /^\/talks\/([\w.:-]{1,64})$/, m => [200, { ...talkOr404(m[1]), presenters: store.listPresenters(m[1]) }]],
+    ['GET', /^\/talks\/([\w.:-]{1,64})$/, m => (talkOr404(m[1]), [200, talkOut(m[1])])],
+    // ── section 3 (P1): the talk list, material, prep, corrections, review ──
+    ['GET', /^\/talks$/, () => [200, store.listTalks().map(t => ({ ...talkOut(t.talk_id), sources: store.listSources(t.talk_id).length }))]],
+    [
+      'GET',
+      /^\/talks\/([\w.:-]{1,64})\/sources$/,
+      m => {
+        talkOr404(m[1])
+        return [
+          200,
+          store.listSources(m[1]).map(s => {
+            const units = store.units(s.source_id, s.revision)
+            return { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: units.length, unreadable: units.filter(u => !u.readable).length, preview: units.find(u => u.readable && u.text.trim())?.text.slice(0, 240) ?? '' }
+          }),
+        ]
+      },
+    ],
+    [
+      'POST',
+      /^\/talks\/([\w.:-]{1,64})\/sources$/,
+      (m, b) => {
+        talkOr404(m[1])
+        const sourceId = b.source_id === undefined ? `src-${randomUUID().slice(0, 8)}` : str(b.source_id, 'source_id', 64)
+        if (!/^[\w.:-]+$/.test(sourceId)) throw new HttpFail(400, 'source_id may use letters, digits, _ . : -')
+        const existing = store.getSource(sourceId)
+        if (existing && existing.talk_id !== m[1]) throw new HttpFail(409, `${sourceId} belongs to another talk`)
+        const format = str(b.format, 'format', 10) as SourceFormat
+        if (!SOURCE_FORMATS.includes(format)) throw new HttpFail(400, `format must be one of ${SOURCE_FORMATS.join(', ')}`)
+        if (!Array.isArray(b.units) || !b.units.length || b.units.length > MAX_UNITS) throw new HttpFail(400, `units must be a list of 1–${MAX_UNITS}`)
+        const units: SourceUnit[] = (b.units as Array<Record<string, unknown>>).map((u, i) => {
+          const kind = str(u.kind, `units[${i}].kind`, 20) as UnitKind
+          if (!UNIT_KINDS.includes(kind)) throw new HttpFail(400, `units[${i}].kind must be one of ${UNIT_KINDS.join(', ')}`)
+          if (typeof u.text !== 'string' || u.text.length > MAX_UNIT_TEXT) throw new HttpFail(400, `units[${i}].text must be text up to ${MAX_UNIT_TEXT} characters`)
+          if (typeof u.readable !== 'boolean') throw new HttpFail(400, `units[${i}].readable must be true or false`)
+          return { ref: str(u.ref, `units[${i}].ref`, 40), kind, text: u.text, readable: u.readable }
+        })
+        const src = store.putSource({ source_id: sourceId, talk_id: m[1], name: str(b.name ?? existing?.name, 'name', 120), format, units })
+        opts.prep.sourceChanged(src.source_id)
+        log(`[api] source ${src.source_id} r${src.revision} for ${m[1]} (${units.length} units)`)
+        return [existing ? 200 : 201, { ...src, created_at: iso(src.created_at), updated_at: iso(src.updated_at), units: units.length }]
+      },
+    ],
+    [
+      'GET',
+      /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})$/,
+      m => {
+        const s = sourceOr404(m[1], m[2])
+        return [200, { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: store.units(s.source_id, s.revision) }]
+      },
+    ],
+    [
+      'PATCH',
+      /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})$/,
+      (m, b) => {
+        sourceOr404(m[1], m[2])
+        store.renameSource(m[2], str(b.name, 'name', 120))
+        return [200, { ...store.getSource(m[2]) }]
+      },
+    ],
+    [
+      'DELETE',
+      /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})$/,
+      m => {
+        const s = sourceOr404(m[1], m[2])
+        if (!s.active) throw new HttpFail(404, 'already removed')
+        store.removeSource(m[2])
+        opts.prep.sourceChanged(m[2])
+        log(`[api] source ${m[2]} removed from ${m[1]}`)
+        return [204, null]
+      },
+    ],
+    ['GET', /^\/talks\/([\w.:-]{1,64})\/prep$/, m => (talkOr404(m[1]), [200, prepView(store, m[1], opts.prep.state)])],
+    [
+      'POST',
+      /^\/talks\/([\w.:-]{1,64})\/corrections$/,
+      (m, b) => {
+        const talk = talkOr404(m[1])
+        const conflictId = b.conflict_id === undefined ? null : str(b.conflict_id, 'conflict_id', 80)
+        const pointId = b.point_id === undefined ? null : str(b.point_id, 'point_id', 80)
+        if (!conflictId === !pointId) throw new HttpFail(400, 'give conflict_id or point_id (one of them)')
+        const resolution = str(b.resolution, 'resolution', 20) as Resolution
+        if (!['use_option', 'custom_value', 'exclude'].includes(resolution)) throw new HttpFail(400, 'resolution must be use_option, custom_value or exclude')
+        const optionIndex = resolution === 'use_option' ? Number(b.option_index) : null
+        if (optionIndex !== null && !(Number.isInteger(optionIndex) && optionIndex >= 0 && optionIndex < 20)) throw new HttpFail(400, 'option_index is needed for use_option')
+        const value = resolution === 'custom_value' ? str(b.value, 'value', 200) : null
+        const seen = Number(b.version)
+        if (!Number.isInteger(seen) || seen < 0) throw new HttpFail(400, 'version must be the number of decisions you saw (0 for none)')
+        // The phone is the speaker: their decision is authored by the wearer (P5; section 4 adds Telegram).
+        const author = talk.wearer_presenter_id ?? store.listPresenters(m[1])[0]?.presenter_id
+        if (!author) throw new HttpFail(400, 'add a presenter to this talk first')
+        const r = store.addCorrection({ correction_id: `cor-${randomUUID().slice(0, 12)}`, talk_id: m[1], conflict_id: conflictId, point_id: pointId, resolution, option_index: optionIndex, value, author_presenter_id: author, via: 'phone', seenVersion: seen })
+        if (!r.ok) return [409, { error: 'this was decided again meanwhile: refresh', latest: r.latest ?? null }]
+        opts.prep.correctionAdded(r.correction)
+        log(`[api] correction ${r.correction.correction_id} v${r.correction.version} for ${m[1]}`)
+        return [201, prepView(store, m[1], opts.prep.state).corrections.find(c => c.correction_id === r.correction.correction_id)]
+      },
+    ],
+    [
+      'GET',
+      /^\/sessions\/([\w.:-]{1,64})\/review$/,
+      m => {
+        if (!store.getSession(m[1])) throw new HttpFail(404, 'unknown session')
+        const r = store.getReview(m[1])
+        return [200, r ? { pending: false, simulated: r.simulated, received_at: iso(r.at), review: r.body } : { pending: true }]
+      },
+    ],
+    [
+      'PUT',
+      /^\/sessions\/([\w.:-]{1,64})\/review$/,
+      (m, b) => {
+        // The app forwards Adhvik's session_review when it arrives on the live socket (contract §4).
+        if (!store.getSession(m[1])) throw new HttpFail(404, 'unknown session')
+        if (b.type !== 'session_review' || b.session_id !== m[1]) throw new HttpFail(400, 'body must be the session_review message for this session')
+        store.putReview(m[1], b, b.simulated === true)
+        return [204, null]
+      },
+    ],
+    // P0: what the phone's WebView can do, so it can be read from the laptop.
+    ['POST', /^\/probe$/, (_m, b) => (store.setKv('probe_report', JSON.stringify({ ...b, received_at: new Date().toISOString() })), [204, null])],
+    ['GET', /^\/probe$/, () => [200, JSON.parse(store.getKv('probe_report') ?? 'null')]],
     [
       'POST',
       /^\/talks\/([\w.:-]{1,64})\/invites$/,
@@ -158,6 +292,18 @@ export function phoneApi(opts: ApiOptions) {
     if (!t) throw new HttpFail(404, 'unknown talk')
     return { ...t, created_at: iso(t.created_at) }
   }
+  function talkOut(talkId: string) {
+    return { ...talkOr404(talkId), presenters: store.listPresenters(talkId) }
+  }
+  function sourceOr404(talkId: string, sourceId: string) {
+    talkOr404(talkId)
+    const s = store.getSource(sourceId)
+    if (!s || s.talk_id !== talkId) throw new HttpFail(404, 'unknown source')
+    return s
+  }
+  function bad(message: string): never {
+    throw new HttpFail(400, message)
+  }
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     const path = (req.url ?? '').split('?')[0]
@@ -168,7 +314,7 @@ export function phoneApi(opts: ApiOptions) {
       res.setHeader('access-control-allow-origin', origin)
       res.setHeader('vary', 'origin')
       res.setHeader('access-control-allow-headers', 'authorization, content-type')
-      res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS')
+      res.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
     }
     if (req.method === 'OPTIONS') return void res.writeHead(origin && opts.corsOrigins.includes(origin) ? 204 : 403).end(), true
     const send = (status: number, body: unknown) => {
@@ -180,7 +326,8 @@ export function phoneApi(opts: ApiOptions) {
       if (!bearerOk(req.headers.authorization, opts.ownerToken)) throw new HttpFail(401, 'missing or bad owner token')
       const route = matching.find(([method]) => method === req.method)
       if (!route) throw new HttpFail(405, 'method not allowed')
-      const body = req.method === 'POST' || req.method === 'PUT' ? await readBody(req) : {}
+      const big = /\/sources$|\/review$|^\/probe$/.test(path)
+      const body = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' ? await readBody(req, big ? MAX_BIG_BODY : MAX_BODY) : {}
       const [status, out] = await route[2](path.match(route[1])!, body)
       send(status, out)
     } catch (err) {
@@ -198,12 +345,12 @@ function bearerOk(header: string | undefined, token: string) {
   return given.length === want.length && timingSafeEqual(given, want)
 }
 
-async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody(req: IncomingMessage, max: number): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const c of req) {
     size += (c as Buffer).length
-    if (size > MAX_BODY) throw new HttpFail(413, 'body too large')
+    if (size > max) throw new HttpFail(413, 'body too large')
     chunks.push(c as Buffer)
   }
   if (!size) return {}

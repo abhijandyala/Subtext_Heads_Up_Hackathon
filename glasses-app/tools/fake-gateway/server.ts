@@ -10,7 +10,8 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { decodeAudioFrame } from '../../src/contract/audio-frame'
-import type { CaptureGap, ContractMessage, SessionStart } from '../../src/contract/events'
+import type { CaptureGap, ContractMessage, SessionStart, TranscriptUpdate } from '../../src/contract/events'
+import { FakePrep, fakeReview } from './prep'
 import { validateMessage } from '../../src/contract/validate'
 import { AudioStats } from './audio-stats'
 import { bindMessage, listScenarioFiles, loadScenario, type Expectation, type Scenario } from './scenario'
@@ -81,6 +82,8 @@ interface SessionState {
   expects: { scenario: string; run: string; pending: Array<{ t_ms: number; wall: number; expect: Expectation; note?: string }> } | null
   /** Messages due while the app was disconnected; sent (late) when it comes back. */
   backlog: ContractMessage[]
+  /** Transcript lines this gateway sent, for the simulated review at End (section 3). */
+  transcript: TranscriptUpdate[]
   resumes: string[]
   /** This session's log lines (GET /log?session=), for evidence folders. */
   log: string[]
@@ -141,6 +144,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         const open = s.ws.readyState === s.ws.OPEN && Date.now() >= outageUntil
         if (line.kind === 'message') {
           const msg = bindMessage(line.msg, s.start.session_id, runId, new Date(), offsetMs)
+          if (msg.type === 'transcript_update') s.transcript.push(msg)
           const text = 'text' in msg ? ` "${msg.text}"` : ''
           if (!open) {
             s.backlog.push(msg)
@@ -216,7 +220,33 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
   const wss = new WebSocketServer({ noServer: true })
   const sockets = new Set<WebSocket>()
 
+  // ---- prep (section 3): a simulated stand-in for Adhvik's prep and review ----
+  const prepWss = new WebSocketServer({ noServer: true })
+  const prepSockets = new Set<WebSocket>()
+  const fakePrep = new FakePrep()
+  function onPrepSocket(ws: WebSocket) {
+    prepSockets.add(ws)
+    log('[gw] prep link connected (simulated prep)')
+    ws.on('close', () => prepSockets.delete(ws))
+    ws.on('message', data => {
+      let raw: unknown
+      try {
+        raw = JSON.parse(data.toString())
+      } catch {
+        return log('[gw] prep: not JSON (ignored)')
+      }
+      const v = validateMessage(raw)
+      if (!v.ok) return log(`[gw] prep: INVALID ${v.error}`)
+      const m = v.message
+      if (m.type !== 'talk_upsert' && m.type !== 'source_upsert' && m.type !== 'source_remove' && m.type !== 'correction_confirmed') return log(`[gw] prep: unexpected ${m.type}`)
+      const replies = fakePrep.receive(m)
+      log(`[gw] prep ← ${m.type} (${m.talk_id})${replies.length ? ` → ${replies.map(r => r.type).join(', ')}` : ''}`)
+      for (const r of replies) ws.send(JSON.stringify(r))
+    })
+  }
+
   http.on('upgrade', (req, socket, head) => {
+    if (req.url?.startsWith('/prep')) return prepWss.handleUpgrade(req, socket, head, ws => onPrepSocket(ws))
     if (!req.url?.startsWith('/session')) return socket.destroy()
     if (Date.now() < outageUntil) return socket.destroy()
     wss.handleUpgrade(req, socket, head, ws => onSocket(ws))
@@ -312,6 +342,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
           lensLog: [],
           expects: null,
           backlog: [],
+          transcript: [],
           resumes: [],
           log: [],
         }
@@ -355,6 +386,11 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       s.stats.writeWav(path)
       log(`[gw]   wrote ${path}`)
     }
+    // Section 3: the (simulated) review goes to Abhi's service over the prep link.
+    const review = fakeReview(s.start.session_id, s.transcript, s.gapsReported, endAtMs ?? Date.now() - s.startedAt)
+    const open = [...prepSockets].filter(ws => ws.readyState === ws.OPEN)
+    for (const ws of open) ws.send(JSON.stringify(review))
+    log(`[gw]   review (simulated, ${review.transcript.length} transcript lines) → ${open.length} prep link(s)`)
   }
 
   // Stall watchdog: frames stopped arriving (dead mic or network), not silence.
@@ -460,6 +496,7 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
     sendLater(sessionId, msg) {
       const s = sessions.find(x => x.start.session_id === sessionId)
       if (!s) throw new Error(`no session ${sessionId}`)
+      if (msg.type === 'transcript_update') s.transcript.push(msg)
       if (s.ws.readyState === s.ws.OPEN && Date.now() >= outageUntil) s.ws.send(JSON.stringify(msg))
       else s.backlog.push(msg)
     },
@@ -468,6 +505,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       sessions.forEach(s => s.timers.forEach(clearTimeout))
       wss.clients.forEach(c => c.terminate())
       await new Promise<void>(resolve => wss.close(() => resolve()))
+      prepWss.clients.forEach(c => c.terminate())
+      await new Promise<void>(resolve => prepWss.close(() => resolve()))
       await new Promise<void>(resolve => http.close(() => resolve()))
     },
   }

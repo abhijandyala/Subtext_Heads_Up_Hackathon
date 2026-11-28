@@ -101,12 +101,115 @@ CREATE TABLE app_tokens (
   revoked_at  INTEGER
 );
 `
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2]
-export const TABLES = ['talks', 'presenters', 'invites', 'pairings', 'sessions', 'notes', 'note_revisions', 'delivery_events', 'processed_updates', 'kv', 'app_tokens'] as const
+// Section 3 (P1): the talk itself. Material is stored as text units (the phone
+// extracts them; files never leave the device), every source revision is kept,
+// corrections are versioned per conflict or point, and the latest results from
+// Adhvik's service (prep, conflicts, review) are kept as received.
+const SCHEMA_V3 = `
+ALTER TABLE talks ADD COLUMN time_limit_s INTEGER;
+ALTER TABLE talks ADD COLUMN wearer_presenter_id TEXT;
+ALTER TABLE presenters ADD COLUMN sections TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE sources (
+  source_id   TEXT PRIMARY KEY,
+  talk_id     TEXT NOT NULL REFERENCES talks(talk_id),
+  name        TEXT NOT NULL,
+  format      TEXT NOT NULL,
+  revision    INTEGER NOT NULL,
+  active      INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX sources_by_talk ON sources(talk_id);
+CREATE TABLE source_units (
+  source_id  TEXT NOT NULL REFERENCES sources(source_id),
+  revision   INTEGER NOT NULL,
+  idx        INTEGER NOT NULL,
+  ref        TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  readable   INTEGER NOT NULL,
+  PRIMARY KEY (source_id, revision, idx)
+);
+CREATE TABLE corrections (
+  correction_id        TEXT PRIMARY KEY,
+  talk_id              TEXT NOT NULL REFERENCES talks(talk_id),
+  target               TEXT NOT NULL,
+  conflict_id          TEXT,
+  point_id             TEXT,
+  resolution           TEXT NOT NULL CHECK (resolution IN ('use_option', 'custom_value', 'exclude')),
+  option_index         INTEGER,
+  value                TEXT,
+  author_presenter_id  TEXT NOT NULL,
+  via                  TEXT NOT NULL CHECK (via IN ('phone', 'telegram')),
+  version              INTEGER NOT NULL,
+  at                   INTEGER NOT NULL,
+  sent_at              INTEGER,
+  UNIQUE (talk_id, target, version)
+);
+CREATE TABLE prep_inbox (
+  talk_id    TEXT NOT NULL REFERENCES talks(talk_id),
+  type       TEXT NOT NULL CHECK (type IN ('prep_result', 'conflicts')),
+  body       TEXT NOT NULL,
+  simulated  INTEGER NOT NULL,
+  at         INTEGER NOT NULL,
+  PRIMARY KEY (talk_id, type)
+);
+CREATE TABLE reviews (
+  session_id  TEXT PRIMARY KEY REFERENCES sessions(session_id),
+  body        TEXT NOT NULL,
+  simulated   INTEGER NOT NULL,
+  at          INTEGER NOT NULL
+);
+`
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
+export const TABLES = [
+  'talks',
+  'presenters',
+  'invites',
+  'pairings',
+  'sessions',
+  'notes',
+  'note_revisions',
+  'delivery_events',
+  'processed_updates',
+  'kv',
+  'app_tokens',
+  'sources',
+  'source_units',
+  'corrections',
+  'prep_inbox',
+  'reviews',
+] as const
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
-export interface Talk { talk_id: string; title: string; created_at: number }
-export interface Presenter { presenter_id: string; talk_id: string; name: string; wears_glasses: boolean }
+export interface Talk { talk_id: string; title: string; created_at: number; time_limit_s: number | null; wearer_presenter_id: string | null }
+export interface Presenter { presenter_id: string; talk_id: string; name: string; wears_glasses: boolean; sections?: string[] }
+
+// ── section 3: material, corrections and results ─────────────────────────────
+export const SOURCE_FORMATS = ['pdf', 'text', 'pptx', 'docx'] as const
+export const UNIT_KINDS = ['slide', 'page', 'paragraph', 'speaker_notes'] as const
+export type SourceFormat = (typeof SOURCE_FORMATS)[number]
+export type UnitKind = (typeof UNIT_KINDS)[number]
+export interface Source { source_id: string; talk_id: string; name: string; format: SourceFormat; revision: number; active: boolean; created_at: number; updated_at: number }
+export interface SourceUnit { ref: string; kind: UnitKind; text: string; readable: boolean }
+export type Resolution = 'use_option' | 'custom_value' | 'exclude'
+export interface Correction {
+  correction_id: string
+  talk_id: string
+  /** What it decides: `conflict:<id>` or `point:<id>`. One version chain per target. */
+  target: string
+  conflict_id: string | null
+  point_id: string | null
+  resolution: Resolution
+  option_index: number | null
+  value: string | null
+  author_presenter_id: string
+  via: 'phone' | 'telegram'
+  version: number
+  at: number
+  sent_at: number | null
+}
+export interface Inbox { body: Record<string, unknown>; simulated: boolean; at: number }
 export interface Invite {
   token: string
   talk_id: string
@@ -148,6 +251,11 @@ export interface Note {
 }
 export interface DeliveryEvent { id: number; note_id: string; revision: number; state: NoteState; at: number; source: StateSource }
 export interface Revision { note_id: string; revision: number; text: string; at: number }
+
+type PresenterRow = Omit<Presenter, 'wears_glasses' | 'sections'> & { wears_glasses: number; sections: string }
+const presenterOf = (r: PresenterRow): Presenter => ({ ...r, wears_glasses: r.wears_glasses === 1, sections: JSON.parse(r.sections) as string[] })
+type SourceRow = Omit<Source, 'active'> & { active: number }
+const sourceOf = (r: SourceRow): Source => ({ ...r, active: r.active === 1 })
 
 /** Our note ID: one Telegram message is one note, whatever happens to it later. */
 export const noteIdFor = (chatId: number, messageId: number) => `tg-${chatId}-${messageId}`
@@ -238,27 +346,32 @@ export class Store {
   getTalk(talkId: string): Talk | undefined {
     return this.one<Talk>('SELECT * FROM talks WHERE talk_id = ?', talkId)
   }
+  /** Section 3: optional time limit and the wearer (must present in this talk). */
+  setTalkPlan(talkId: string, plan: { time_limit_s: number | null; wearer_presenter_id: string | null }) {
+    this.run('UPDATE talks SET time_limit_s = ?, wearer_presenter_id = ? WHERE talk_id = ?', plan.time_limit_s, plan.wearer_presenter_id, talkId)
+  }
+  listTalks(): Talk[] {
+    return this.all<Talk>('SELECT * FROM talks ORDER BY created_at DESC, talk_id')
+  }
   upsertPresenter(p: Presenter): Presenter {
     this.run(
-      `INSERT INTO presenters (presenter_id, talk_id, name, wears_glasses) VALUES (?, ?, ?, ?)
-       ON CONFLICT(presenter_id) DO UPDATE SET name = excluded.name, wears_glasses = excluded.wears_glasses
+      `INSERT INTO presenters (presenter_id, talk_id, name, wears_glasses, sections) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(presenter_id) DO UPDATE SET name = excluded.name, wears_glasses = excluded.wears_glasses, sections = excluded.sections
        WHERE presenters.talk_id = excluded.talk_id`,
       p.presenter_id,
       p.talk_id,
       p.name,
       p.wears_glasses ? 1 : 0,
+      JSON.stringify(p.sections ?? []),
     )
     return this.getPresenter(p.presenter_id)!
   }
   getPresenter(presenterId: string): Presenter | undefined {
-    const row = this.one<Omit<Presenter, 'wears_glasses'> & { wears_glasses: number }>('SELECT * FROM presenters WHERE presenter_id = ?', presenterId)
-    return row && { ...row, wears_glasses: row.wears_glasses === 1 }
+    const row = this.one<PresenterRow>('SELECT * FROM presenters WHERE presenter_id = ?', presenterId)
+    return row && presenterOf(row)
   }
   listPresenters(talkId: string): Presenter[] {
-    return this.all<Omit<Presenter, 'wears_glasses'> & { wears_glasses: number }>('SELECT * FROM presenters WHERE talk_id = ? ORDER BY presenter_id', talkId).map(r => ({
-      ...r,
-      wears_glasses: r.wears_glasses === 1,
-    }))
+    return this.all<PresenterRow>('SELECT * FROM presenters WHERE talk_id = ? ORDER BY presenter_id', talkId).map(presenterOf)
   }
 
   // ── invites (T2) ───────────────────────────────────────────────────────────
@@ -350,6 +463,7 @@ export class Store {
       this.run(`DELETE FROM delivery_events WHERE note_id IN (${ids})`, sessionId)
       this.run(`DELETE FROM note_revisions WHERE note_id IN (${ids})`, sessionId)
       this.run('DELETE FROM notes WHERE session_id = ?', sessionId)
+      this.run('DELETE FROM reviews WHERE session_id = ?', sessionId)
       this.run('DELETE FROM sessions WHERE session_id = ?', sessionId)
       return 'deleted'
     })
@@ -495,6 +609,124 @@ export class Store {
   }
   events(noteId: string): DeliveryEvent[] {
     return this.all<DeliveryEvent>('SELECT * FROM delivery_events WHERE note_id = ? ORDER BY id', noteId)
+  }
+
+  // ── section 3: material (P1) ────────────────────────────────────────────────
+  /**
+   * A new source, or a new revision of an existing one (same source_id). Every
+   * revision's units are kept, so a result that cites an old revision can still
+   * be traced, but only the current one is live.
+   */
+  putSource(s: { source_id: string; talk_id: string; name: string; format: SourceFormat; units: SourceUnit[] }): Source {
+    return this.tx(() => {
+      const at = this.now()
+      const old = this.getSource(s.source_id)
+      if (old && old.talk_id !== s.talk_id) throw new Error(`${s.source_id} belongs to another talk`)
+      const revision = (old?.revision ?? 0) + 1
+      if (old) this.run('UPDATE sources SET name = ?, format = ?, revision = ?, active = 1, updated_at = ? WHERE source_id = ?', s.name, s.format, revision, at, s.source_id)
+      else this.run('INSERT INTO sources (source_id, talk_id, name, format, revision, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)', s.source_id, s.talk_id, s.name, s.format, revision, at, at)
+      s.units.forEach((u, idx) =>
+        this.run('INSERT INTO source_units (source_id, revision, idx, ref, kind, text, readable) VALUES (?, ?, ?, ?, ?, ?, ?)', s.source_id, revision, idx, u.ref, u.kind, u.text, u.readable ? 1 : 0),
+      )
+      return this.getSource(s.source_id)!
+    })
+  }
+  renameSource(sourceId: string, name: string) {
+    this.run('UPDATE sources SET name = ?, updated_at = ? WHERE source_id = ?', name, this.now(), sourceId)
+  }
+  /** Stop using a source. Its units stay for tracing, but nothing live may cite it. */
+  removeSource(sourceId: string): boolean {
+    return this.run('UPDATE sources SET active = 0, updated_at = ? WHERE source_id = ? AND active = 1', this.now(), sourceId).changes === 1
+  }
+  getSource(sourceId: string): Source | undefined {
+    const r = this.one<SourceRow>('SELECT * FROM sources WHERE source_id = ?', sourceId)
+    return r && sourceOf(r)
+  }
+  listSources(talkId: string, opts: { all?: boolean } = {}): Source[] {
+    return this.all<SourceRow>(`SELECT * FROM sources WHERE talk_id = ? ${opts.all ? '' : 'AND active = 1'} ORDER BY created_at, source_id`, talkId).map(sourceOf)
+  }
+  units(sourceId: string, revision: number): SourceUnit[] {
+    return this.all<Omit<SourceUnit, 'readable'> & { readable: number }>('SELECT ref, kind, text, readable FROM source_units WHERE source_id = ? AND revision = ? ORDER BY idx', sourceId, revision).map(u => ({
+      ...u,
+      readable: u.readable === 1,
+    }))
+  }
+  /** What every live result must be based on: each active source at its current revision. */
+  basis(talkId: string): Array<{ source_id: string; revision: number }> {
+    return this.listSources(talkId).map(s => ({ source_id: s.source_id, revision: s.revision }))
+  }
+
+  // ── section 3: corrections (P1; the phone and section 4's bot share them) ──
+  corrections(talkId: string): Correction[] {
+    return this.all<Correction>('SELECT * FROM corrections WHERE talk_id = ? ORDER BY at, version', talkId)
+  }
+  /** The newest decision per target. */
+  latestCorrection(talkId: string, target: string): Correction | undefined {
+    return this.one<Correction>('SELECT * FROM corrections WHERE talk_id = ? AND target = ? ORDER BY version DESC LIMIT 1', talkId, target)
+  }
+  /**
+   * Record a decision made against `seenVersion` (how many decisions the person
+   * had seen for this target). Someone else decided meanwhile → 'stale' with the
+   * latest, and nothing changes (PRD p.8: a stale selection prompts a refresh).
+   */
+  addCorrection(
+    c: Omit<Correction, 'version' | 'at' | 'sent_at' | 'target'> & { seenVersion: number },
+  ): { ok: true; correction: Correction } | { ok: false; latest: Correction | undefined } {
+    return this.tx(() => {
+      const target = c.conflict_id ? `conflict:${c.conflict_id}` : `point:${c.point_id}`
+      const latest = this.latestCorrection(c.talk_id, target)
+      if ((latest?.version ?? 0) !== c.seenVersion) return { ok: false as const, latest }
+      const version = (latest?.version ?? 0) + 1
+      this.run(
+        `INSERT INTO corrections (correction_id, talk_id, target, conflict_id, point_id, resolution, option_index, value, author_presenter_id, via, version, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        c.correction_id,
+        c.talk_id,
+        target,
+        c.conflict_id,
+        c.point_id,
+        c.resolution,
+        c.option_index,
+        c.value,
+        c.author_presenter_id,
+        c.via,
+        version,
+        this.now(),
+      )
+      return { ok: true as const, correction: this.one<Correction>('SELECT * FROM corrections WHERE correction_id = ?', c.correction_id)! }
+    })
+  }
+  markCorrectionSent(correctionId: string) {
+    this.run('UPDATE corrections SET sent_at = ? WHERE correction_id = ? AND sent_at IS NULL', this.now(), correctionId)
+  }
+
+  // ── section 3: what Adhvik's service returned (P1) ──────────────────────────
+  putInbox(talkId: string, type: 'prep_result' | 'conflicts', body: Record<string, unknown>, simulated: boolean) {
+    this.run(
+      'INSERT INTO prep_inbox (talk_id, type, body, simulated, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(talk_id, type) DO UPDATE SET body = excluded.body, simulated = excluded.simulated, at = excluded.at',
+      talkId,
+      type,
+      JSON.stringify(body),
+      simulated ? 1 : 0,
+      this.now(),
+    )
+  }
+  getInbox(talkId: string, type: 'prep_result' | 'conflicts'): Inbox | undefined {
+    const r = this.one<{ body: string; simulated: number; at: number }>('SELECT body, simulated, at FROM prep_inbox WHERE talk_id = ? AND type = ?', talkId, type)
+    return r && { body: JSON.parse(r.body) as Record<string, unknown>, simulated: r.simulated === 1, at: r.at }
+  }
+  putReview(sessionId: string, body: Record<string, unknown>, simulated: boolean) {
+    this.run(
+      'INSERT INTO reviews (session_id, body, simulated, at) VALUES (?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET body = excluded.body, simulated = excluded.simulated, at = excluded.at',
+      sessionId,
+      JSON.stringify(body),
+      simulated ? 1 : 0,
+      this.now(),
+    )
+  }
+  getReview(sessionId: string): Inbox | undefined {
+    const r = this.one<{ body: string; simulated: number; at: number }>('SELECT body, simulated, at FROM reviews WHERE session_id = ?', sessionId)
+    return r && { body: JSON.parse(r.body) as Record<string, unknown>, simulated: r.simulated === 1, at: r.at }
   }
 
   private logEvent(noteId: string, revision: number, state: NoteState, source: StateSource, at: number) {

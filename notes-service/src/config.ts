@@ -30,6 +30,12 @@ export interface Config {
   sweepMs?: number
   /** At most one status-card edit per card per this many ms. Default 1000. */
   cardEveryMs?: number
+  /**
+   * Section 3: Adhvik's prep endpoint (WebSocket). Prep is relayed there and
+   * results come back. Unset = no relay. From the environment it defaults to
+   * the fake gateway's `ws://localhost:8787/prep`; NOTES_PREP_URL=off disables it.
+   */
+  prepUrl?: string
 }
 
 /** A Telegram bot token: `<bot id>:<35-ish chars>`. */
@@ -60,6 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ownerToken: env.NOTES_OWNER_TOKEN?.trim() || undefined,
     corsOrigins: env.NOTES_CORS_ORIGINS ? env.NOTES_CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean) : undefined,
     expireMinutes: env.NOTES_EXPIRE_MIN ? Number(env.NOTES_EXPIRE_MIN) : undefined,
+    prepUrl: env.NOTES_PREP_URL?.trim() === 'off' ? undefined : env.NOTES_PREP_URL?.trim() || 'ws://localhost:8787/prep',
   }
 }
 

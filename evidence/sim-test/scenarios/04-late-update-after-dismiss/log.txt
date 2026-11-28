@@ -1,20 +1,20 @@
 # 04-late-update-after-dismiss: Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
-[lens] +   138ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 04-late-update-after-dismiss (r1-mwyfpe2f, speed ×1): Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
-[gw] +  3306ms → cue_show "First customer · 48 hours"
-[gw] +  4006ms → pause_start
-[lens] +  4015ms label=null cue="First customer · 48 hours" mate=null status="Listening"
-[lens] +  4017ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
-[gw] +  4306ms   EXPECT PASS {"cue":"First customer · 48 hours"}
-[gw] +  4619ms   GESTURE click → simulator HTTP 200
-[gw] +  4619ms ← ui_feedback dismiss c-4
-[lens] +  4620ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
-[lens] +  4620ms label=null cue=null mate=null status="Listening"
+[lens] +   137ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 04-late-update-after-dismiss (r1-mwzu27tv, speed ×1): Wearer dismisses the cue at 4200; a cue_update 100 ms later must NOT reopen it in the same pause. Double tap afterwards recalls the updated text.
+[gw] +  3307ms → cue_show "First customer · 48 hours"
+[gw] +  4007ms → pause_start
+[lens] +  4011ms label=null cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  4012ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
+[gw] +  4307ms   EXPECT PASS {"cue":"First customer · 48 hours"}
+[gw] +  4611ms   GESTURE click → simulator HTTP 200
+[gw] +  4611ms ← ui_feedback dismiss c-4
+[lens] +  4613ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
+[lens] +  4614ms label=null cue=null mate=null status="Listening"
 [gw] +  4707ms → cue_update "First paid customer · 48 hours"
 [gw] +  4907ms   EXPECT PASS {"cue":null}  (Still hidden despite the update.)
 [gw] +  5608ms   GESTURE double_click → simulator HTTP 200
-[gw] +  5613ms ← ui_feedback recall c-4
-[lens] +  5615ms label=null cue="First paid customer · 48 hours" mate=null status="Listening"
-[lens] +  5616ms label="DECK · SLIDE 4" cue="First paid customer · 48 hours" mate=null status="Listening"
+[gw] +  5609ms ← ui_feedback recall c-4
+[lens] +  5611ms label=null cue="First paid customer · 48 hours" mate=null status="Listening"
+[lens] +  5612ms label="DECK · SLIDE 4" cue="First paid customer · 48 hours" mate=null status="Listening"
 [gw] +  5907ms   EXPECT PASS {"cue":"First paid customer · 48 hours"}  (Recall shows the newest text.)
-[gw] +  6407ms → pause_end
+[gw] +  6408ms → pause_end

@@ -1,0 +1,56 @@
+{
+  "env": {
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    "origin": "http://localhost:5173",
+    "viewport": "600×769 @2x",
+    "at": "2026-11-28T03:09:34.050Z"
+  },
+  "checks": [
+    {
+      "name": "Inside the Even app",
+      "result": "yes",
+      "detail": "flutter_inappwebview bridge present"
+    },
+    {
+      "name": "File input element",
+      "result": "yes",
+      "detail": "showPicker: yes"
+    },
+    {
+      "name": "Clipboard API",
+      "result": "yes",
+      "detail": "paste into a text box works regardless; this is the API"
+    },
+    {
+      "name": "JS features pdf.js 6 uses",
+      "result": "yes",
+      "detail": "all present"
+    },
+    {
+      "name": "Web Worker",
+      "result": "yes",
+      "detail": "classic worker from a blob URL"
+    },
+    {
+      "name": "Module worker",
+      "result": "yes",
+      "detail": "module worker from a blob URL"
+    },
+    {
+      "name": "Browser localStorage",
+      "result": "yes",
+      "detail": ""
+    },
+    {
+      "name": "Host storage (bridge)",
+      "result": "no",
+      "detail": "the Even host refused or didn’t answer"
+    },
+    {
+      "name": "Reach the laptop service",
+      "result": "yes",
+      "detail": "http://localhost:8796 in 3 ms"
+    }
+  ],
+  "received_at": "2026-11-28T03:09:34.054Z"
+}

@@ -158,6 +158,32 @@ goes backwards. Adhvik can use the same file as a replay fixture.
 9. **`pause_start.at_ms`:** is it the start of the silence or the moment you decided? The app treats a
    pause more than 2.5 s behind its audio clock as over.
 
+## 8b. Prep link and proposed additions (section 3, added Nov 27)
+**How prep travels now.** Our notes-service (it owns talks and material) opens **one WebSocket to your
+prep endpoint**. By default that's `ws://localhost:8787/prep`, set with `NOTES_PREP_URL`.
+- **It sends:** `talk_upsert`, `source_upsert`, `source_remove` and `correction_confirmed`.
+- **You send back:** `prep_result`, `conflicts` and `session_review`.
+- **On every (re)connect it replays each talk's full state** with stable `msg_id`s:
+  - `su-<source>-r<revision>`
+  - `sr-<source>-r<revision>`
+  - `cc-<correction_id>`
+  - `tu-<talk>-<hash>`
+  So dedupe by `msg_id`, and nothing is lost while you're down.
+- **We keep a result only if its `basis` matches the talk's current sources exactly.** A result about an
+  old revision, or one that still cites a removed source, is dropped.
+- Until your service is connected, the fake gateway answers on `/prep` with simple, predictable rules,
+  and marks everything `simulated`. The phone labels it that way.
+
+**Proposed additions** (optional fields, so nothing breaks; please confirm or change):
+1. **`prep_result.applied_corrections: string[]`:** the `correction_id`s this result already uses. The
+   phone shows a correction as Saved → Sent → **In use** (brief p.1: "Show when that correction takes
+   effect").
+2. **`correction_confirmed.point_id`:** a correction to one outline point (delete it, or fix a
+   detail) rather than to a conflict. P4 uses it.
+3. **`simulated: true`** on `prep_result`, `conflicts` and `session_review` from a fake. You'd never set it.
+4. **`session_review` over the prep link:** fine for you to send it there after `session_end`?
+   (The app can also forward one that arrives on the session socket.)
+
 ## 9. Changing the contract
 Changes to message meanings, cue IDs or timing ownership need both of us. Bump `v` on breaking
 changes. Layout, bot wording, speech models and ranking can change independently.

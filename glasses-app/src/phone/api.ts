@@ -1,0 +1,88 @@
+// The phone's client for our service's HTTP API (notes-service, T10 + section 3 P1).
+import type { Connection } from './connection'
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly body: Record<string, unknown> | null = null,
+  ) {
+    super(message)
+  }
+}
+
+export interface Presenter { presenter_id: string; name: string; wears_glasses: boolean; sections?: string[] }
+export interface Talk { talk_id: string; title: string; created_at: string; time_limit_s: number | null; wearer_presenter_id: string | null; presenters: Presenter[]; sources?: number }
+export interface SourceSummary { source_id: string; name: string; format: string; revision: number; units: number; unreadable: number; preview: string; updated_at: string }
+export interface SourceRefView { source_id: string; revision: number; ref: string; excerpt?: string }
+export interface PrepView {
+  assistant: 'connected' | 'offline' | 'off'
+  pending: boolean
+  simulated: boolean
+  prep: null | {
+    sections: Array<{ section_id: string; title: string; presenter_id?: string; est_duration_s?: number; points: Array<{ point_id: string; summary: string; details: string[]; sources: SourceRefView[] }> }>
+    unreadable: SourceRefView[]
+  }
+  conflicts: Array<{ conflict_id: string; subject: string; options: Array<{ value: string; source: SourceRefView }>; version: number; decision: Correction | null }>
+  unresolved: number
+  corrections: Correction[]
+}
+export interface Correction {
+  correction_id: string
+  conflict_id: string | null
+  point_id: string | null
+  resolution: 'use_option' | 'custom_value' | 'exclude'
+  option_index: number | null
+  value: string | null
+  via: 'phone' | 'telegram'
+  version: number
+  at: number
+  status: 'saved' | 'sent' | 'in_use' | 'replaced'
+}
+export interface Health { ok: boolean; bot: string; polling: string; apps: number; telegram: string; assistant: 'connected' | 'offline' | 'off' }
+
+export class PhoneApi {
+  constructor(
+    readonly conn: Connection,
+    private readonly timeoutMs = 8000,
+  ) {}
+
+  async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const ctl = new AbortController()
+    const t = setTimeout(() => ctl.abort(), this.timeoutMs)
+    let res: Response
+    try {
+      res = await fetch(this.conn.service + path, {
+        method,
+        headers: { authorization: `Bearer ${this.conn.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctl.signal,
+      })
+    } catch {
+      throw new ApiError(0, 'Can’t reach the laptop service. Is `npm run dev` running in notes-service, on the same Wi-Fi?')
+    } finally {
+      clearTimeout(t)
+    }
+    if (res.status === 204) return null as T
+    const json = (await res.json().catch(() => null)) as Record<string, unknown> | null
+    if (!res.ok) throw new ApiError(res.status, res.status === 401 ? 'This phone’s setup link is no longer valid. Open a new one.' : String(json?.error ?? `error ${res.status}`), json)
+    return json as T
+  }
+
+  /** Open endpoint (no token): is the service up, and is Adhvik's side connected? */
+  async health(): Promise<Health | null> {
+    try {
+      const res = await fetch(`${this.conn.service}/health`)
+      return (await res.json()) as Health
+    } catch {
+      return null
+    }
+  }
+
+  talks = () => this.call<Talk[]>('GET', '/talks')
+  talk = (id: string) => this.call<Talk>('GET', `/talks/${encodeURIComponent(id)}`)
+  sources = (id: string) => this.call<SourceSummary[]>('GET', `/talks/${encodeURIComponent(id)}/sources`)
+  prep = (id: string) => this.call<PrepView>('GET', `/talks/${encodeURIComponent(id)}/prep`)
+  review = (sessionId: string) => this.call<{ pending: boolean; simulated?: boolean; review?: Record<string, unknown> }>('GET', `/sessions/${encodeURIComponent(sessionId)}/review`)
+  sendProbe = (report: unknown) => this.call<null>('POST', '/probe', report)
+}

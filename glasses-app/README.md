@@ -99,6 +99,24 @@ the devtools console, e.g. `__lens.emitInput({ sysEvent: { eventSource: 1 } })` 
 
 Folders are created when their phase starts.
 
+## Phone screens (section 3)
+The phone screens are part of this same page (`src/phone/`). There's no framework: a small `h()` helper
+and hash routes.
+- **Screens:** talks → a talk (Material · What the AI knows · Conflicts · Team), Live, Review, and a Phone
+  check.
+- **Developer controls:** the old dev panel now sits under **Developer** at the bottom.
+- **Connecting:** a setup link (`npm run phone-setup` in notes-service) carries `service=` and
+  `phone_token=`. They're saved in the host's storage and browser storage, then removed from the
+  address bar.
+- **Phone check** (`#/probe`): what this WebView can do (a file picker, paste, workers, the JavaScript
+  pdf.js needs, storage, reaching the laptop). The report is sent to the laptop (`GET /probe`).
+- **Evidence:** `npm run phone-shots` captures every screen inside Even's simulator WebView, plus the
+  probe there, into `../evidence/p0/`.
+- **`app.json`** now has a `network` permission with the localhost origins. For a real phone, add the
+  laptop's LAN origins (for example `http://192.168.1.20:8790`) before packaging.
+- **The fake gateway** also answers prep on `/prep`, as a simulated stand-in for Adhvik
+  (`tools/fake-gateway/prep.ts`). At End it sends a simulated `session_review`.
+
 ## Telegram notes (section 2)
 Real teammate notes come from our own `notes-service/` over a second socket, the
 [notes relay](../docs/notes-relay.md). It doesn't come through Adhvik's gateway.
@@ -129,6 +147,7 @@ shows as "Name · see phone" (`UNSHOWABLE_NOTE` in `src/lens/renderer.ts`).
 
 ```
 npm run notes-e2e   # simulator + real notes-service + fake Telegram → evidence/t5/ (22 checks)
+npm run phone-shots # section 3: the phone screens in the simulator's WebView → evidence/p0/
 ```
 `npm run rehearsal` (T12) is the same route with **real** Telegram: the dev bot's token and database,
 a real account sending notes, and every stage timed into `../evidence/t12/`. Stop the dev bot first.
