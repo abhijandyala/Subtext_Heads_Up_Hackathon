@@ -1,0 +1,234 @@
+// Section 3 P2: material. A PDF or pasted text becomes text units on the phone
+// (src/phone/extract.ts), goes to our service as a source (or a new revision
+// of one), and every unit is shown as it was read: its text, "image only ·
+// can't read", or "empty".
+import { ApiError, type PhoneApi, type SourceDetail, type SourceSummary, type SourceUnit } from './api'
+import { h, render } from './dom'
+import { ExtractError, nameFromFile, pasteToUnits, unitStatus, type Unit } from './extract'
+
+export interface MaterialContext {
+  api: PhoneApi
+  talkId: string
+  go(hash: string): void
+}
+
+const talkPath = (c: MaterialContext) => `#/talk/${encodeURIComponent(c.talkId)}`
+const FORMATS: Array<[string, string, 'yes' | 'soon' | 'no']> = [
+  ['PDF with text (deck, notes, brief)', 'read page by page', 'yes'],
+  ['Pasted text (script, bullet points)', 'read paragraph by paragraph', 'yes'],
+  ['PowerPoint speaker notes, Word', 'next', 'soon'],
+  ['Pages that are only pictures', 'can’t be read: paste their text', 'no'],
+]
+
+/** One line saying what was read, e.g. "7 slides: 5 with text, 1 image only, 1 empty". */
+export function summary(units: Unit[]): string {
+  const kinds = new Set(units.map(u => u.kind))
+  const noun = kinds.size === 1 && kinds.has('slide') ? 'slide' : kinds.size === 1 && kinds.has('page') ? 'page' : 'part'
+  const count = (s: ReturnType<typeof unitStatus>) => units.filter(u => unitStatus(u) === s).length
+  const parts = [`${count('text')} with text`, count('image_only') && `${count('image_only')} image only`, count('empty') && `${count('empty')} empty`].filter(Boolean)
+  const notes = units.filter(u => u.kind === 'speaker_notes').length
+  return `${units.length} ${noun}${units.length === 1 ? '' : 's'}: ${parts.join(', ')}${notes ? ` (${notes} speaker note${notes === 1 ? '' : 's'})` : ''}`
+}
+
+/** The Material tab: add material, and every source with what was read. */
+export async function materialTab(body: HTMLElement, c: MaterialContext, flash: string | null) {
+  const sources = await c.api.sources(c.talkId)
+  const status = h('p', { class: 'ph-muted', role: 'status' }, flash ?? '')
+  const pick = pdfPicker(c, null, status)
+  render(
+    body,
+    h(
+      'section',
+      { class: 'ph-card' },
+      h('h2', null, 'Add material'),
+      h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => pick.open() }, 'Upload a PDF'), h('button', { onclick: () => c.go(`${talkPath(c)}/paste`) }, 'Paste text'), pick.input),
+      h('button', { class: 'ph-linkish', onclick: () => c.go(`${talkPath(c)}/paste/note`) }, '+ Add a note in my own words'),
+      status,
+      h(
+        'details',
+        null,
+        h('summary', { class: 'ph-muted' }, 'What can I add?'),
+        h('table', { class: 'ph-table' }, h('tbody', null, FORMATS.map(([what, how, ok]) => h('tr', null, h('td', null, what), h('td', { class: `ph-res ${ok === 'yes' ? 'yes' : ok === 'no' ? 'no' : 'unknown'}` }, ok === 'yes' ? 'yes' : ok), h('td', { class: 'ph-muted' }, how))))),
+      ),
+      h('p', { class: 'ph-muted' }, 'No material handy? Try the ', h('a', { href: `${talkPath(c)}/add/sample-deck` }, 'sample deck'), ' and ', h('a', { href: `${talkPath(c)}/add/sample-script` }, 'sample script'), '.'),
+    ),
+    sources.length ? h('ul', { class: 'ph-list' }, sources.map(s => sourceCard(c, s))) : h('div', { class: 'ph-card ph-muted' }, 'No material yet. Add a deck or paste your script.'),
+  )
+}
+
+function sourceCard(c: MaterialContext, s: SourceSummary) {
+  return h(
+    'li',
+    null,
+    h(
+      'a',
+      { class: 'ph-card ph-link', href: `${talkPath(c)}/source/${encodeURIComponent(s.source_id)}` },
+      h('div', { class: 'ph-row' }, h('strong', null, s.name), h('span', { class: 'ph-muted' }, `${s.format.toUpperCase()} · ${s.units} part${s.units === 1 ? '' : 's'}${s.revision > 1 ? ` · version ${s.revision}` : ''}`)),
+      s.unreadable > 0 && h('span', { class: 'ph-pill warn' }, `${s.unreadable} can’t be read`),
+      s.preview ? h('p', { class: 'ph-preview' }, s.preview) : h('p', { class: 'ph-muted' }, 'No readable text.'),
+    ),
+  )
+}
+
+/** A hidden file input that reads a PDF and saves it (new source, or a new revision of `replace`). */
+function pdfPicker(c: MaterialContext, replace: SourceDetail | null, status: HTMLElement) {
+  const input = h('input', { type: 'file', accept: '.pdf,application/pdf', class: 'ph-hidden' })
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    if (file.size > 30 * 1024 * 1024) return void (status.textContent = 'That PDF is over 30 MB. Try exporting it smaller.')
+    await savePdf(c, await file.arrayBuffer(), replace?.name ?? nameFromFile(file.name), replace?.source_id ?? null, status)
+  })
+  return { input, open: () => input.click() }
+}
+
+async function savePdf(c: MaterialContext, data: ArrayBuffer, name: string, replaceId: string | null, status: HTMLElement) {
+  status.textContent = 'Opening the PDF…'
+  try {
+    const { readPdf } = await import('./pdf-browser')
+    const units = await readPdf(data, (n, total) => (status.textContent = `Reading ${n} of ${total}…`))
+    if (!units.length) return void (status.textContent = 'That PDF has no pages.')
+    status.textContent = 'Saving…'
+    const saved = await c.api.putSource(c.talkId, { ...(replaceId ? { source_id: replaceId } : {}), name, format: 'pdf', units })
+    c.go(`${talkPath(c)}/source/${encodeURIComponent(saved.source_id)}?read=${encodeURIComponent(summary(units))}`)
+  } catch (err) {
+    status.textContent = err instanceof ExtractError || err instanceof ApiError ? err.message : 'That PDF couldn’t be read.'
+  }
+}
+
+/** Paste text: a new source, a speaker note, or (with `replaceId`) a new revision. */
+export async function pasteScreen(main: HTMLElement, c: MaterialContext, mode: 'text' | 'note' | { replace: string }) {
+  const replacing = typeof mode === 'object' ? await c.api.source(c.talkId, mode.replace) : null
+  const name = h('input', { value: replacing?.name ?? (mode === 'note' ? 'Speaker note' : 'Pasted text'), maxLength: 120 })
+  const text = h('textarea', {
+    rows: 12,
+    placeholder: mode === 'note' ? 'A fact or correction in your own words, e.g. “We now have 31 paying customers.”' : 'Paste your script or notes. Leave a blank line between paragraphs. Start a paragraph with “Notes:” for your own reminders.',
+  })
+  if (replacing) text.value = replacing.units.map(u => (u.kind === 'speaker_notes' ? `Notes: ${u.text}` : u.text)).join('\n\n')
+  const count = h('p', { class: 'ph-muted', role: 'status' })
+  const update = () => {
+    const units = pasteToUnits(text.value)
+    const notes = units.filter(u => u.kind === 'speaker_notes').length
+    count.textContent = units.length ? `${units.length} paragraph${units.length === 1 ? '' : 's'}${notes ? `, ${notes} of them your notes` : ''}` : 'Nothing to save yet.'
+  }
+  text.addEventListener('input', update)
+  update()
+  const status = h('p', { class: 'ph-muted', role: 'status' })
+  render(
+    main,
+    h('a', { href: replacing ? `${talkPath(c)}/source/${encodeURIComponent(replacing.source_id)}` : `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Back'),
+    h('h1', null, replacing ? `Replace “${replacing.name}”` : mode === 'note' ? 'Add a note' : 'Paste text'),
+    h('label', null, 'Name', name),
+    text,
+    count,
+    h(
+      'div',
+      { class: 'ph-row ph-start' },
+      h(
+        'button',
+        {
+          class: 'primary',
+          onclick: async () => {
+            const units = pasteToUnits(text.value)
+            if (!units.length) return void (status.textContent = 'Paste some text first.')
+            if (!name.value.trim()) return void (status.textContent = 'Give it a name.')
+            status.textContent = 'Saving…'
+            try {
+              const saved = await c.api.putSource(c.talkId, { ...(replacing ? { source_id: replacing.source_id } : {}), name: name.value.trim(), format: 'text', units: units as SourceUnit[] })
+              c.go(`${talkPath(c)}/source/${encodeURIComponent(saved.source_id)}?read=${encodeURIComponent(summary(units))}`)
+            } catch (err) {
+              status.textContent = err instanceof ApiError ? err.message : 'Couldn’t save that.'
+            }
+          },
+        },
+        replacing ? 'Save as a new version' : 'Save',
+      ),
+    ),
+    status,
+  )
+}
+
+/** One source: every unit as it was read; rename, replace, remove. */
+export async function sourceScreen(main: HTMLElement, c: MaterialContext, sourceId: string, flash: string | null, at: string | null = null) {
+  let s: SourceDetail
+  try {
+    s = await c.api.source(c.talkId, sourceId)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return render(main, h('a', { href: `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Material'), h('div', { class: 'ph-card' }, 'This source was removed.'))
+    throw err
+  }
+  // `flash` is set right after saving (the summary itself is in the line above).
+  const status = h('p', { class: 'ph-ok', role: 'status' }, flash ? 'Saved.' : '')
+  const pick = pdfPicker(c, s, status)
+  const name = h('input', { value: s.name, maxLength: 120, 'aria-label': 'Name' })
+  let removeArmed = false
+  const remove = h('button', { class: 'danger' }, 'Remove')
+  remove.addEventListener('click', async () => {
+    if (!removeArmed) {
+      removeArmed = true
+      remove.textContent = 'Tap again to remove'
+      status.className = 'ph-warn-text'
+      status.textContent = 'The assistant will stop using it, even facts it already took from it.'
+      return
+    }
+    try {
+      await c.api.removeSource(c.talkId, s.source_id)
+      c.go(`${talkPath(c)}/material?flash=${encodeURIComponent(`Removed “${s.name}”.`)}`)
+    } catch (err) {
+      status.textContent = err instanceof ApiError ? err.message : 'Couldn’t remove it.'
+    }
+  })
+  const counts = summary(s.units as Unit[])
+  render(
+    main,
+    h('a', { href: `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Material'),
+    h('div', { class: 'ph-row' }, name, h('button', { onclick: async () => (name.value.trim() && name.value.trim() !== s.name ? (await c.api.renameSource(c.talkId, s.source_id, name.value.trim()), (status.textContent = 'Renamed.')) : null) }, 'Rename')),
+    h('p', { class: 'ph-muted' }, `${s.format.toUpperCase()} · version ${s.revision} · ${counts}`),
+    status,
+    h(
+      'div',
+      { class: 'ph-row ph-start' },
+      s.format === 'pdf' ? h('button', { onclick: () => pick.open() }, 'Replace with a new PDF') : h('button', { onclick: () => c.go(`${talkPath(c)}/paste/replace/${encodeURIComponent(s.source_id)}`) }, 'Edit as a new version'),
+      remove,
+      pick.input,
+    ),
+    h(
+      'ol',
+      { class: 'ph-list ph-units' },
+      s.units.map(u => {
+        const st = unitStatus(u as Unit)
+        return h(
+          'li',
+          { class: `ph-card ph-unit ${st}`, 'data-ref': u.ref },
+          h('div', { class: 'ph-row' }, h('strong', null, u.ref), st === 'image_only' ? h('span', { class: 'ph-pill warn' }, 'image only · can’t read') : st === 'empty' ? h('span', { class: 'ph-pill' }, 'empty') : u.kind === 'speaker_notes' ? h('span', { class: 'ph-pill' }, 'your notes') : null),
+          st === 'text' ? h('p', { class: 'ph-unit-text' }, u.text) : st === 'image_only' ? h('p', { class: 'ph-muted' }, 'This page is a picture. Its words aren’t used. Paste them as a note if they matter.') : null,
+        )
+      }),
+    ),
+  )
+  // `?at=slide 5` opens the source at that part (links from the outline, P4).
+  if (at) main.querySelector(`[data-ref="${CSS.escape(at)}"]`)?.scrollIntoView({ block: 'start' })
+}
+
+/** The sample deck or script (public/fixtures), through the same path as a picked file. */
+export async function addSample(main: HTMLElement, c: MaterialContext, which: 'sample-deck' | 'sample-script', replaceId: string | null) {
+  const status = h('p', { class: 'ph-muted', role: 'status' }, 'Loading the sample…')
+  render(main, h('a', { href: `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Material'), h('h1', null, which === 'sample-deck' ? 'Sample deck' : 'Sample script'), h('p', { class: 'ph-muted' }, 'Synthetic material for trying the app.'), status)
+  const base = import.meta.env.BASE_URL ?? '/'
+  try {
+    if (which === 'sample-deck') {
+      const res = await fetch(`${base}fixtures/pitch-deck.pdf`)
+      if (!res.ok) throw new Error()
+      await savePdf(c, await res.arrayBuffer(), 'Sample pitch deck', replaceId, status)
+    } else {
+      const res = await fetch(`${base}fixtures/script.txt`)
+      if (!res.ok) throw new Error()
+      const units = pasteToUnits(await res.text())
+      const saved = await c.api.putSource(c.talkId, { ...(replaceId ? { source_id: replaceId } : {}), name: 'Sample script', format: 'text', units: units as SourceUnit[] })
+      c.go(`${talkPath(c)}/source/${encodeURIComponent(saved.source_id)}?read=${encodeURIComponent(summary(units))}`)
+    }
+  } catch (err) {
+    status.textContent = err instanceof ApiError || err instanceof ExtractError ? err.message : 'Couldn’t load the sample.'
+  }
+}

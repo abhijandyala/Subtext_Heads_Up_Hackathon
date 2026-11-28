@@ -5,6 +5,7 @@
 import { ApiError, PhoneApi, type PrepView, type Talk } from './api'
 import { acceptableService, acceptableToken, fromSetupLink, loadConnection, saveConnection, type Connection, type KeyValue } from './connection'
 import { h, render } from './dom'
+import { addSample, materialTab, pasteScreen, sourceScreen, type MaterialContext } from './material'
 import { automaticChecks, environment, type Check } from './probe'
 
 export interface PhoneOptions {
@@ -57,13 +58,25 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     )
   }
 
+  /** Go to a screen (re-render if it's the one already showing). */
+  const go = (hash: string) => (location.hash === hash ? void route() : void (location.hash = hash))
+  const ctx = (talkId: string): MaterialContext => ({ api: api!, talkId, go })
+
   async function route() {
-    const parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent)
+    const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?')
+    const parts = path.split('/').map(decodeURIComponent)
+    const q = new URLSearchParams(query)
     void drawHeader()
     if (parts[0] === 'probe') return probeScreen()
     if (parts[0] === 'setup' || !api) return setupScreen()
     try {
-      if (parts[0] === 'talk' && parts[1]) return await talkScreen(parts[1], (TABS.find(t => t[0] === parts[2])?.[0] ?? 'material') as Tab)
+      if (parts[0] === 'talk' && parts[1]) {
+        const c = ctx(parts[1])
+        if (parts[2] === 'paste') return await pasteScreen(main, c, parts[3] === 'note' ? 'note' : parts[3] === 'replace' && parts[4] ? { replace: parts[4] } : 'text')
+        if (parts[2] === 'source' && parts[3]) return await sourceScreen(main, c, parts[3], q.get('read'), q.get('at'))
+        if (parts[2] === 'add' && (parts[3] === 'sample-deck' || parts[3] === 'sample-script')) return await addSample(main, c, parts[3], parts[4] ?? null)
+        return await talkScreen(parts[1], (TABS.find(t => t[0] === parts[2])?.[0] ?? 'material') as Tab, q.get('flash'))
+      }
       if (parts[0] === 'live') return liveScreen()
       if (parts[0] === 'review' && parts[1]) return await reviewScreen(parts[1])
       return await talksScreen()
@@ -160,7 +173,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   }
 
   // ── a talk ─────────────────────────────────────────────────────────────────
-  async function talkScreen(talkId: string, tab: Tab) {
+  async function talkScreen(talkId: string, tab: Tab, flash: string | null = null) {
     const [talk, prep] = await Promise.all([api!.talk(talkId), api!.prep(talkId)])
     const tabs = h(
       'nav',
@@ -171,33 +184,10 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     )
     const body = h('div')
     render(main, h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'), h('h1', null, talk.title), tabs, prep.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED · the assistant’s side is a stand-in until Adhvik’s service is connected'), body)
-    if (tab === 'material') await materialTab(body, talk)
+    if (tab === 'material') await materialTab(body, ctx(talk.talk_id), flash)
     else if (tab === 'outline') outlineTab(body, prep)
     else if (tab === 'conflicts') conflictsTab(body, prep)
     else teamTab(body, talk)
-  }
-
-  async function materialTab(body: HTMLElement, talk: Talk) {
-    const sources = await api!.sources(talk.talk_id)
-    render(
-      body,
-      sources.length
-        ? h(
-            'ul',
-            { class: 'ph-list' },
-            sources.map(s =>
-              h(
-                'li',
-                { class: 'ph-card' },
-                h('div', { class: 'ph-row' }, h('strong', null, s.name), h('span', { class: 'ph-muted' }, `${s.format.toUpperCase()} · ${s.units} part${s.units === 1 ? '' : 's'}${s.revision > 1 ? ` · version ${s.revision}` : ''}`)),
-                s.unreadable > 0 && h('span', { class: 'ph-pill warn' }, `${s.unreadable} can’t be read`),
-                s.preview && h('p', { class: 'ph-preview' }, s.preview),
-              ),
-            ),
-          )
-        : h('div', { class: 'ph-card' }, 'No material yet.'),
-      h('p', { class: 'ph-muted' }, 'Adding a PDF or pasted text comes next (P2).'),
-    )
   }
 
   function outlineTab(body: HTMLElement, prep: PrepView) {
@@ -357,6 +347,17 @@ function injectStyles() {
     .ph-main label { display: grid; gap: 4px; font-size: 13px; color: #bbb; }
     .ph-main textarea { width: 100%; box-sizing: border-box; }
     .ph-hidden { display: none; }
+    .ph-start { justify-content: flex-start; }
+    .ph-ok { margin: 0; font-size: 13px; color: #86efac; }
+    .ph-ok:empty { display: none; }
+    .ph-warn-text { margin: 0; font-size: 13px; color: #fcd34d; }
+    .ph-main button.ph-linkish { background: none; border: none; color: #86efac; padding: 0; justify-self: start; text-align: left; }
+    .ph-main button.danger { border-color: #7f3b3b; color: #fca5a5; }
+    .ph-unit-text { margin: 0; white-space: pre-wrap; font-size: 14px; color: #d6d6d6; }
+    .ph-unit.image_only { border-color: #5a4a1f; }
+    .ph-unit.empty { opacity: .75; }
+    .ph-main details summary { cursor: pointer; }
+    .ph-main .ph-row input { flex: 1; min-width: 0; }
     .ph-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .ph-table td { border-top: 1px solid #3a3a3a; padding: 6px 4px; vertical-align: top; }
     .ph-res.yes { color: #86efac; } .ph-res.no { color: #fca5a5; } .ph-res.unknown { color: #9a9a9a; }

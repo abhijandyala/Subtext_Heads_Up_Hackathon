@@ -114,6 +114,23 @@ and hash routes.
   probe there, into `../evidence/p0/`.
 - **`app.json`** now has a `network` permission with the localhost origins. For a real phone, add the
   laptop's LAN origins (for example `http://192.168.1.20:8790`) before packaging.
+- **Material (P2):**
+  - **What you can add:** "Upload a PDF", "Paste text" and "Add a note in my own words". The screen
+    shows which formats work.
+  - **Reading happens on the phone** (`src/phone/extract.ts`). Only the text goes to the service, never
+    the file.
+    - pdf.js 6.5 reads a PDF in a worker. It's loaded only when needed (a separate ~450 KB chunk).
+    - Each page becomes one part. Landscape documents are decks, so their pages are called slides.
+    - A page that is only a picture shows as **"image only · can't read"**, and a blank page as
+      **"empty"**.
+    - In pasted text, blank lines separate paragraphs, and a paragraph starting `Notes:` counts as the
+      speaker's own notes.
+  - **Each source** has its own screen: every part as it was read, plus Rename, Replace or Edit as a new
+    version, and a two-tap Remove.
+  - **Sample material:** a synthetic deck and script in `public/fixtures/`, made by
+    `npx tsx tools/fixtures/make-fixtures.ts`. They're one tap away ("sample deck", "sample script") and
+    use the same reader as a picked file.
+  - **Evidence:** `npm run phone-shots -- p2` writes `../evidence/p2/`.
 - **The fake gateway** also answers prep on `/prep`, as a simulated stand-in for Adhvik
   (`tools/fake-gateway/prep.ts`). At End it sends a simulated `session_review`.
 

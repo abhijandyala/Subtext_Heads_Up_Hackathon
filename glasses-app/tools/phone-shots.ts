@@ -1,6 +1,9 @@
 // Section 3 evidence: the phone screens inside Even's official simulator
 // (its real WebView, /api/screenshot/webview), plus the WebView probe there.
-//   npm run phone-shots            → evidence/p0/
+//   npm run phone-shots            → evidence/p0/ (the shell, material loaded over the API)
+//   npm run phone-shots -- p2      → evidence/p2/ (material added THROUGH the app: the sample
+//                                    PDF read by pdf.js inside the simulator, the sample script,
+//                                    a new version, and what the assistant made of it)
 // Self-contained: its own notes-service (fake Telegram, temp database, port
 // 8796) relaying prep to this harness's fake gateway (simulated assistant).
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,7 +12,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startHarness } from './harness'
 
-const OUT = (process.env.EVIDENCE_DIR ?? fileURLToPath(new URL('../../evidence/p0/', import.meta.url))).replace(/\/?$/, '/')
+const SET = process.argv[2] === 'p2' ? 'p2' : 'p0'
+const OUT = (process.env.EVIDENCE_DIR ?? fileURLToPath(new URL(`../../evidence/${SET}/`, import.meta.url))).replace(/\/?$/, '/')
 const WORK = fileURLToPath(new URL('./phone-shots-out/', import.meta.url))
 const PORT = 8796
 const GW_PORT = 8798
@@ -34,8 +38,8 @@ const api = async (method: string, path: string, body?: unknown) => {
   return res.status === 204 ? null : ((await res.json()) as Record<string, any>)
 }
 
-// The demo material (synthetic): a deck with an unreadable slide, and a script that disagrees with slide 3.
-await api('POST', '/talks/talk-demo/sources', {
+// P0: the demo material (synthetic) over the API. P2 adds it through the app instead.
+if (SET === 'p0') await api('POST', '/talks/talk-demo/sources', {
   source_id: 'deck',
   name: 'Pitch deck.pdf',
   format: 'pdf',
@@ -48,7 +52,7 @@ await api('POST', '/talks/talk-demo/sources', {
     { ref: 'slide 6', kind: 'slide', text: 'The ask. Two introductions to schools that run debate clubs.', readable: true },
   ],
 })
-await api('POST', '/talks/talk-demo/sources', {
+if (SET === 'p0') await api('POST', '/talks/talk-demo/sources', {
   source_id: 'script',
   name: 'Script',
   format: 'text',
@@ -58,6 +62,8 @@ await api('POST', '/talks/talk-demo/sources', {
   ],
 })
 
+const shots: Array<{ file: string; route: string; what: string }> = []
+let code = 1
 const harness = await startHarness({
   logDir: WORK,
   audioDir: `${WORK}audio`,
@@ -67,8 +73,66 @@ const harness = await startHarness({
   appParams: { service: `http://localhost:${PORT}`, phone_token: svc.ownerToken, talk: 'talk-demo', wearer: 'p-abhi' },
 })
 
-const shots: Array<{ file: string; route: string; what: string }> = []
-let code = 1
+const shot = async (route: string, what: string, wait: number) => {
+  await fetch(`${harness.gwHttp}/dev?cmd=${encodeURIComponent(`route:${route}`)}`, { method: 'POST' })
+  await sleep(wait)
+  const file = `${String(shots.length + 1).padStart(2, '0')}-${route.replace(/\?.*$/, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').replace(/src-[0-9a-f]+/, 'source') || 'talks'}.png`
+  writeFileSync(`${OUT}${file}`, new Uint8Array(await (await fetch(`${harness.simUrl}/api/screenshot/webview`)).arrayBuffer()))
+  shots.push({ file, route, what })
+  say(`shot ${file}`)
+}
+const sourcesNow = async () => (await api('GET', '/talks/talk-demo/sources')) as unknown as Array<{ source_id: string; name: string; revision: number; units: number; unreadable: number }>
+
+if (SET === 'p2') {
+  try {
+    await shot('#/talk/talk-demo/material', 'No material yet: add a PDF, paste text, or a note; “What can I add?” lists the formats', 1500)
+    await shot('#/talk/talk-demo/add/sample-deck', 'The sample PDF read by pdf.js inside the simulator’s WebView, then saved', 8000)
+    const deck = (await sourcesNow()).find(s => s.name === 'Sample pitch deck')
+    if (!deck) throw new Error('the sample deck was not saved')
+    await shot(`#/talk/talk-demo/source/${deck.source_id}?at=slide%205`, 'Slide 5 is a picture (“image only · can’t read”); slide 6 is “empty”', 1500)
+    await shot('#/talk/talk-demo/add/sample-script', 'The sample script, pasted text: paragraphs, and “Notes:” kept as the speaker’s notes', 3000)
+    await shot('#/talk/talk-demo/paste', 'Paste text: name, text, a live count', 1500)
+    await shot(`#/talk/talk-demo/add/sample-deck/${deck.source_id}`, 'Replacing the deck makes version 2 of the same source', 8000)
+    await shot('#/talk/talk-demo/material', 'Both sources: format, parts, version, what can’t be read, a preview', 1500)
+    for (let i = 0; i < 100 && ((await api('GET', '/talks/talk-demo/prep'))!.pending || !(await api('GET', '/talks/talk-demo/prep'))!.conflicts.length); i++) await sleep(100)
+    await shot('#/talk/talk-demo/conflicts', 'From this material, the (simulated) assistant finds 13 on slide 3 vs 30 in the script', 1500)
+    const list = await sourcesNow()
+    const prep = (await api('GET', '/talks/talk-demo/prep'))!
+    writeFileSync(
+      `${OUT}README.md`,
+      [
+        `# P2: paste text and PDF upload, in Even’s simulator (${new Date().toISOString()})`,
+        '',
+        'Material added **through the app**, inside the official simulator’s WebView (`/api/screenshot/webview`): the sample PDF',
+        '(`public/fixtures/pitch-deck.pdf`, synthetic) is read on the device by pdf.js and only its text goes to the service.',
+        'The simulator can’t drive a file picker, so the app’s own “sample deck” link feeds the same reader the picker does.',
+        '`npm run phone-shots -- p2` in `glasses-app/`.',
+        '',
+        '| Screen | What it shows |',
+        '|---|---|',
+        ...shots.map(s => `| [${s.route.replace(/src-[0-9a-f]+/, '<source>')}](${s.file}) | ${s.what} |`),
+        '',
+        'What the service stored:',
+        ...list.map(s => `- **${s.name}**: version ${s.revision}, ${s.units} parts, ${s.unreadable} unreadable`),
+        `- Assistant (simulated): ${prep.prep ? `${prep.prep.sections.length} sections` : 'no result'}, ${prep.conflicts.length} conflict(s): ${prep.conflicts.map((c: { subject: string; options: Array<{ value: string; source: { ref: string } }> }) => `${c.subject} (${c.options.map(o => `${o.value} · ${o.source.ref}`).join(' vs ')})`).join('; ')}`,
+        '',
+        'Typing into the paste box, renaming, and the two-tap Remove were checked by hand in a 375 px browser.',
+        '',
+      ].join('\n'),
+    )
+    code = list.length === 2 && list.find(s => s.name === 'Sample pitch deck')?.revision === 2 && prep.conflicts.length === 1 ? 0 : 1
+    say(`${shots.length} screens → evidence/p2/README.md`)
+  } catch (err) {
+    say(`ERROR ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    await harness.stop()
+    await svc.stop()
+    await tg.stop()
+    rmSync(dbDir, { recursive: true, force: true })
+  }
+  process.exit(code)
+}
+
 try {
   for (let i = 0; i < 100 && (await api('GET', '/talks/talk-demo/prep'))!.pending; i++) await sleep(100)
   const routes: Array<[string, string, number]> = [
@@ -79,14 +143,7 @@ try {
     ['#/talk/talk-demo/team', 'Team: who wears the glasses, no time limit', 1500],
     ['#/probe', 'Phone check, run inside the simulator’s WebView', 5000],
   ]
-  for (const [route, what, wait] of routes) {
-    await fetch(`${harness.gwHttp}/dev?cmd=${encodeURIComponent(`route:${route}`)}`, { method: 'POST' })
-    await sleep(wait)
-    const file = `${String(shots.length + 1).padStart(2, '0')}-${route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'talks'}.png`
-    writeFileSync(`${OUT}${file}`, new Uint8Array(await (await fetch(`${harness.simUrl}/api/screenshot/webview`)).arrayBuffer()))
-    shots.push({ file, route, what })
-    say(`shot ${file}`)
-  }
+  for (const [route, what, wait] of routes) await shot(route, what, wait)
   const probe = (await api('GET', '/probe')) as { env: Record<string, string>; checks: Array<{ name: string; result: string; detail: string }> } | null
   writeFileSync(`${OUT}probe-simulator.json`, JSON.stringify(probe, null, 2))
   writeFileSync(

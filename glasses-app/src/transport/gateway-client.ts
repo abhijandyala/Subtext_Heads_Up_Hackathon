@@ -267,7 +267,7 @@ export class GatewayClient {
       const cmd = (parsed as { cmd?: unknown }).cmd as DevCommand
       if (!this.opts.acceptDevCommands) return this.log('[gateway] dev command not accepted on this socket')
       // Section 3 evidence: `route:#/talk/x` moves the phone screen (fake gateway only).
-      if (typeof cmd === 'string' && /^route:#\/[\w/%.:-]*$/.test(cmd)) {
+      if (typeof cmd === 'string' && /^route:#\/[\w/%.:?=&-]*$/.test(cmd)) {
         for (const cb of this.devRouteListeners) cb((cmd as string).slice(6))
         return
       }

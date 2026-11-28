@@ -14,6 +14,8 @@ export class ApiError extends Error {
 export interface Presenter { presenter_id: string; name: string; wears_glasses: boolean; sections?: string[] }
 export interface Talk { talk_id: string; title: string; created_at: string; time_limit_s: number | null; wearer_presenter_id: string | null; presenters: Presenter[]; sources?: number }
 export interface SourceSummary { source_id: string; name: string; format: string; revision: number; units: number; unreadable: number; preview: string; updated_at: string }
+export interface SourceUnit { ref: string; kind: 'slide' | 'page' | 'paragraph' | 'speaker_notes'; text: string; readable: boolean }
+export interface SourceDetail { source_id: string; name: string; format: string; revision: number; updated_at: string; units: SourceUnit[] }
 export interface SourceRefView { source_id: string; revision: number; ref: string; excerpt?: string }
 export interface PrepView {
   assistant: 'connected' | 'offline' | 'off'
@@ -82,6 +84,12 @@ export class PhoneApi {
   talks = () => this.call<Talk[]>('GET', '/talks')
   talk = (id: string) => this.call<Talk>('GET', `/talks/${encodeURIComponent(id)}`)
   sources = (id: string) => this.call<SourceSummary[]>('GET', `/talks/${encodeURIComponent(id)}/sources`)
+  source = (id: string, sid: string) => this.call<SourceDetail>('GET', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`)
+  /** A new source, or a new revision when `source_id` is an existing one. */
+  putSource = (id: string, body: { source_id?: string; name: string; format: 'pdf' | 'text'; units: SourceUnit[] }) =>
+    this.call<{ source_id: string; revision: number; units: number }>('POST', `/talks/${encodeURIComponent(id)}/sources`, body)
+  renameSource = (id: string, sid: string, name: string) => this.call<unknown>('PATCH', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`, { name })
+  removeSource = (id: string, sid: string) => this.call<null>('DELETE', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`)
   prep = (id: string) => this.call<PrepView>('GET', `/talks/${encodeURIComponent(id)}/prep`)
   review = (sessionId: string) => this.call<{ pending: boolean; simulated?: boolean; review?: Record<string, unknown> }>('GET', `/sessions/${encodeURIComponent(sessionId)}/review`)
   sendProbe = (report: unknown) => this.call<null>('POST', '/probe', report)
