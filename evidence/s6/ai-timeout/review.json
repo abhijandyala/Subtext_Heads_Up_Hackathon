@@ -1,0 +1,191 @@
+{
+  "v": 0,
+  "type": "session_review",
+  "msg_id": "svc-72cj-62",
+  "session_id": "s-mx0597vp-ef7m",
+  "transcript": [
+    {
+      "utterance_id": "u-1",
+      "start_ms": 2875,
+      "end_ms": 6395,
+      "speaker": "uncertain",
+      "text": "Speakers lose their place when a quest changes the order of the talk."
+    },
+    {
+      "utterance_id": "u-2",
+      "start_ms": 8935,
+      "end_ms": 12055,
+      "speaker": "uncertain",
+      "text": "Here is how it works. The glasses listen during the talk."
+    },
+    {
+      "utterance_id": "u-3",
+      "start_ms": 15295,
+      "end_ms": 16975,
+      "speaker": "uncertain",
+      "text": "Someone paid us two days in."
+    },
+    {
+      "utterance_id": "u-4",
+      "start_ms": 19875,
+      "end_ms": 22195,
+      "speaker": "uncertain",
+      "text": "And a teammate can add a note from telegram."
+    },
+    {
+      "utterance_id": "u-5",
+      "start_ms": 25315,
+      "end_ms": 27875,
+      "speaker": "uncertain",
+      "text": "Our first customer pays $30 a month."
+    },
+    {
+      "utterance_id": "u-6",
+      "start_ms": 30915,
+      "end_ms": 33635,
+      "speaker": "uncertain",
+      "text": "Our ask is two introductions to clinic networks."
+    },
+    {
+      "utterance_id": "u-7",
+      "start_ms": 36815,
+      "end_ms": 37935,
+      "speaker": "uncertain",
+      "text": "That is the whole idea."
+    }
+  ],
+  "gaps": [],
+  "review": {
+    "strengths": [
+      {
+        "text": "You gave first customer · 48 hours at 00:17.",
+        "at_ms": 16975,
+        "utterance_ids": [
+          "u-3"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "within 48 hours"
+          }
+        ]
+      },
+      {
+        "text": "Recovered \"First customer · $30/month\" 2 s after the cue, at 00:25.",
+        "at_ms": 25315,
+        "utterance_ids": [
+          "u-5"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "$30 per month"
+          }
+        ]
+      },
+      {
+        "text": "You gave first customer · $30/month at 00:28.",
+        "at_ms": 27875,
+        "utterance_ids": [
+          "u-5"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "$30 per month"
+          }
+        ]
+      },
+      {
+        "text": "You gave clinic introductions · 2 introductions at 00:34.",
+        "at_ms": 33635,
+        "utterance_ids": [
+          "u-6"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 5",
+            "excerpt": "Two introductions to clinic networks"
+          }
+        ]
+      }
+    ],
+    "pacing": [
+      {
+        "section_id": "sec-deck-slide-1",
+        "title": "Problem",
+        "actual_s": 3.5
+      },
+      {
+        "section_id": "sec-deck-slide-2",
+        "title": "How it works",
+        "actual_s": 2.3
+      },
+      {
+        "section_id": "sec-deck-slide-3",
+        "title": "Customer proof",
+        "actual_s": 12.6
+      },
+      {
+        "section_id": "sec-deck-slide-5",
+        "title": "The ask",
+        "actual_s": 2.7
+      },
+      {
+        "section_id": "sec-script-para-2",
+        "title": "Clinic pilot",
+        "actual_s": 0
+      }
+    ],
+    "answered_questions": [],
+    "open_questions": [],
+    "missed_points": [
+      {
+        "text": "How it works · Silence reminder was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "The glasses listen during the talk and show a short reminder after one second of silence."
+          }
+        ]
+      },
+      {
+        "text": "Paying customers: 30 customers was not said.",
+        "utterance_ids": [
+          "u-5"
+        ],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 1",
+            "excerpt": "30 paying customers this month"
+          }
+        ]
+      },
+      {
+        "text": "Clinic pilot · Clinic pilot was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 2",
+            "excerpt": "We are also running a pilot with two clinics."
+          }
+        ]
+      }
+    ]
+  }
+}

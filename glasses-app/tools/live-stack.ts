@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket, WebSocketServer } from 'ws'
 import { reachable, waitFor } from './harness'
+import { decodeAudioFrame, samplesToMs } from '../src/contract/audio-frame'
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url))
 export const SPEECH_DIR = fileURLToPath(new URL('../../speech-service/', import.meta.url))
@@ -31,7 +32,7 @@ export interface Line { text: string; /** Silence after it, in seconds. */ pause
 type NotesService = Awaited<ReturnType<(typeof import('../../notes-service/src/service.ts'))['startService']>>
 type FakeTg = InstanceType<(typeof import('../../notes-service/tools/fake-telegram/server.ts'))['FakeTelegram']>
 
-export async function startLiveStack(opts: { work: string; log: (l: string) => void; live?: boolean; mic?: string }) {
+export async function startLiveStack(opts: { work: string; log: (l: string) => void; live?: boolean; mic?: string; /** Extra environment for the speech service (S6: a broken AI address). */ speechEnv?: NodeJS.ProcessEnv }) {
   const { work, log } = opts
   mkdirSync(`${work}run`, { recursive: true })
   const children: ChildProcess[] = []
@@ -58,6 +59,8 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
   const lensReports: LensReport[] = []
   let appSocket: WebSocket | null = null
   let audioFrames = 0
+  /** Every audio frame the app sent: when the proxy got it, its seq and its place on the session's audio clock. */
+  const frameLog: Array<{ t: number; seq: number; at_ms: number }> = []
   let tg: FakeTg | null = null
   let svc: NotesService | null = null
   let proxyClose: (() => void) | null = null
@@ -78,7 +81,7 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
     log(`keys: Deepgram ${has('DEEPGRAM_API_KEY') ? 'yes' : 'NO'} · AI ${has('OPENAI_API_KEY') || has('ANTHROPIC_API_KEY') ? 'yes' : 'NO'} (values never printed)`)
 
     // 1. The speech service, its own port and state (the extraction cache makes reruns quick).
-    background('npx', ['tsx', '--env-file-if-exists=.env', 'src/main.ts', '--port', String(PORTS.speech)], { cwd: SPEECH_DIR, env: { STATE_DIR: `${work}state` }, logFile: `${work}run/speech-service.log` })
+    background('npx', ['tsx', '--env-file-if-exists=.env', 'src/main.ts', '--port', String(PORTS.speech)], { cwd: SPEECH_DIR, env: { STATE_DIR: `${work}state`, ...opts.speechEnv }, logFile: `${work}run/speech-service.log` })
     await waitFor('the speech service', () => reachable(`http://localhost:${PORTS.speech}/health`), 30_000)
     const health = (await (await fetch(`http://localhost:${PORTS.speech}/health`)).json()) as { ai: string; stt: string }
     log(`speech service: ai ${health.ai} · stt ${health.stt}`)
@@ -106,10 +109,19 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
       const queue: Array<{ data: Buffer; binary: boolean }> = []
       up.on('open', () => queue.splice(0).forEach(q => up.send(q.data, { binary: q.binary })))
       app.on('message', (data, binary) => {
-        if (binary) audioFrames++
+        if (binary) {
+          audioFrames++
+          try {
+            const f = decodeAudioFrame(new Uint8Array(data as Buffer))
+            frameLog.push({ t: now(), seq: f.seq, at_ms: Math.round(samplesToMs(f.sampleOffset)) })
+          } catch {
+            /* not ours to judge */
+          }
+        }
         else {
           const msg = JSON.parse(String(data)) as Record<string, any>
-          if (msg.type === 'dev_lens') return void lensReports.push({ t: now(), session_id: String(msg.session_id ?? ''), shown: msg.shown })
+          // The app stamps each report with when the lens was written (it holds them through an outage).
+          if (msg.type === 'dev_lens') return void lensReports.push({ t: typeof msg.wall === 'number' ? msg.wall - T0 : now(), session_id: String(msg.session_id ?? ''), shown: msg.shown })
           if (String(msg.type).startsWith('dev_')) return
           records.push({ t: now(), dir: 'app→svc', msg })
         }
@@ -126,6 +138,12 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
     })
     await new Promise<void>(r => http.listen(PORTS.proxy, () => r()))
     proxyClose = () => (wss.close(), http.close())
+    /** S6: the network goes away for `ms`: the app's socket is cut and nothing listens (reconnects are refused). */
+    const outage = (ms: number) => {
+      http.close()
+      for (const c of wss.clients) c.terminate()
+      setTimeout(() => http.listen(PORTS.proxy), ms)
+    }
     let devN = 0
     const dev = (cmd: string) => appSocket?.send(JSON.stringify({ v: 0, type: 'dev', msg_id: `stack-dev-${++devN}`, cmd }))
 
@@ -142,6 +160,8 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
       stop,
       /** A dev command to the app (start, end, mic_fault_on, …). */
       dev,
+      outage,
+      frameLog,
       ownerToken: service.ownerToken,
       notesUrl: `http://localhost:${PORTS.notes}`,
 
@@ -291,7 +311,10 @@ export function sessionView(stack: LiveStack, sessionId: string, t0: number) {
     const end = of('pause_end').find(e => e.msg.pause_id === r.msg.pause_id)
     return { id: String(r.msg.pause_id), t: rel(r.t), at_ms: Number(r.msg.at_ms), end_t: end ? rel(end.t) : Infinity }
   })
-  const lens = stack.lensReports.filter(l => l.session_id === sessionId).map(l => ({ t: rel(l.t), cue: l.shown.cue ?? null, mate: l.shown.mate ?? null, status: l.shown.status ?? null }))
+  const lens = stack.lensReports
+    .filter(l => l.session_id === sessionId)
+    .map(l => ({ t: rel(l.t), cue: l.shown.cue ?? null, mate: l.shown.mate ?? null, status: l.shown.status ?? null }))
+    .sort((a, b) => a.t - b.t)
   const finals = of('transcript_update')
     .filter(r => r.msg.final)
     .map(r => ({ t: rel(r.t), id: String(r.msg.utterance_id), text: String(r.msg.text), start_ms: Number(r.msg.start_ms), end_ms: Number(r.msg.end_ms), speaker: String(r.msg.speaker) }))

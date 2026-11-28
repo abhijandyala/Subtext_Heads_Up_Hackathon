@@ -334,7 +334,34 @@ export class LiveSession {
     }
   }
 
+  /** Transcription's state (from the transcriber) and whether AI matching is failing; the app sees the worse. */
+  private stt: { state: ServiceState; reason?: string } = { state: 'ok' }
+  private aiFailing = false
+  private sentStatus: string | null = null
+
   private onServiceStatus(state: ServiceState, reason?: string) {
+    this.stt = { state, reason }
+    this.emitStatus(true) // the transcriber's reports always go out, as before
+  }
+
+  /**
+   * PRD p.22: when the AI times out, cues continue from the speaker's exact words and section order,
+   * and the degraded state is visible ("Cues limited" on the lens). It clears when AI answers again.
+   */
+  private setAiFailing(failing: boolean, why?: string) {
+    if (failing === this.aiFailing) return
+    this.aiFailing = failing
+    this.note(`[semantic] ${failing ? `failing (${why ?? 'no result'}): cues follow exact words only` : 'answering again'}`)
+    this.emitStatus()
+  }
+
+  /** The worse of transcription and AI matching; sent when it changes. */
+  private emitStatus(always = false) {
+    const { state, reason } =
+      this.stt.state !== 'ok' ? this.stt : this.aiFailing ? { state: 'degraded' as const, reason: 'AI matching unavailable: cues follow your exact words and section order' } : { state: 'ok' as const, reason: this.stt.reason }
+    const key = `${state}|${reason ?? ''}`
+    if (!always && key === this.sentStatus) return
+    this.sentStatus = key
     this.note(`[service] ${state}${reason ? `: ${reason}` : ''}`)
     if (this.ended) return
     this.emit({ v: CONTRACT_VERSION, type: 'service_status', msg_id: msgId(), session_id: this.session_id, state, reason })
@@ -593,6 +620,7 @@ export class LiveSession {
     const openQuestions = this.questions.filter(q => !q.answered)
     const job = matcher({ utterance: u, context: this.context(u), points: this.points, openQuestions })
       .then(res => {
+        this.setAiFailing(!res)
         if (!res) return
         let changed = false
         if (u.question) {

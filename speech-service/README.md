@@ -26,6 +26,10 @@ memory only.
 
 Without keys the service still runs. Pauses, section cues and the review work from the audio alone, and the app gets `service_status: degraded` with the reason.
 
+If live AI matching fails mid-talk (a timeout or an error), cues continue from your exact words and
+the section order. The app gets `service_status: degraded` ("AI matching unavailable"), which the lens
+shows as "Cues limited". It goes back to `ok` when AI answers again (S6, Nov 28).
+
 ## How it works
 | Stage | Where | What |
 |---|---|---|

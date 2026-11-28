@@ -37,7 +37,8 @@
     "live-check": "tsx tools/live-check.ts",
     "runs-check": "tsx tools/runs-check.ts",
     "s4-check": "tsx tools/s4-check.ts",
-    "review-check": "tsx tools/review-check.ts"
+    "review-check": "tsx tools/review-check.ts",
+    "s6-check": "tsx tools/s6-check.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

@@ -35,6 +35,17 @@ Without AI or Deepgram keys the speech service still runs, with heuristics, and 
 The fake gateway (`npm run gateway` in `glasses-app/`, port **8786**) is the simulated stand-in used by
 the tests and `sim-test`.
 
+## Measured (one MacBook, Even's simulator, no hardware)
+From `npm run s6-check` (`glasses-app/`), real speech service (OpenAI and Deepgram), Nov 28.
+Details and failure runs: [`evidence/s6/`](evidence/s6/README.md).
+
+| Measure | Median | Slowest |
+|---|---|---|
+| Last word → pause detected (includes the required 1 s of silence) | 1,250 ms | 1,338 ms |
+| Pause → cue on the lens | 2 ms | 3 ms |
+| End of a spoken line → its final transcript | 830 ms | 1,342 ms |
+| Telegram note sent in a pause → on the lens (real Telegram, T12; see [`evidence/t12/`](evidence/t12/)) | 159 ms | 719 ms |
+
 ## Quick start (glasses app)
 ```
 cd glasses-app

@@ -224,7 +224,26 @@ service (`evidence/s4/`).
 **Done when:** a live session's review is on the phone with working moment and source links, with no
 SIMULATED banner.
 
-### S6 · Honest numbers and failure behaviour
+### S6 · Honest numbers and failure behaviour · ✓ done Nov 28
+**Result:** `npm run s6-check`, three full runs, all checks pass (`evidence/s6/`). Medians from the
+last run:
+
+| Measure | Median | Slowest |
+|---|---|---|
+| Last word → pause_start | 1,250 ms | 1,338 ms |
+| pause_start → lens | 2 ms | 3 ms |
+| Line end → final transcript | 830 ms | 1,342 ms |
+
+- **Network off for 7 s during a question:**
+  - The lens shows "Reconnecting", and the session resumes.
+  - The held audio comes through, and the answer spoken during the outage is in the review.
+  - The old answer is never shown as current.
+- **AI unreachable:** "Cues limited" shows, and cues continue at 6 of 7 pauses.
+- **Fixed:** AI failures are now visible (degraded), and a recovered socket drop is no longer reported
+  as missing audio.
+- **Known limit:** reconnects that open and die at once can lose held audio beyond 2 s. The review
+  marks it as a gap.
+
 - From S2 and S3 runs, measure the median and slowest of:
   - last word → `pause_start`
   - `pause_start` → lens write

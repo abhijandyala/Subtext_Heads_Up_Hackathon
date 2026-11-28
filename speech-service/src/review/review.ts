@@ -91,7 +91,9 @@ export function buildReview(s: LiveSession, p: Prepared): SessionReview {
     msg_id: msgId(),
     session_id: s.session_id,
     transcript: finals.map(u => ({ utterance_id: u.id, start_ms: Math.round(u.start_ms), end_ms: Math.round(u.end_ms), speaker: u.speaker, text: u.text })),
-    gaps: s.gaps.map(g => ({ ...g })),
+    // A socket that closed and came back with no audio missing leaves a zero-length mark: not a gap.
+    // (If no audio came after it, the loss is real and it stays.)
+    gaps: s.gaps.filter(g => g.to_ms - g.from_ms >= 50 || s.audioMs <= g.to_ms + 100).map(g => ({ ...g })),
     review: {
       strengths: strengths.sort((a, b) => (a.at_ms ?? 0) - (b.at_ms ?? 0)).slice(0, 8),
       pacing,

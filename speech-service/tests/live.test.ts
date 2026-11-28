@@ -4,6 +4,8 @@ import type { AdhvikToAbhi } from '../src/contract'
 import { validateMessage } from '../src/contract'
 import { loadScript, runReplay, type ReplayResult } from '../src/replay/run'
 import { ScriptedTranscriber } from '../src/live/transcriber'
+import { buildReview } from '../src/review/review'
+import type { Prepared } from '../src/prep/model'
 
 const run = (name: string) => runReplay(loadScript(fileURLToPath(new URL(`../fixtures/runs/${name}.json`, import.meta.url))))
 const of = <T extends AdhvikToAbhi['type']>(r: ReplayResult, type: T) => r.out.filter(o => o.msg.type === type) as Array<{ t_ms: number; msg: Extract<AdhvikToAbhi, { type: T }> }>
@@ -76,6 +78,39 @@ describe('the interruption experiment (PRD p.25)', () => {
     expect(check.shown_pause).toBeDefined()
     expect(check.cleared?.reason).toBe('spoken')
     expect(r.review.review.missed_points.some(m => m.text.includes('"30 per year"') || m.text.includes('thirty per year') || m.text.includes('30 per year'))).toBe(true)
+  })
+})
+
+describe('AI timeout (PRD p.22)', () => {
+  it('cues continue from exact words, the degraded state is sent, and it clears when AI answers again', async () => {
+    let calls = 0
+    // The first three matcher calls fail (a timeout returns no result), then it answers.
+    const flaky = async () => (++calls <= 3 ? null : { covered_point_ids: [], covered_detail_ids: [], question_point_ids: [] })
+    const r = await runReplay(loadScript(fileURLToPath(new URL('../fixtures/runs/run-a.json', import.meta.url))), { semantic: flaky })
+    const statuses = of(r, 'service_status').map(o => o.msg.state)
+    expect(statuses).toContain('degraded')
+    expect(statuses.at(-1)).toBe('ok')
+    const degraded = of(r, 'service_status').find(o => o.msg.state === 'degraded')!
+    expect(degraded.msg.reason).toMatch(/AI matching unavailable/)
+    // Cues kept coming while it was degraded: the price answer still showed at the question's pause.
+    expect(r.session.cueHistory.some(c => c.text === 'First customer · $30/month · 48 hours' && c.shown_pause)).toBe(true)
+  })
+})
+
+describe('a dropped socket that comes back with all its audio', () => {
+  it('is not reported as missing audio; a drop with nothing after it, or a real hole, is', async () => {
+    const r = await run('run-a')
+    const s = r.session
+    const prepared = (s as unknown as { prepared: Prepared }).prepared
+    // What the server records when a socket closes: a broken capture at that moment, no length.
+    s.gaps.push({ from_ms: 10_000, to_ms: 10_000, reason: 'socket_closed' }) // audio continued after: nothing missing
+    s.gaps.push({ from_ms: 20_000, to_ms: 22_000, reason: 'socket_closed' }) // a real hole
+    s.gaps.push({ from_ms: s.audioMs, to_ms: s.audioMs, reason: 'socket_closed' }) // closed for good: nothing came after
+    const gaps = buildReview(s, prepared).gaps.filter(g => g.reason === 'socket_closed').map(g => [g.from_ms, g.to_ms])
+    expect(gaps).toEqual([
+      [20_000, 22_000],
+      [s.audioMs, s.audioMs],
+    ])
   })
 })
 

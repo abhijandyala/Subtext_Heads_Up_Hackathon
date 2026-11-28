@@ -51,7 +51,14 @@ It writes the results to `evidence/s4/`.
 - It then stays up so you can open the review on the phone screen (touch
   `tools/review-check-out/stop` to finish).
 
-All four checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
+`npm run s6-check [-- numbers outage ai]` (S6) measures latency over three recorded sessions. It
+then runs two failure cases:
+- **network off during a question:** the proxy stops listening for 7 s
+- **AI timeout:** a second speech service whose OpenAI address goes nowhere
+
+Results go to `evidence/s6/`; it takes about 8 minutes.
+
+All five checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
 service on :8787 are untouched.
 
 ### Fake gateway (the simulated stand-in for the speech service)
