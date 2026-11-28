@@ -1,0 +1,41 @@
+{
+  "time_limit_s": 90,
+  "sections": [
+    {
+      "title": "Problem",
+      "presenter": "p-adhvik",
+      "est_duration_s": 15,
+      "points": [
+        "Lost place · Speakers lose their place when questions change the talk order."
+      ]
+    },
+    {
+      "title": "How it works",
+      "presenter": "p-abhi",
+      "est_duration_s": 27,
+      "points": [
+        "Silent reminder · The glasses listen during the talk and show a short reminder after one second of silence.",
+        "Telegram notes · A teammate can add a note from Telegram."
+      ]
+    },
+    {
+      "title": "Customer proof",
+      "presenter": "p-abhi",
+      "est_duration_s": 28,
+      "points": [
+        "First customer · The first customer arrived within 48 hours at $30 per month.",
+        "Paying customers · There are 30 paying customers this month.",
+        "Paying customers · The company has 30 paying customers this month."
+      ]
+    },
+    {
+      "title": "The ask",
+      "presenter": "p-abhi",
+      "est_duration_s": 20,
+      "points": [
+        "Clinic introductions · The ask is for two introductions to clinic networks.",
+        "Clinic pilot · The company is running a pilot with two clinics."
+      ]
+    }
+  ]
+}

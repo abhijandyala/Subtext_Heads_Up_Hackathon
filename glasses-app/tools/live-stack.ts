@@ -312,7 +312,9 @@ export function timeline(v: SessionView, spoken: Spoken[], playOffsetMs: number)
     ...v.shows.map(s => ({ t: s.t, what: `cue_show ${s.id} · ${s.kind} · ${s.label} · “${s.text}”${s.pause_id ? ` (in ${s.pause_id})` : ''}` })),
     ...v.updates.map(u => ({ t: u.t, what: `cue_update ${u.id} · “${u.text}”` })),
     ...v.clears.map(c => ({ t: c.t, what: `cue_clear ${c.id} · ${c.reason}` })),
-    ...v.lens.filter((l, i) => i === 0 || l.cue !== v.lens[i - 1].cue || l.mate !== v.lens[i - 1].mate).map(l => ({ t: l.t, what: `lens: cue “${l.cue ?? ''}” · teammate “${l.mate ?? ''}”` })),
+    ...v.lens
+      .filter((l, i) => i === 0 || l.cue !== v.lens[i - 1].cue || l.mate !== v.lens[i - 1].mate || l.status !== v.lens[i - 1].status)
+      .map(l => ({ t: l.t, what: `lens: cue “${l.cue ?? ''}” · teammate “${l.mate ?? ''}” · status “${l.status ?? ''}”` })),
   ]
     .sort((a, b) => a.t - b.t)
     .map(e => `| ${e.t} | ${e.what.replace(/\|/g, '/')} |`)

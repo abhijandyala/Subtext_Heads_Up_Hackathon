@@ -36,7 +36,14 @@ non-zero on a failure.
 
 `npm run runs-check [-- a b c]` (S3) plays the PRD's runs A, B and C the same way, with two voices
 (the speaker and the judge). It checks each run, writes the A/B/C comparison to `evidence/s3/`, and
-takes about 4 minutes. Both checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
+takes about 4 minutes.
+
+`npm run s4-check` (S4) records four sessions:
+- grounded Q&A ("What was the margin?" → "no figure in materials")
+- a handoff, then timing warnings, from the phone's plan
+- coverage for the whole team: the same point with and without a teammate giving the price
+
+It writes the results to `evidence/s4/`. All three checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
 service on :8787 are untouched.
 
 ### Fake gateway (the simulated stand-in for the speech service)

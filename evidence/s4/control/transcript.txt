@@ -1,0 +1,3 @@
+2.87–6.39 s  [uncertain]  Speakers lose their place when a quest changes the order of the talk.
+8.45–14.51 s  [uncertain]  Here is how it works. The glasses listen during the talk and show a short reminder after one second of silence.
+17.15–19.47 s  [uncertain]  And a teammate can add a note from telegram.

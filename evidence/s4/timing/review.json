@@ -1,0 +1,253 @@
+{
+  "v": 0,
+  "type": "session_review",
+  "msg_id": "svc-2bw2-135",
+  "session_id": "s-mx03a024-ptdj",
+  "transcript": [
+    {
+      "utterance_id": "u-1",
+      "start_ms": 2869,
+      "end_ms": 6499,
+      "speaker": "uncertain",
+      "text": "Speakers lose their place when a quest changes the order of the talk."
+    },
+    {
+      "utterance_id": "u-2",
+      "start_ms": 9769,
+      "end_ms": 11529,
+      "speaker": "uncertain",
+      "text": "Thanks. Here is how it works."
+    },
+    {
+      "utterance_id": "u-3",
+      "start_ms": 13489,
+      "end_ms": 15409,
+      "speaker": "uncertain",
+      "text": "The glasses listen during the talk."
+    },
+    {
+      "utterance_id": "u-4",
+      "start_ms": 17369,
+      "end_ms": 20489,
+      "speaker": "uncertain",
+      "text": "They show a short reminder after one second of silence."
+    },
+    {
+      "utterance_id": "u-5",
+      "start_ms": 23049,
+      "end_ms": 25689,
+      "speaker": "uncertain",
+      "text": "That matters because speakers rehearse with slides."
+    },
+    {
+      "utterance_id": "u-6",
+      "start_ms": 28169,
+      "end_ms": 30649,
+      "speaker": "uncertain",
+      "text": "But a judge can jump straight to a different topic."
+    },
+    {
+      "utterance_id": "u-7",
+      "start_ms": 33229,
+      "end_ms": 35789,
+      "speaker": "uncertain",
+      "text": "When that happens, the speaker needs a way back."
+    },
+    {
+      "utterance_id": "u-8",
+      "start_ms": 38409,
+      "end_ms": 40729,
+      "speaker": "uncertain",
+      "text": "So the glasses keep track of what you covered."
+    },
+    {
+      "utterance_id": "u-9",
+      "start_ms": 43149,
+      "end_ms": 44669,
+      "speaker": "uncertain",
+      "text": "And what you still have to say."
+    },
+    {
+      "utterance_id": "u-10",
+      "start_ms": 47729,
+      "end_ms": 49889,
+      "speaker": "uncertain",
+      "text": "A teammate can add a note from telegram."
+    },
+    {
+      "utterance_id": "u-11",
+      "start_ms": 53009,
+      "end_ms": 55249,
+      "speaker": "uncertain",
+      "text": "Let me say a little more about the workflow."
+    },
+    {
+      "utterance_id": "u-12",
+      "start_ms": 58309,
+      "end_ms": 60309,
+      "speaker": "uncertain",
+      "text": "It works without looking down at notes."
+    },
+    {
+      "utterance_id": "u-13",
+      "start_ms": 63329,
+      "end_ms": 65409,
+      "speaker": "uncertain",
+      "text": "And it never reads the script back to you."
+    },
+    {
+      "utterance_id": "u-14",
+      "start_ms": 68329,
+      "end_ms": 70649,
+      "speaker": "uncertain",
+      "text": "It only offers a few words when you stop."
+    },
+    {
+      "utterance_id": "u-15",
+      "start_ms": 73609,
+      "end_ms": 75529,
+      "speaker": "uncertain",
+      "text": "That is the whole idea of the workflow."
+    }
+  ],
+  "gaps": [],
+  "review": {
+    "strengths": [
+      {
+        "text": "Recovered \"How it works · silent reminder\" 6 s after the cue, at 00:13.",
+        "at_ms": 13489,
+        "utterance_ids": [
+          "u-3"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "The glasses listen during the talk and show a short reminder after one second of silence."
+          }
+        ]
+      },
+      {
+        "text": "You gave silent reminder · 1 second at 00:20.",
+        "at_ms": 20489,
+        "utterance_ids": [
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "after one second of silence"
+          }
+        ]
+      },
+      {
+        "text": "Recovered \"How it works · telegram notes\" 26 s after the cue, at 00:48.",
+        "at_ms": 47729,
+        "utterance_ids": [
+          "u-10"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "A teammate can add a note from Telegram."
+          }
+        ]
+      }
+    ],
+    "pacing": [
+      {
+        "section_id": "sec-deck-slide-1",
+        "title": "Problem",
+        "planned_s": 15,
+        "actual_s": 3.6
+      },
+      {
+        "section_id": "sec-deck-slide-2",
+        "title": "How it works",
+        "planned_s": 27,
+        "actual_s": 36.4
+      },
+      {
+        "section_id": "sec-deck-slide-3",
+        "title": "Customer proof",
+        "planned_s": 28,
+        "actual_s": 0
+      },
+      {
+        "section_id": "sec-deck-slide-5",
+        "title": "The ask",
+        "planned_s": 20,
+        "actual_s": 0
+      }
+    ],
+    "answered_questions": [],
+    "open_questions": [],
+    "missed_points": [
+      {
+        "text": "Customer proof · First customer was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "First customer within 48 hours at $30 per month."
+          }
+        ]
+      },
+      {
+        "text": "Customer proof · Paying customers was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "Paying customers this month: 13."
+          }
+        ]
+      },
+      {
+        "text": "Customer proof · Paying customers was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 1",
+            "excerpt": "We now have 30 paying customers this month."
+          }
+        ]
+      },
+      {
+        "text": "The ask · Clinic introductions was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 5",
+            "excerpt": "Two introductions to clinic networks."
+          }
+        ]
+      },
+      {
+        "text": "The ask · Clinic pilot was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 2",
+            "excerpt": "We are also running a pilot with two clinics."
+          }
+        ]
+      }
+    ]
+  }
+}

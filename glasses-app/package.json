@@ -35,7 +35,8 @@
     "phone-shots": "tsx tools/phone-shots.ts",
     "phone-sandbox": "tsx tools/phone-sandbox.ts",
     "live-check": "tsx tools/live-check.ts",
-    "runs-check": "tsx tools/runs-check.ts"
+    "runs-check": "tsx tools/runs-check.ts",
+    "s4-check": "tsx tools/s4-check.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

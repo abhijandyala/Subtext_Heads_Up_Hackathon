@@ -1,0 +1,15 @@
+2.87–6.50 s  [uncertain]  Speakers lose their place when a quest changes the order of the talk.
+9.77–11.53 s  [uncertain]  Thanks. Here is how it works.
+13.49–15.41 s  [uncertain]  The glasses listen during the talk.
+17.37–20.49 s  [uncertain]  They show a short reminder after one second of silence.
+23.05–25.69 s  [uncertain]  That matters because speakers rehearse with slides.
+28.17–30.65 s  [uncertain]  But a judge can jump straight to a different topic.
+33.23–35.79 s  [uncertain]  When that happens, the speaker needs a way back.
+38.41–40.73 s  [uncertain]  So the glasses keep track of what you covered.
+43.15–44.67 s  [uncertain]  And what you still have to say.
+47.73–49.89 s  [uncertain]  A teammate can add a note from telegram.
+53.01–55.25 s  [uncertain]  Let me say a little more about the workflow.
+58.31–60.31 s  [uncertain]  It works without looking down at notes.
+63.33–65.41 s  [uncertain]  And it never reads the script back to you.
+68.33–70.65 s  [uncertain]  It only offers a few words when you stop.
+73.61–75.53 s  [uncertain]  That is the whole idea of the workflow.

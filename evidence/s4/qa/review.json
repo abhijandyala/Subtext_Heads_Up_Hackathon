@@ -1,0 +1,166 @@
+{
+  "v": 0,
+  "type": "session_review",
+  "msg_id": "svc-2bw2-34",
+  "session_id": "s-mx039cdb-zotw",
+  "transcript": [
+    {
+      "utterance_id": "u-1",
+      "start_ms": 2907,
+      "end_ms": 6397,
+      "speaker": "uncertain",
+      "text": "Speakers lose their place when a quest changes the order of the talk."
+    },
+    {
+      "utterance_id": "u-2",
+      "start_ms": 7927,
+      "end_ms": 8967,
+      "speaker": "uncertain",
+      "text": "What was the margin?"
+    },
+    {
+      "utterance_id": "u-3",
+      "start_ms": 11987,
+      "end_ms": 13827,
+      "speaker": "uncertain",
+      "text": "We have not shared a margin yet."
+    }
+  ],
+  "gaps": [],
+  "review": {
+    "strengths": [
+      {
+        "text": "Recovered \"Margin · no figure in materials\" 2 s after the cue, at 00:12.",
+        "at_ms": 11987,
+        "utterance_ids": [
+          "u-3"
+        ],
+        "sources": []
+      }
+    ],
+    "pacing": [
+      {
+        "section_id": "sec-deck-slide-1",
+        "title": "Problem",
+        "planned_s": 15,
+        "actual_s": 3.5
+      },
+      {
+        "section_id": "sec-deck-slide-2",
+        "title": "How it works",
+        "planned_s": 27,
+        "actual_s": 0
+      },
+      {
+        "section_id": "sec-deck-slide-3",
+        "title": "Customer proof",
+        "planned_s": 28,
+        "actual_s": 0
+      },
+      {
+        "section_id": "sec-deck-slide-5",
+        "title": "The ask",
+        "planned_s": 20,
+        "actual_s": 0
+      }
+    ],
+    "answered_questions": [
+      {
+        "text": "\"What was the margin?\" answered at 00:14.",
+        "at_ms": 8967,
+        "utterance_ids": [
+          "u-2",
+          "u-3"
+        ],
+        "sources": []
+      }
+    ],
+    "open_questions": [],
+    "missed_points": [
+      {
+        "text": "How it works · Silent reminder was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "The glasses listen during the talk and show a short reminder after one second of silence."
+          }
+        ]
+      },
+      {
+        "text": "How it works · Telegram notes was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "A teammate can add a note from Telegram."
+          }
+        ]
+      },
+      {
+        "text": "Customer proof · First customer was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "First customer within 48 hours at $30 per month."
+          }
+        ]
+      },
+      {
+        "text": "Customer proof · Paying customers was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "Paying customers this month: 13."
+          }
+        ]
+      },
+      {
+        "text": "Customer proof · Paying customers was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 1",
+            "excerpt": "We now have 30 paying customers this month."
+          }
+        ]
+      },
+      {
+        "text": "The ask · Clinic introductions was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 5",
+            "excerpt": "Two introductions to clinic networks."
+          }
+        ]
+      },
+      {
+        "text": "The ask · Clinic pilot was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 2",
+            "excerpt": "We are also running a pilot with two clinics."
+          }
+        ]
+      }
+    ]
+  }
+}

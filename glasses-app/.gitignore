@@ -6,3 +6,4 @@ tools/fake-gateway/out
 !.env.example
 tools/live-check-out
 tools/runs-check-out
+tools/s4-check-out

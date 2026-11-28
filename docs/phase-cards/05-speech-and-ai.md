@@ -185,7 +185,16 @@ real speech service (`evidence/s3/README.md`).
 **Done when:** `evidence/s3/README.md` shows A and B giving different advice at the same point, and C
 keeping "thirty per year" as said, with the deck's monthly figure labelled separately.
 
-### S4 · Grounded Q&A and timing, live
+### S4 · Grounded Q&A and timing, live · ✓ done Nov 28
+**Result:** `npm run s4-check` passes all 5 checks, twice in a row, in the simulator with the real
+service (`evidence/s4/`).
+- **Q&A:** "What was the margin?" → "Margin · no figure in materials".
+- **Handoff:** Adhvik opens the talk → "You're next · how it works".
+- **Timing:** a 90 s plan with the close at 20 s → "… 20 s left · move to ask …".
+- **Team coverage:** Adhvik giving the price early means it's never cued for Abhi. The same point
+  without him offers it.
+- **Caveat:** the simulator can't tell voices apart, so coverage counts what was said, whoever said it.
+
 - "What was the margin?" gives **"Margin · no figure in materials"**.
 - With the phone's time limit (P6) of 3 minutes and section owners set:
   - "20 seconds left · move to ask" at a section budget crossing
