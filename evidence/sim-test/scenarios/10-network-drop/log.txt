@@ -1,38 +1,38 @@
 # 10-network-drop: G17: the connection drops while a judge asks a question and comes back after the answer moment. Adhvik's held messages arrive late; none may reach the lens. Audio queued during the outage is sent after reconnect, with no gap.
-[lens] +   144ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 10-network-drop (r1-mwzurdj4, speed ×1): G17: the connection drops while a judge asks a question and comes back after the answer moment. Adhvik's held messages arrive late; none may reach the lens. Audio queued during the outage is sent after reconnect, with no gap.
-[gw] +  1405ms → cue_show "First customer · 48 hours"
-[gw] +  1904ms → pause_start
-[lens] +  1909ms label=null cue="First customer · 48 hours" mate=null status="Listening"
-[lens] +  1910ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
-[gw] +  2205ms   EXPECT PASS {"cue":"First customer · 48 hours"}
-[gw] +  2606ms → pause_end
-[gw] +  3005ms → transcript_update "Is anyone paying?"
-[gw] +  3905ms   EXPECT {"cue":"First customer · 48 hours","status":"Reconnecting"} (checked after reconnect)
-[gw] +  4005ms   (app offline) held cue_show "Problem · speakers lose their place"
-[gw] +  4104ms   (app offline) held pause_start
-[gw] +  4205ms   (app offline) held cue_show "First customer · $30/month"
-[gw] +  4900ms AUDIO STALLED: no frames for 1500ms (expect capture_status/capture_gap from the app)
-[gw] +  5005ms   (app offline) held pause_end
-[gw] +  5404ms   EXPECT {"status":"Reconnecting"} (checked after reconnect)
-[gw] +  7422ms session s-mwzurd7u-27m0 RESUMED (reconnect); sending 4 held message(s) late
-[gw] +  7423ms → (late) cue_show "Problem · speakers lose their place"
-[gw] +  7423ms → (late) pause_start
-[gw] +  7423ms → (late) cue_show "First customer · $30/month"
-[gw] +  7423ms → (late) pause_end
-[lens] +  7423ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Reconnecting"
-[gw] +  7424ms AUDIO RESUMED (segment 0)
-[lens] +  7428ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
-[lens] +  7429ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
-[lens] +  7430ms label=null cue=null mate=null status="Listening"
-[gw] + 10205ms   EXPECT PASS {"label":null,"cue":null,"status":"Listening"}  (After reconnect the late backlog is dropped: old-turn cue, a pause that is long over, and its answer. The turn-1 cue left with that pause.)
-[gw] + 10405ms → cue_show "The ask · two introductions"
-[gw] + 10905ms → pause_start
-[lens] + 10910ms label=null cue="The ask · two introductions" mate=null status="Listening"
-[lens] + 10911ms label="NEXT · SLIDE 6" cue="The ask · two introductions" mate=null status="Listening"
-[gw] + 11205ms   EXPECT PASS {"cue":"The ask · two introductions","status":"Listening"}  (Live again: new cues show normally.)
-[gw] + 11705ms → pause_end
-[gw] + 12273ms ← session_end 
-[lens] + 12276ms label="NEXT · SLIDE 6" cue=null mate=null status="Listening"
-[lens] + 12276ms label=null cue=null mate=null status="Listening"
-[lens] + 12279ms label=null cue=null mate=null status="Ended · review on phone"
+[lens] +   136ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 10-network-drop (r1-mwzvc9m5, speed ×1): G17: the connection drops while a judge asks a question and comes back after the answer moment. Adhvik's held messages arrive late; none may reach the lens. Audio queued during the outage is sent after reconnect, with no gap.
+[gw] +  1400ms → cue_show "First customer · 48 hours"
+[gw] +  1901ms → pause_start
+[lens] +  1903ms label=null cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  1904ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
+[gw] +  2200ms   EXPECT PASS {"cue":"First customer · 48 hours"}
+[gw] +  2601ms → pause_end
+[gw] +  3000ms → transcript_update "Is anyone paying?"
+[gw] +  3900ms   EXPECT {"cue":"First customer · 48 hours","status":"Reconnecting"} (checked after reconnect)
+[gw] +  4000ms   (app offline) held cue_show "Problem · speakers lose their place"
+[gw] +  4100ms   (app offline) held pause_start
+[gw] +  4201ms   (app offline) held cue_show "First customer · $30/month"
+[gw] +  4934ms AUDIO STALLED: no frames for 1500ms (expect capture_status/capture_gap from the app)
+[gw] +  4999ms   (app offline) held pause_end
+[gw] +  5399ms   EXPECT {"status":"Reconnecting"} (checked after reconnect)
+[gw] +  7534ms session s-mwzvc9b1-hfny RESUMED (reconnect); sending 4 held message(s) late
+[gw] +  7534ms → (late) cue_show "Problem · speakers lose their place"
+[gw] +  7535ms → (late) pause_start
+[gw] +  7535ms → (late) cue_show "First customer · $30/month"
+[gw] +  7535ms → (late) pause_end
+[lens] +  7536ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Reconnecting"
+[gw] +  7536ms AUDIO RESUMED (segment 0)
+[lens] +  7539ms label="DECK · SLIDE 4" cue="First customer · 48 hours" mate=null status="Listening"
+[lens] +  7540ms label="DECK · SLIDE 4" cue=null mate=null status="Listening"
+[lens] +  7541ms label=null cue=null mate=null status="Listening"
+[gw] + 10200ms   EXPECT PASS {"label":null,"cue":null,"status":"Listening"}  (After reconnect the late backlog is dropped: old-turn cue, a pause that is long over, and its answer. The turn-1 cue left with that pause.)
+[gw] + 10400ms → cue_show "The ask · two introductions"
+[gw] + 10900ms → pause_start
+[lens] + 10904ms label=null cue="The ask · two introductions" mate=null status="Listening"
+[lens] + 10904ms label="NEXT · SLIDE 6" cue="The ask · two introductions" mate=null status="Listening"
+[gw] + 11200ms   EXPECT PASS {"cue":"The ask · two introductions","status":"Listening"}  (Live again: new cues show normally.)
+[gw] + 11699ms → pause_end
+[gw] + 12263ms ← session_end 
+[lens] + 12266ms label="NEXT · SLIDE 6" cue=null mate=null status="Listening"
+[lens] + 12266ms label=null cue=null mate=null status="Listening"
+[lens] + 12266ms label=null cue=null mate=null status="Ended · review on phone"

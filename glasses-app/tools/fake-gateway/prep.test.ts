@@ -52,4 +52,14 @@ describe('simulated prep', () => {
     expect(r.review.answered_questions[0]).toMatchObject({ at_ms: 5000, utterance_ids: ['u2'] })
     expect(r.simulated).toBe(true)
   })
+
+  it('a capture that broke and never came back is missing audio in the review, not silence', () => {
+    const st = (state: 'broken' | 'resumed', at_ms: number) => ({ v: 0 as const, type: 'capture_status' as const, msg_id: `${state}${at_ms}`, session_id: 's', state, at_ms, reason: 'no_audio_after_start' })
+    expect(fakeReview('s', [], [], 31_000, [st('broken', 2000)]).gaps).toEqual([{ from_ms: 2000, to_ms: 31_000, reason: 'no_audio_after_start' }])
+    const both = fakeReview('s', [], [{ v: 0, type: 'capture_gap', msg_id: 'g', session_id: 's', from_ms: 2000, to_ms: 5000, reason: 'mic_lost' }], 9000, [st('broken', 2500), st('resumed', 4000)])
+    expect(both.gaps).toEqual([{ from_ms: 2000, to_ms: 5000, reason: 'mic_lost' }]) // covered by the capture_gap: not twice
+    // The same outage reported twice, the second running to the end: one span.
+    const overlap = fakeReview('s', [], [{ v: 0, type: 'capture_gap', msg_id: 'g', session_id: 's', from_ms: 30_000, to_ms: 34_000, reason: 'mic_lost' }], 34_400, [st('broken', 31_000)])
+    expect(overlap.gaps).toEqual([{ from_ms: 30_000, to_ms: 34_400, reason: 'mic_lost' }])
+  })
 })

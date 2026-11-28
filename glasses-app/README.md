@@ -146,6 +146,27 @@ and hash routes.
     (PRD p.8).
   - Decided conflicts stay listed with their status and a **Change** button.
   - The screen refreshes itself while waiting for the assistant.
+- **Before Start, Live, End (P7)** (`src/phone/live.ts`):
+  - **Before Start:** the first Start of a talk shows what is recorded, where it goes, and that a
+    transcript is made. "What's recorded?" stays linked.
+  - **Live:** the clock, time left (only with a limit), mic, the assistant link, Telegram notes, what the
+    lens shows now, and the last note.
+  - **Mic disconnected** gets a **Reconnect mic** button.
+  - **End:** two taps, then straight to the review. A second End returns the same session.
+  - **Past talks** are listed when nothing is running.
+  - **Telegram notes need no separate setup.** With the phone set up, the glasses fetch their notes-relay
+    token from the phone service at Start (T10's app token).
+  - **The review is forwarded too.** If Adhvik's review arrives on the session socket, the app passes it
+    to the service for the phone.
+- **Review (P8)** (`src/phone/review.ts`):
+  - **Overview:** strengths, pacing, answered and open questions, missed points. Each item links to its
+    moment, and to its source where it has one.
+  - **Transcript:** each line with its speaker. Gaps show as **"audio missing … not filled in from your
+    script"**.
+  - **Teammates' notes:** each with its final state.
+  - **Actions:** **Copy transcript** (with a fallback for WebViews that block the clipboard), **Share…**
+    where the phone has a share sheet, and a two-tap **Delete**.
+  - Evidence: `npm run phone-shots -- p78` writes `../evidence/p78/`.
 - **Trying it without your real bot:** `npm run phone-sandbox` starts a throwaway service (fake
   Telegram, temporary database, port 8796) with the sample material, linked to the fake gateway.
   Evidence: `npm run phone-shots -- p45` writes `../evidence/p45/`.

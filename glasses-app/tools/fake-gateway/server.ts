@@ -389,7 +389,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       log(`[gw]   wrote ${path}`)
     }
     // Section 3: the (simulated) review goes to Abhi's service over the prep link.
-    const review = fakeReview(s.start.session_id, s.transcript, s.gapsReported, endAtMs ?? Date.now() - s.startedAt)
+    const statuses = s.received.filter((m): m is Extract<ContractMessage, { type: 'capture_status' }> => m.type === 'capture_status')
+    const review = fakeReview(s.start.session_id, s.transcript, s.gapsReported, endAtMs ?? Date.now() - s.startedAt, statuses)
     const open = [...prepSockets].filter(ws => ws.readyState === ws.OPEN)
     for (const ws of open) ws.send(JSON.stringify(review))
     log(`[gw]   review (simulated, ${review.transcript.length} transcript lines) → ${open.length} prep link(s)`)

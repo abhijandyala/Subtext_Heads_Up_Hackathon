@@ -1,11 +1,11 @@
 # 06-timing: A timing cue goes on the status line beside the existing cue, never replacing it.
-[lens] +   146ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 06-timing (r1-mwzur30l, speed ×1): A timing cue goes on the status line beside the existing cue, never replacing it.
-[gw] +  3303ms → cue_show "The ask · two introductions"
-[gw] +  3403ms → cue_show "20 s left · move to ask"
-[gw] +  4003ms → pause_start
-[lens] +  4008ms label=null cue="The ask · two introductions" mate=null status="Listening"
-[lens] +  4010ms label="NEXT · SLIDE 6" cue="The ask · two introductions" mate=null status="Listening"
-[lens] +  4011ms label="NEXT · SLIDE 6" cue="The ask · two introductions" mate=null status="20 s left · move to ask"
-[gw] +  4303ms   EXPECT PASS {"cue":"The ask · two introductions","status":"20 s left · move to ask"}
-[gw] +  5403ms → pause_end
+[lens] +   135ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 06-timing (r1-mwzvbz3j, speed ×1): A timing cue goes on the status line beside the existing cue, never replacing it.
+[gw] +  3298ms → cue_show "The ask · two introductions"
+[gw] +  3398ms → cue_show "20 s left · move to ask"
+[gw] +  3999ms → pause_start
+[lens] +  4003ms label=null cue="The ask · two introductions" mate=null status="Listening"
+[lens] +  4003ms label="NEXT · SLIDE 6" cue="The ask · two introductions" mate=null status="Listening"
+[lens] +  4004ms label="NEXT · SLIDE 6" cue="The ask · two introductions" mate=null status="20 s left · move to ask"
+[gw] +  4299ms   EXPECT PASS {"cue":"The ask · two introductions","status":"20 s left · move to ask"}
+[gw] +  5399ms → pause_end

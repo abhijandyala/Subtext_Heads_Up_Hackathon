@@ -41,6 +41,24 @@ export interface Correction {
   at: number
   status: 'saved' | 'sent' | 'in_use' | 'replaced'
 }
+export interface SessionSummary { session_id: string; talk_id: string; state: 'live' | 'ended'; started_at: string; ended_at: string | null; notes: number; review: boolean }
+export interface ReviewItem { text: string; at_ms?: number; utterance_ids: string[]; sources: SourceRefView[] }
+export interface SessionReview {
+  session_id: string
+  transcript: Array<{ utterance_id: string; start_ms: number; end_ms: number; speaker: 'wearer' | 'other' | 'uncertain'; text: string }>
+  gaps: Array<{ from_ms: number; to_ms: number; reason: string }>
+  review: {
+    strengths: ReviewItem[]
+    pacing: Array<{ section_id: string; title: string; planned_s?: number; actual_s: number }>
+    answered_questions: ReviewItem[]
+    open_questions: ReviewItem[]
+    missed_points: ReviewItem[]
+  }
+}
+export interface SessionNotes {
+  session: { session_id: string; talk_id: string; state: 'live' | 'ended'; started_at: string; ended_at: string | null }
+  notes: Array<{ note_id: string; sender: string; text: string; revision: number; state: string; created_at: string; revisions: Array<{ revision: number; text: string }> }>
+}
 export interface Health { ok: boolean; bot: string; polling: string; apps: number; telegram: string; assistant: 'connected' | 'offline' | 'off' }
 
 export class PhoneApi {
@@ -91,6 +109,9 @@ export class PhoneApi {
   renameSource = (id: string, sid: string, name: string) => this.call<unknown>('PATCH', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`, { name })
   removeSource = (id: string, sid: string) => this.call<null>('DELETE', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`)
   prep = (id: string) => this.call<PrepView>('GET', `/talks/${encodeURIComponent(id)}/prep`)
-  review = (sessionId: string) => this.call<{ pending: boolean; simulated?: boolean; review?: Record<string, unknown> }>('GET', `/sessions/${encodeURIComponent(sessionId)}/review`)
+  review = (sessionId: string) => this.call<{ pending: boolean; simulated?: boolean; review?: SessionReview }>('GET', `/sessions/${encodeURIComponent(sessionId)}/review`)
+  sessionNotes = (sessionId: string) => this.call<SessionNotes>('GET', `/sessions/${encodeURIComponent(sessionId)}/notes`)
+  sessions = (talkId: string) => this.call<SessionSummary[]>('GET', `/talks/${encodeURIComponent(talkId)}/sessions`)
+  deleteSession = (sessionId: string) => this.call<null>('DELETE', `/sessions/${encodeURIComponent(sessionId)}`)
   sendProbe = (report: unknown) => this.call<null>('POST', '/probe', report)
 }

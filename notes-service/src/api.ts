@@ -145,6 +145,14 @@ export function phoneApi(opts: ApiOptions) {
     ],
     ['GET', /^\/talks\/([\w.:-]{1,64})\/prep$/, m => (talkOr404(m[1]), [200, prepView(store, m[1], opts.prep.state)])],
     [
+      'GET',
+      /^\/talks\/([\w.:-]{1,64})\/sessions$/,
+      m => (
+        talkOr404(m[1]),
+        [200, store.listSessions(m[1]).map(s => ({ ...s, started_at: iso(s.started_at), ended_at: s.ended_at === null ? null : iso(s.ended_at) }))]
+      ),
+    ],
+    [
       'POST',
       /^\/talks\/([\w.:-]{1,64})\/corrections$/,
       (m, b) => {

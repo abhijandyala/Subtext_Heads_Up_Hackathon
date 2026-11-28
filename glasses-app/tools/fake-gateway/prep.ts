@@ -22,6 +22,7 @@ import type {
   TalkUpsert,
   TranscriptUpdate,
   CaptureGap,
+  CaptureStatus,
 } from '../../src/contract/events'
 
 interface TalkState {
@@ -169,7 +170,24 @@ export class FakePrep {
  * A canned review for a session that ended (simulated): the transcript the fake
  * gateway sent, the gaps the app reported, and a few items tied to them.
  */
-export function fakeReview(sessionId: string, transcript: TranscriptUpdate[], gaps: CaptureGap[], durationMs: number): SessionReview {
+export function fakeReview(sessionId: string, transcript: TranscriptUpdate[], gaps: CaptureGap[], durationMs: number, statuses: CaptureStatus[] = []): SessionReview {
+  // A broken capture with no audio at all never produces a capture_gap (there's no
+  // later frame to measure from), but the audio is still missing: report the span
+  // from 'broken' to 'resumed' (or to the end) as a gap too, unless a capture_gap covers it.
+  const spans = [...gaps.map(g => ({ from_ms: g.from_ms, to_ms: g.to_ms, reason: g.reason as string }))]
+  let brokenAt: { at: number; reason: string } | null = null
+  for (const st of [...statuses].sort((a, b) => a.at_ms - b.at_ms)) {
+    if (st.state === 'broken' && !brokenAt) brokenAt = { at: st.at_ms, reason: st.reason ?? 'mic' }
+    else if (st.state === 'resumed' && brokenAt) (spans.push({ from_ms: brokenAt.at, to_ms: st.at_ms, reason: brokenAt.reason }), (brokenAt = null))
+  }
+  if (brokenAt) spans.push({ from_ms: brokenAt.at, to_ms: Math.max(brokenAt.at, durationMs), reason: brokenAt.reason })
+  // Overlapping reports of the same outage become one span (the first report names it).
+  const merged: typeof spans = []
+  for (const g of spans.sort((a, b) => a.from_ms - b.from_ms)) {
+    const last = merged.at(-1)
+    if (last && g.from_ms <= last.to_ms) last.to_ms = Math.max(last.to_ms, g.to_ms)
+    else merged.push({ ...g })
+  }
   // Newest text per utterance, finals only.
   const byId = new Map<string, TranscriptUpdate>()
   for (const t of transcript) byId.set(t.utterance_id, t)
@@ -190,7 +208,7 @@ export function fakeReview(sessionId: string, transcript: TranscriptUpdate[], ga
     msg_id: `fake-review-${sessionId}-${Date.now().toString(36)}`,
     session_id: sessionId,
     transcript: lines,
-    gaps: gaps.map(g => ({ from_ms: g.from_ms, to_ms: g.to_ms, reason: g.reason })),
+    gaps: merged,
     review: {
       strengths: first ? [{ text: `You opened with “${short(first.text, 60)}”.`, at_ms: first.start_ms, utterance_ids: [first.utterance_id], sources: [] }] : [],
       pacing: [{ section_id: 'all', title: 'Whole talk', actual_s: Math.round(durationMs / 1000) }],

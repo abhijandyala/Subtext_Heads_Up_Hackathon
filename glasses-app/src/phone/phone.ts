@@ -6,7 +6,11 @@ import { ApiError, PhoneApi, type Talk } from './api'
 import { acceptableService, acceptableToken, fromSetupLink, loadConnection, saveConnection, type Connection, type KeyValue } from './connection'
 import { h, render } from './dom'
 import { addSample, materialTab, pasteScreen, sourceScreen, type MaterialContext } from './material'
+import { beforeStartScreen, liveScreen, startTalk, type LiveContext, type SessionControl } from './live'
 import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContext } from './prep-screens'
+import { reviewScreen } from './review'
+
+export type { LiveStatus } from './live'
 import { automaticChecks, environment, type Check } from './probe'
 
 export interface PhoneOptions {
@@ -14,8 +18,8 @@ export interface PhoneOptions {
   host: KeyValue | null
   /** The talk the glasses are set up for (URL `talk=` / VITE_TALK_ID). */
   glassesTalkId: string
-  /** Start / End the glasses session (main.ts). */
-  session?: { running(): boolean; start(): Promise<void>; end(): Promise<void> }
+  /** Start / End the glasses session and its live state (main.ts). */
+  session?: SessionControl
 }
 
 const TABS = [
@@ -78,10 +82,11 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         if (parts[2] === 'paste') return await pasteScreen(main, c, parts[3] === 'note' ? 'note' : parts[3] === 'replace' && parts[4] ? { replace: parts[4] } : 'text')
         if (parts[2] === 'source' && parts[3]) return await sourceScreen(main, c, parts[3], q.get('read'), q.get('at'))
         if (parts[2] === 'add' && (parts[3] === 'sample-deck' || parts[3] === 'sample-script')) return await addSample(main, c, parts[3], parts[4] ?? null)
+        if (parts[2] === 'before-start') return beforeStartScreen(main, live(), await api!.talk(parts[1]))
         return await talkScreen(parts[1], (TABS.find(t => t[0] === parts[2])?.[0] ?? 'material') as Tab, q.get('flash'))
       }
-      if (parts[0] === 'live') return liveScreen()
-      if (parts[0] === 'review' && parts[1]) return await reviewScreen(parts[1])
+      if (parts[0] === 'live') return await liveScreen(main, live())
+      if (parts[0] === 'review' && parts[1]) return await reviewScreen(main, { api: api!, go }, parts[1], q.has('at') ? Number(q.get('at')) : null)
       return await talksScreen()
     } catch (err) {
       render(main, errorCard(err))
@@ -178,10 +183,11 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   /** Notes on a conflict that survive the redraw after a refused (stale) decision. */
   const conflictNotices = new Map<string, string>()
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
+  const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null })
   const glasses: GlassesControl = {
     talkId: opts.glassesTalkId,
     running: () => opts.session?.running() ?? false,
-    start: async () => void (await opts.session?.start()),
+    start: () => startTalk(live(), opts.glassesTalkId),
   }
 
   async function talkScreen(talkId: string, tab: Tab, flash: string | null = null) {
@@ -221,34 +227,6 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         ),
       ),
       h('p', { class: 'ph-muted' }, talk.time_limit_s ? `Time limit: ${Math.round(talk.time_limit_s / 60)} min` : 'No time limit: the glasses never say you’re late.'),
-    )
-  }
-
-  // ── live and review (P7, P8) ────────────────────────────────────────────────
-  function liveScreen() {
-    render(
-      main,
-      h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'),
-      h('h1', null, 'Live'),
-      glasses.running()
-        ? h(
-            'div',
-            { class: 'ph-card' },
-            h('strong', null, 'Your talk is running.'),
-            h('p', { class: 'ph-muted' }, 'The full live screen comes in P7.'),
-            h('button', { class: 'danger', onclick: async () => (await opts.session?.end(), go('#/')) }, 'End'),
-          )
-        : h('div', { class: 'ph-card' }, 'Not running. Start from your talk’s “What the AI knows” tab.'),
-    )
-  }
-
-  async function reviewScreen(sessionId: string) {
-    const r = await api!.review(sessionId)
-    render(
-      main,
-      h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'),
-      h('h1', null, 'Review'),
-      r.pending ? h('div', { class: 'ph-card' }, 'The review isn’t ready yet.') : h('div', { class: 'ph-card' }, r.simulated ? 'SIMULATED review received. ' : 'Review received. ', 'The full review screen comes in P8.'),
     )
   }
 
@@ -360,6 +338,23 @@ function injectStyles() {
     .ph-value { font-size: 22px; font-weight: 600; }
     .ph-main button.ph-big { font-size: 17px; padding: 10px 22px; }
     .ph-actions { gap: 16px; }
+    .ph-center { text-align: center; justify-items: center; }
+    .ph-flat { margin: 0; }
+    .ph-clock { font-size: 44px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ph-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+    .ph-dl dt { color: #9a9a9a; } .ph-dl dd { margin: 0; } .ph-dl dd.ok { color: #86efac; } .ph-dl dd.warn { color: #fcd34d; }
+    .ph-meter { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+    .ph-meter div { height: 100%; width: 0; background: #4ade80; transition: width 120ms linear; }
+    .ph-lensbox { display: grid; gap: 2px; background: #0b130e; border: 1px solid #1f3a28; border-radius: 12px; padding: 10px 14px; color: #86efac; font-size: 14px; }
+    .ph-lens-cue { font-size: 17px; } .ph-lens-mate { color: #bbf7d0; }
+    .ph-main button.ph-wide { width: 100%; }
+    .ph-items { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+    .ph-main a.ph-time, .ph-time { font-variant-numeric: tabular-nums; font-size: 12px; color: #86efac; background: #1f2b22; border-radius: 6px; padding: 1px 6px; text-decoration: none; margin-right: 4px; }
+    .ph-transcript { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+    .ph-line { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; align-items: baseline; padding: 4px; border-radius: 8px; }
+    .ph-line.gap { background: #3b2f12; }
+    .ph-line.ph-here { outline: 1px solid #4ade80; }
+    .ph-who { color: #9a9a9a; font-size: 12px; }
     .ph-main button.ph-linkish { background: none; border: none; color: #86efac; padding: 0; justify-self: start; text-align: left; }
     .ph-main button.danger { border-color: #7f3b3b; color: #fca5a5; }
     .ph-unit-text { margin: 0; white-space: pre-wrap; font-size: 14px; color: #d6d6d6; }

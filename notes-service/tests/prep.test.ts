@@ -222,6 +222,7 @@ describe('P1 talk store and prep relay', () => {
     const { r, prep } = await setup()
     r.svc.store.startSession('s-1', 'talk-1')
     expect((await call(r, 'GET', '/sessions/s-1/review')).json).toEqual({ pending: true })
+    expect((await call(r, 'GET', '/talks/talk-1/sessions')).json).toMatchObject([{ session_id: 's-1', state: 'live', notes: 0, review: false, ended_at: null }])
     const review = { type: 'session_review', session_id: 's-1', transcript: [], gaps: [], review: { strengths: [], pacing: [], answered_questions: [], open_questions: [], missed_points: [] }, simulated: true }
     prep.send(review)
     await new Promise(res => setTimeout(res, 150))
@@ -231,6 +232,7 @@ describe('P1 talk store and prep relay', () => {
     expect(r.logs.some(l => l.includes('review for unknown session ghost dropped'))).toBe(true)
     expect((await call(r, 'PUT', '/sessions/s-1/review', { ...review, v: 0, msg_id: 'm', simulated: false })).status).toBe(204)
     expect((await call(r, 'GET', '/sessions/s-1/review')).json).toMatchObject({ simulated: false })
+    expect((await call(r, 'GET', '/talks/talk-1/sessions')).json).toMatchObject([{ session_id: 's-1', review: true }])
     expect((await call(r, 'PUT', '/sessions/s-1/review', { type: 'other' })).status).toBe(400)
     r.svc.store.endSession('s-1')
     expect((await call(r, 'DELETE', '/sessions/s-1')).status).toBe(204)

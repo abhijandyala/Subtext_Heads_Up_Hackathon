@@ -13,7 +13,8 @@ import { AudioSession } from './audio/audio-session'
 import { rmsDbfs } from './audio/pcm'
 import { FaultInjectingBridge } from './dev/fault-bridge'
 import { mountDevPanel } from './app/dev-panel'
-import { mountPhone } from './phone/phone'
+import { mountPhone, type LiveStatus } from './phone/phone'
+import { loadConnection } from './phone/connection'
 import { Lens } from './lens/lens'
 import { SLOT_ORDER } from './lens/layout'
 import { SessionModel, type Change } from './session/model'
@@ -129,6 +130,8 @@ void mountPhone(document.getElementById('phone')!, {
     },
     start: () => start('glasses'),
     end: () => end(),
+    status: () => liveStatus(),
+    reconnectMic: () => mic.rearm(),
   },
 })
 const panel = mountDevPanel(document.getElementById('dev')!, {
@@ -155,6 +158,8 @@ gateway.onState(state => {
 gateway.onMessage(m => {
   const at = performance.now()
   push(describe(m))
+  // Section 3: a review that comes on the session socket goes to our service for the phone (contract §4).
+  if (m.type === 'session_review') void forwardReview(m)
   apply(session.receive(m, at, audio?.elapsedMs(at)), at)
 })
 // Scenario notes from the fake gateway (G12/G21 replays). Real ones come from the notes relay below.
@@ -165,29 +170,67 @@ gateway.onTeammateNote(n => {
 })
 
 // ---- notes relay (section 2, T5) ------------------------------------------------
-const notes = NOTES_TOKEN ? new NotesClient(NOTES_URL, NOTES_TOKEN) : null
+let notes: NotesClient | null = null
 let lastNote = ''
-if (!notes) console.log('[app] notes relay off (no notes_token)')
-notes?.onState(state => {
-  push(`notes relay ${state}${notes.error ? ` (${notes.error})` : ''}`)
-  refreshHeader()
-})
-notes?.onNote(n => {
-  const at = performance.now()
-  lastNote = `${n.sender.name} · ${n.text}`
-  push(`telegram note r${n.revision} ${lastNote}`)
-  const changes = session.receiveNote(n, at)
-  apply(changes, at)
-  // Forward to Adhvik so he can report note_spoken (contract). Never a fact.
-  if (changes.some(c => c.type !== 'ignored')) forwardNote(n)
-})
-notes?.onWithdrawn(w => {
-  const at = performance.now()
-  const known = session.state.notes.some(n => n.note_id === w.note_id)
-  push(`telegram note ${w.note_id} withdrawn${w.reason ? ` (${w.reason})` : ''}`)
-  apply(session.withdrawNote(w.note_id, at), at)
-  if (known && gateway.sessionId) gateway.send({ v: 0, type: 'teammate_note_withdrawn', msg_id: gateway.nextId(), session_id: gateway.sessionId, note_id: w.note_id })
-})
+function attachNotes(client: NotesClient) {
+  notes = client
+  client.onState(state => {
+    push(`notes relay ${state}${client.error ? ` (${client.error})` : ''}`)
+    refreshHeader()
+  })
+  client.onNote(n => {
+    const at = performance.now()
+    lastNote = `${n.sender.name} · ${n.text}`
+    push(`telegram note r${n.revision} ${lastNote}`)
+    const changes = session.receiveNote(n, at)
+    apply(changes, at)
+    // Forward to Adhvik so he can report note_spoken (contract). Never a fact.
+    if (changes.some(c => c.type !== 'ignored')) forwardNote(n)
+  })
+  client.onWithdrawn(w => {
+    const at = performance.now()
+    const known = session.state.notes.some(n => n.note_id === w.note_id)
+    push(`telegram note ${w.note_id} withdrawn${w.reason ? ` (${w.reason})` : ''}`)
+    apply(session.withdrawNote(w.note_id, at), at)
+    if (known && gateway.sessionId) gateway.send({ v: 0, type: 'teammate_note_withdrawn', msg_id: gateway.nextId(), session_id: gateway.sessionId, note_id: w.note_id })
+  })
+}
+if (NOTES_TOKEN) attachNotes(new NotesClient(NOTES_URL, NOTES_TOKEN))
+
+/**
+ * Section 3: with the phone set up, the glasses ask our service for this talk's
+ * relay token (T10's app-token) at Start, so Telegram notes and the session
+ * record work with no separate setup. Without a phone connection: no relay.
+ */
+async function ensureNotes(talkId: string) {
+  if (notes) return
+  const conn = await loadConnection(bridge)
+  if (!conn) return console.log('[app] notes relay off (no notes_token, phone not set up)')
+  try {
+    const res = await fetch(`${conn.service}/talks/${encodeURIComponent(talkId)}/app-token`, { method: 'POST', headers: { authorization: `Bearer ${conn.token}` } })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const { app_token } = (await res.json()) as { app_token: string }
+    attachNotes(new NotesClient(`${conn.service.replace(/^http/, 'ws')}/relay`, app_token))
+  } catch (err) {
+    push(`notes relay off: no token from the phone service (${err instanceof Error ? err.message : String(err)})`)
+  }
+}
+
+/** Section 3 (P8): keep Adhvik's review with the session on our service, for the phone. */
+async function forwardReview(review: AdhvikToAbhi) {
+  const conn = await loadConnection(bridge)
+  if (!conn || review.type !== 'session_review') return
+  try {
+    const res = await fetch(`${conn.service}/sessions/${encodeURIComponent(review.session_id)}/review`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${conn.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(review),
+    })
+    push(`review → phone service (${res.status})`)
+  } catch {
+    push('review → phone service failed')
+  }
+}
 
 function forwardNote(n: TeammateNote) {
   if (!gateway.sessionId) return
@@ -286,6 +329,29 @@ let audio: AudioSession | null = null
 let statsTimer: ReturnType<typeof setInterval> | null = null
 let startedWallMs = 0
 let micSource: MicSource = 'glasses'
+let starting = false
+let micLevel = -120
+/** The session the last End finished: a second End returns it (PRD p.9). */
+let lastEndedSessionId: string | null = null
+
+/** What the phone's live screen shows (P7). Read often; cheap. */
+function liveStatus(): LiveStatus {
+  const v = session.view()
+  return {
+    running: audio !== null,
+    sessionId: gateway.sessionId ?? lastEndedSessionId,
+    elapsedMs: audio ? Math.round(audio.elapsedMs()) : 0,
+    micSource,
+    levelDbfs: Math.round(micLevel),
+    mic: audio ? audio.status : 'off',
+    gateway: gateway.state,
+    notes: notes ? notes.state : 'off',
+    lastNote,
+    cue: v.cue,
+    mate: v.mate ? `${v.mate.sender} · ${v.mate.text}` : null,
+    problem: statusLine || null,
+  }
+}
 let saveTimer: ReturnType<typeof setInterval> | null = null
 
 // ---- persistence (G16) --------------------------------------------------------
@@ -328,6 +394,7 @@ async function resume(saved: PersistedSession) {
   micSource = saved.mic_source
   startedWallMs = saved.started_wall_ms
   gateway.resumeSession(saved.session_id, saved.talk_id, saved.mic_source, new Date(saved.started_wall_ms).toISOString())
+  await ensureNotes(saved.talk_id)
   notes?.open(saved.talk_id, saved.session_id, 'app_restart')
   sessionStartedAt = performance.now() - elapsed
   audio = makeAudioSession(saved.session_id, sessionStartedAt)
@@ -339,7 +406,10 @@ async function resume(saved: PersistedSession) {
   sessionRunning()
 }
 
-mic.onFrame(frame => panel.setLevel(Math.max(-60, levelOf(frame.pcm))))
+mic.onFrame(frame => {
+  micLevel = levelOf(frame.pcm)
+  panel.setLevel(Math.max(-60, micLevel))
+})
 
 // ?audiolog=1 logs every frame (arrival time, size, level, host hints) for G4 measurements.
 if (params.get('audiolog') === '1') {
@@ -370,8 +440,15 @@ function reportStats(session: AudioSession | null = audio) {
 }
 
 async function start(source: MicSource = 'glasses') {
-  if (audio) return
+  if (audio || starting) return
   if (gateway.state !== 'open') return push('cannot start: gateway not connected')
+  starting = true
+  try {
+    await ensureNotes(TALK_ID)
+  } finally {
+    starting = false
+  }
+  if (audio) return
   const sessionId = gateway.startSession(TALK_ID, source)
   notes?.open(TALK_ID, sessionId)
   sessionStartedAt = performance.now()
@@ -385,8 +462,9 @@ async function start(source: MicSource = 'glasses') {
   sessionRunning()
 }
 
-async function end() {
-  if (!audio || sessionStartedAt === null) return
+async function end(): Promise<string | null> {
+  if (!audio || sessionStartedAt === null) return lastEndedSessionId // a second End: the same session
+  lastEndedSessionId = gateway.sessionId
   const current = audio
   audio = null
   const atMs = current.elapsedMs() // End pressed now
@@ -402,6 +480,7 @@ async function end() {
   panel.setRunning(false)
   push(`session ended${drained ? '' : ' (audio not fully sent)'}`)
   apply(session.end(atMs))
+  return lastEndedSessionId
 }
 
 /** Mic problems outrank network problems: a dead mic loses audio for good,

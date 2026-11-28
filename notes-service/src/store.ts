@@ -443,6 +443,15 @@ export class Store {
     return this.one<Session>('SELECT * FROM sessions WHERE session_id = ?', sessionId)
   }
   /** The most recent session of a talk, live or ended. */
+  /** Section 3 (P7/P8): a talk's sessions, newest first, with what the review screen needs to list them. */
+  listSessions(talkId: string): Array<Session & { notes: number; review: boolean }> {
+    return this.all<Session & { notes: number; review: number }>(
+      `SELECT s.*, (SELECT count(*) FROM notes n WHERE n.session_id = s.session_id) AS notes,
+              EXISTS (SELECT 1 FROM reviews r WHERE r.session_id = s.session_id) AS review
+       FROM sessions s WHERE s.talk_id = ? ORDER BY s.started_at DESC`,
+      talkId,
+    ).map(s => ({ ...s, review: s.review === 1 }))
+  }
   lastSession(talkId: string): Session | undefined {
     return this.one<Session>('SELECT * FROM sessions WHERE talk_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1', talkId)
   }

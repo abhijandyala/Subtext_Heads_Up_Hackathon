@@ -22,7 +22,8 @@ export interface PrepContext {
 export interface GlassesControl {
   talkId: string
   running(): boolean
-  start(): Promise<void>
+  /** Starts (or opens the before-Start notice first); returns a problem to show, or null. */
+  start(): Promise<string | null>
 }
 
 type Conflict = PrepView['conflicts'][number]
@@ -173,11 +174,10 @@ function quickStart(c: PrepContext) {
   const start = h('button', { class: 'primary ph-big' }, 'Start')
   start.addEventListener('click', async () => {
     start.disabled = true
-    await g.start()
-    if (g.running()) c.go('#/live')
-    else {
+    const problem = await g.start()
+    if (problem) {
       start.disabled = false
-      msg.textContent = 'Couldn’t start: the assistant link isn’t connected yet. Try again in a moment.'
+      msg.textContent = problem
     }
   })
   const n = c.prep.unresolved
@@ -185,6 +185,7 @@ function quickStart(c: PrepContext) {
     'section',
     { class: 'ph-card' },
     h('div', { class: 'ph-row' }, h('strong', null, 'Ready when you are'), start),
+    h('a', { class: 'ph-muted', href: `${talkPath(c)}/before-start` }, 'What’s recorded?'),
     n > 0 &&
       h(
         'p',

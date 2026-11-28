@@ -1,13 +1,13 @@
 # 03-both-lines: AI cue and a teammate note on the same pause, on separate lines. Nothing clears them.
-[lens] +   143ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 03-both-lines (r1-mwzuqme9, speed ×1): AI cue and a teammate note on the same pause, on separate lines. Nothing clears them.
-[gw] +  1404ms → tg teammate_note "Mention the pilot"
-[gw] +  3055ms → transcript_update "Our revenue model is"
-[gw] +  3305ms → cue_show "Recurring revenue · $30/month"
-[gw] +  4005ms → pause_start
-[lens] +  4007ms label=null cue="Recurring revenue · $30/month" mate=null status="Listening"
-[lens] +  4008ms label="DECK · SLIDE 4" cue="Recurring revenue · $30/month" mate=null status="Listening"
-[lens] +  4008ms label="DECK · SLIDE 4" cue="Recurring revenue · $30/month" mate="Adhvik · Mention the pilot" status="Listening"
-[gw] +  4305ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot","focus":"cue"}
-[gw] +  5404ms → pause_end
-[gw] +  5905ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot"}
+[lens] +   135ms label=null cue=null mate=null status="Listening"
+[gw] ▶ scenario 03-both-lines (r1-mwzvbih9, speed ×1): AI cue and a teammate note on the same pause, on separate lines. Nothing clears them.
+[gw] +  1397ms → tg teammate_note "Mention the pilot"
+[gw] +  3047ms → transcript_update "Our revenue model is"
+[gw] +  3297ms → cue_show "Recurring revenue · $30/month"
+[gw] +  3997ms → pause_start
+[lens] +  4002ms label=null cue="Recurring revenue · $30/month" mate=null status="Listening"
+[lens] +  4003ms label="DECK · SLIDE 4" cue="Recurring revenue · $30/month" mate=null status="Listening"
+[lens] +  4004ms label="DECK · SLIDE 4" cue="Recurring revenue · $30/month" mate="Adhvik · Mention the pilot" status="Listening"
+[gw] +  4296ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot","focus":"cue"}
+[gw] +  5397ms → pause_end
+[gw] +  5897ms   EXPECT PASS {"cue":"Recurring revenue · $30/month","mate":"Adhvik · Mention the pilot"}

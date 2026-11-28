@@ -2,6 +2,7 @@
 // (its real WebView, /api/screenshot/webview), plus the WebView probe there.
 //   npm run phone-shots            → evidence/p0/ (the shell, material loaded over the API)
 //   npm run phone-shots -- p45     → evidence/p45/ (the outline, conflicts, decisions and their status)
+//   npm run phone-shots -- p78     → evidence/p78/ (before Start, live, End, the review)
 //   npm run phone-shots -- p2      → evidence/p2/ (material added THROUGH the app: the sample
 //                                    PDF read by pdf.js inside the simulator, the sample script,
 //                                    a new version, and what the assistant made of it)
@@ -13,7 +14,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startHarness } from './harness'
 
-const SET = process.argv[2] === 'p2' ? 'p2' : process.argv[2] === 'p45' ? 'p45' : 'p0'
+const SET = (['p2', 'p45', 'p78'] as const).find(x => x === process.argv[2]) ?? 'p0'
 const OUT = (process.env.EVIDENCE_DIR ?? fileURLToPath(new URL(`../../evidence/${SET}/`, import.meta.url))).replace(/\/?$/, '/')
 const WORK = fileURLToPath(new URL('./phone-shots-out/', import.meta.url))
 const PORT = 8796
@@ -83,6 +84,85 @@ const shot = async (route: string, what: string, wait: number) => {
   say(`shot ${file}`)
 }
 const sourcesNow = async () => (await api('GET', '/talks/talk-demo/sources')) as unknown as Array<{ source_id: string; name: string; revision: number; units: number; unreadable: number }>
+
+if (SET === 'p78') {
+  try {
+    const { pdfToUnits, pasteToUnits } = await import('../src/phone/extract')
+    const { createInvite, joinWithInvite } = await import('../../notes-service/src/pairing.ts')
+    const fixtures = fileURLToPath(new URL('../public/fixtures/', import.meta.url))
+    const lib = (await import('pdfjs-dist/legacy/build/pdf.mjs')) as never
+    const { readFileSync } = await import('node:fs')
+    await api('POST', '/talks/talk-demo/sources', { name: 'Sample pitch deck', format: 'pdf', units: await pdfToUnits(new Uint8Array(readFileSync(`${fixtures}pitch-deck.pdf`)), lib) })
+    await api('POST', '/talks/talk-demo/sources', { name: 'Sample script', format: 'text', units: pasteToUnits(readFileSync(`${fixtures}script.txt`, 'utf8')) })
+    const ADHVIK = { id: 501, first_name: 'Adhvik' }
+    joinWithInvite(svc.store, createInvite(svc.store, { talk_id: 'talk-demo', recipient_presenter_id: 'p-abhi' }).token, { id: ADHVIK.id, chat_id: ADHVIK.id, first_name: 'Adhvik' })
+    await shot('#/talk/talk-demo/before-start', 'Before the first Start of a talk: what is recorded, where it goes, and that a transcript is made', 1500)
+    const gwStatus = async () => ((await (await fetch(`${harness.gwHttp}/status`)).json()) as { sessions: Array<{ session_id: string; ended: boolean }> }).sessions
+    const before = new Set((await gwStatus()).map(x => x.session_id))
+    await fetch(`${harness.gwHttp}/dev?cmd=start`, { method: 'POST' }) // the same start() the phone's Start calls
+    let sid = ''
+    for (let i = 0; i < 50 && !sid; i++) (await sleep(100), (sid = (await gwStatus()).find(x => !before.has(x.session_id))?.session_id ?? ''))
+    if (!sid) throw new Error('no session started')
+    for (let i = 0; i < 50 && svc.health().apps === 0; i++) await sleep(100)
+    await fetch(`${harness.gwHttp}/play?scenario=11`, { method: 'POST' })
+    await sleep(4000)
+    tg.text(ADHVIK, 'Mention the pilot')
+    await shot('#/live', 'Live: clock, mic, assistant link, Telegram notes, and what the lens shows right now', 9000)
+    await sleep(20000)
+    await shot('#/live', 'Later in the talk (the scenario’s pauses, cues and the teammate note)', 1500)
+    await sleep(8000)
+    await fetch(`${harness.gwHttp}/dev?cmd=end`, { method: 'POST' }) // the same end() the phone's End calls
+    for (let i = 0; i < 100 && !svc.store.getReview(sid); i++) await sleep(100)
+    await shot(`#/review/${sid}`, 'Review: overview items with their moment (01:14-style links), pacing, questions, missed points', 2000)
+    const review = svc.store.getReview(sid)?.body as { transcript: Array<{ start_ms: number }>; gaps: unknown[] } | undefined
+    await shot(`#/review/${sid}?at=${review?.transcript.at(-1)?.start_ms ?? 0}`, 'A moment link opens the transcript there; teammates’ notes and Copy / Share / Delete follow', 2000)
+    await shot('#/live', 'After End: Live lists past talks, each linking to its review', 1500)
+    const notesN = svc.store.listNotes(sid).length
+    const browser = [
+      ['browser-1-before-start.jpg', 'First Start of a talk opens the notice; “Start now” starts'],
+      ['browser-2-live-mic-lost.jpg', 'Live with the mic disconnected (a plain browser has no glasses mic): the problem, Reconnect mic, and the gap promise'],
+      ['browser-3-review.jpg', 'Review after End (two taps on End)'],
+      ['browser-4-review-bottom.jpg', 'Transcript, teammates’ notes, Copy, Delete'],
+      ['browser-5-delete-confirm.jpg', 'Delete asks once more and says what goes'],
+      ['browser-6-after-delete.jpg', 'Deleted: back to Live, nothing listed'],
+    ]
+    writeFileSync(
+      `${OUT}README.md`,
+      [
+        `# P7–P8: before Start, live, End and the review (${new Date().toISOString()})`,
+        '',
+        'In Even’s simulator WebView (`npm run phone-shots -- p78`), with the Mac mic live: the demo scenario plays (AI cues',
+        'simulated), a teammate sends a Telegram note (fake Telegram) during the talk, End, and the review the stand-in',
+        'assistant sends (labelled simulated). The phone’s Start and End call the same functions as the dev commands used here.',
+        '',
+        '| Screen | What it shows |',
+        '|---|---|',
+        ...shots.map(x => `| [${x.route.replace(/s-[a-z0-9-]+/, '<session>').replace(/\?at=\d+/, '?at=…')}](${x.file}) | ${x.what} |`),
+        '',
+        'Taps done by hand in a 375 px browser against `npm run phone-sandbox`:',
+        '',
+        '| Screenshot | What it shows |',
+        '|---|---|',
+        ...browser.map(([f, w]) => `| [${f}](${f}) | ${w} |`),
+        '',
+        'Checked by this run:',
+        `- the glasses got their Telegram relay token from the phone service at Start (no notes_token in the URL): ${notesN} teammate note(s) recorded for the session`,
+        `- the review reached the service and is linked to the session: ${review ? `${review.transcript.length} transcript lines, ${review.gaps.length} gap(s)` : 'MISSING'}`,
+        '',
+      ].join('\n'),
+    )
+    code = review && notesN > 0 ? 0 : 1
+    say(`${shots.length} screens → evidence/p78/README.md`)
+  } catch (err) {
+    say(`ERROR ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    await harness.stop()
+    await svc.stop()
+    await tg.stop()
+    rmSync(dbDir, { recursive: true, force: true })
+  }
+  process.exit(code)
+}
 
 if (SET === 'p45') {
   try {

@@ -1,0 +1,189 @@
+// Section 3 P8: the review after End (PRD p.19). Everything links back to a
+// moment ("01:14") or a source, gaps are shown as missing audio and never
+// filled, teammates' notes are listed with what happened to them, and the
+// speaker can copy (share) or delete it. Opening it never restarts anything.
+import { ApiError, type PhoneApi, type ReviewItem, type SessionNotes, type SessionReview, type SourceRefView } from './api'
+import { h, render } from './dom'
+import { clock } from './live'
+
+export interface ReviewContext {
+  api: PhoneApi
+  go(hash: string): void
+}
+
+const SPEAKER: Record<string, string> = { wearer: 'You', other: 'Someone else', uncertain: 'Not sure who' }
+const NOTE_STATE: Record<string, string> = {
+  received: 'received',
+  pending: 'waiting',
+  delivered: 'on the glasses',
+  shown: 'shown',
+  hidden: 'shown, then hidden',
+  spoken: 'said',
+  withdrawn: 'withdrawn',
+  expired: 'not shown',
+  rejected: 'not delivered',
+}
+
+/** Transcript and gaps in time order, as plain text (what Copy shares). */
+export function transcriptText(r: SessionReview): string {
+  const rows = [
+    ...r.transcript.map(l => ({ at: l.start_ms, text: `${clock(l.start_ms)} ${SPEAKER[l.speaker] ?? l.speaker}: ${l.text}` })),
+    ...r.gaps.map(g => ({ at: g.from_ms, text: `${clock(g.from_ms)}–${clock(g.to_ms)} [audio missing]` })),
+  ].sort((a, b) => a.at - b.at)
+  return rows.map(x => x.text).join('\n')
+}
+
+export async function reviewScreen(main: HTMLElement, c: ReviewContext, sessionId: string, at: number | null) {
+  const [r, notes] = await Promise.all([c.api.review(sessionId), c.api.sessionNotes(sessionId).catch(err => (err instanceof ApiError && err.status === 404 ? null : Promise.reject(err)))])
+  if (!notes && r.pending) {
+    render(main, h('a', { href: '#/live', class: 'ph-back' }, '‹ Live'), h('h1', null, 'Review'), h('div', { class: 'ph-card' }, 'This talk isn’t on this phone (it was deleted, or never reached the service).'))
+    return
+  }
+  const talkId = notes?.session.talk_id ?? null
+  const talk = talkId ? await c.api.talk(talkId).catch(() => null) : null
+  const started = notes ? new Date(notes.session.started_at) : null
+  const ended = notes?.session.ended_at ? new Date(notes.session.ended_at) : null
+  const head = [
+    h('a', { href: '#/live', class: 'ph-back' }, '‹ Live'),
+    h('h1', null, 'Review'),
+    h('p', { class: 'ph-muted' }, [talk?.title, started?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), started && ended ? clock(ended.getTime() - started.getTime()) : notes?.session.state === 'live' ? 'still running' : null].filter(Boolean).join(' · ')),
+  ]
+  if (r.pending || !r.review) {
+    render(main, ...head, h('div', { class: 'ph-card' }, 'The review isn’t ready yet. It appears here when the assistant sends it.'), notesSection(notes), actions(c, sessionId, null, notes))
+    const here = location.hash
+    setTimeout(() => location.hash === here && main.isConnected && void reviewScreen(main, c, sessionId, at), 2000)
+    return
+  }
+  const rv = r.review
+  const momentLink = (ms?: number) => (ms === undefined ? null : h('a', { class: 'ph-time', href: `#/review/${encodeURIComponent(sessionId)}?at=${ms}` }, clock(ms)))
+  const sourceLink = (s: SourceRefView) => (talkId ? h('a', { class: 'ph-source', href: `#/talk/${encodeURIComponent(talkId)}/source/${encodeURIComponent(s.source_id)}?at=${encodeURIComponent(s.ref)}` }, s.ref) : h('span', { class: 'ph-muted' }, s.ref))
+  const items = (title: string, list: ReviewItem[], empty: string) =>
+    h(
+      'section',
+      { class: 'ph-card' },
+      h('h2', null, title),
+      list.length ? h('ul', { class: 'ph-items' }, list.map(i => h('li', null, momentLink(i.at_ms), ' ', i.text, i.sources.length > 0 && h('span', { class: 'ph-chips' }, i.sources.map(sourceLink))))) : h('p', { class: 'ph-muted' }, empty),
+    )
+  const lines = [
+    ...rv.transcript.map(l => ({ at: l.start_ms, el: h('li', { class: `ph-line ${l.speaker}`, 'data-ms': String(l.start_ms) }, h('span', { class: 'ph-time' }, clock(l.start_ms)), h('span', { class: 'ph-who' }, SPEAKER[l.speaker] ?? l.speaker), h('span', null, l.text)) })),
+    ...rv.gaps.map(g => ({ at: g.from_ms, el: h('li', { class: 'ph-line gap', 'data-ms': String(g.from_ms) }, h('span', { class: 'ph-time' }, clock(g.from_ms)), h('span', { class: 'ph-who' }, 'Audio missing'), h('span', { class: 'ph-muted' }, `${clock(g.from_ms)}–${clock(g.to_ms)}: nothing was heard (${g.reason.replace(/_/g, ' ')}). Not filled in from your script.`)) })),
+  ].sort((a, b) => a.at - b.at)
+  render(
+    main,
+    ...head,
+    r.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED REVIEW · from the stand-in assistant, until Adhvik’s service is connected'),
+    items('Strengths', rv.review.strengths, 'None noted.'),
+    h(
+      'section',
+      { class: 'ph-card' },
+      h('h2', null, 'Pacing'),
+      rv.review.pacing.length
+        ? h('table', { class: 'ph-table' }, h('tbody', null, rv.review.pacing.map(p => h('tr', null, h('td', null, p.title), h('td', null, p.planned_s ? `${clock(p.actual_s * 1000)} of ${clock(p.planned_s * 1000)}` : clock(p.actual_s * 1000)), h('td', { class: p.planned_s && p.actual_s > p.planned_s ? 'ph-res no' : 'ph-muted' }, p.planned_s ? (p.actual_s > p.planned_s ? 'over' : 'in time') : 'no plan')))))
+        : h('p', { class: 'ph-muted' }, 'No sections timed.'),
+    ),
+    items('Questions answered', rv.review.answered_questions, 'None.'),
+    items('Questions still open', rv.review.open_questions, 'None.'),
+    items('Points you didn’t reach', rv.review.missed_points, 'None: you covered everything planned.'),
+    h('section', { class: 'ph-card' }, h('h2', null, 'Transcript'), lines.length ? h('ol', { class: 'ph-transcript' }, lines.map(l => l.el)) : h('p', { class: 'ph-muted' }, 'Nothing was transcribed.')),
+    notesSection(notes),
+    actions(c, sessionId, rv, notes),
+  )
+  if (at !== null) {
+    const all = [...main.querySelectorAll<HTMLElement>('.ph-line')]
+    const target = all.filter(x => Number(x.dataset.ms) <= at).at(-1) ?? all[0]
+    target?.classList.add('ph-here')
+    target?.scrollIntoView({ block: 'center' })
+  }
+}
+
+function notesSection(notes: SessionNotes | null) {
+  if (!notes) return null
+  return h(
+    'section',
+    { class: 'ph-card' },
+    h('h2', null, 'Teammates’ notes'),
+    notes.notes.length
+      ? h(
+          'ul',
+          { class: 'ph-items' },
+          notes.notes.map(n => h('li', null, h('strong', null, `${n.sender} · `), n.text, h('span', { class: 'ph-muted' }, ` · ${NOTE_STATE[n.state] ?? n.state}${n.revision > 1 ? ` · edited ${n.revision - 1}×` : ''}`))),
+        )
+      : h('p', { class: 'ph-muted' }, 'No notes from teammates.'),
+  )
+}
+
+function actions(c: ReviewContext, sessionId: string, rv: SessionReview | null, notes: SessionNotes | null) {
+  const msg = h('p', { class: 'ph-muted', role: 'status' })
+  const manual = h('div')
+  const copy = rv
+    ? h(
+        'button',
+        {
+          onclick: async () => {
+            const text = transcriptText(rv)
+            if (await copyText(text)) return void (msg.textContent = 'Transcript copied. It’s yours to share; nothing was sent anywhere.')
+            // This WebView won't copy: show it selected, so a long-press can.
+            const box = h('textarea', { rows: 8, readOnly: true }, text)
+            render(manual, box)
+            box.focus()
+            box.select()
+            msg.textContent = 'This screen can’t copy by itself. The transcript is selected above: long-press to copy.'
+          },
+        },
+        'Copy transcript',
+      )
+    : null
+  const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string }) => Promise<void> }
+  const share =
+    rv && typeof nav.share === 'function'
+      ? h(
+          'button',
+          {
+            onclick: () =>
+              nav.share!({ title: 'Talk transcript', text: transcriptText(rv) }).then(
+                () => (msg.textContent = 'Shared.'),
+                () => (msg.textContent = 'Not shared.'),
+              ),
+          },
+          'Share…',
+        )
+      : null
+  let armed = false
+  const del = h('button', { class: 'danger' }, 'Delete this talk’s record')
+  del.addEventListener('click', async () => {
+    if (notes?.session.state === 'live') return void (msg.textContent = 'End the talk first.')
+    if (!armed) {
+      armed = true
+      del.textContent = 'Tap again to delete'
+      msg.textContent = 'This removes the transcript, the review and the teammates’ notes for this talk. It can’t be undone.'
+      return
+    }
+    try {
+      await c.api.deleteSession(sessionId)
+      c.go('#/live')
+    } catch (err) {
+      msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t delete it.'
+    }
+  })
+  return h('section', { class: 'ph-card' }, h('div', { class: 'ph-row ph-start' }, copy, share, del), manual, msg)
+}
+
+/** The clipboard API, then the older copy command that more WebViews allow. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    /* try the older way */
+  }
+  try {
+    const ta = h('textarea', { style: 'position:fixed;opacity:0' }, text)
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
