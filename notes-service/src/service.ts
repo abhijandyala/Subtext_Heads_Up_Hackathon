@@ -10,7 +10,7 @@ import { phoneApi } from './api.ts'
 import { createBot, type BotHooks } from './bot.ts'
 import { cardButtons, cardText, CardUpdater } from './cards.ts'
 import { botIdOf, redactor, type Config } from './config.ts'
-import { COMMANDS, DESCRIPTION, SHORT_DESCRIPTION } from './copy.ts'
+import { COMMANDS, DESCRIPTION, GROUP_COMMANDS, SHORT_DESCRIPTION } from './copy.ts'
 import { takeLock } from './lock.ts'
 import { Poller, type PollState } from './poller.ts'
 import { NotesRelay, RELAY_PATH } from './relay.ts'
@@ -276,9 +276,10 @@ const DEFAULT_CORS = ['http://localhost:5173', 'http://127.0.0.1:5173']
 
 /** Commands and profile text live in the repo; they're only re-sent when they change. */
 async function syncProfile(bot: Bot, store: Store, log: (line: string) => void) {
-  const want = createHash('sha256').update(JSON.stringify({ COMMANDS, DESCRIPTION, SHORT_DESCRIPTION })).digest('hex').slice(0, 16)
+  const want = createHash('sha256').update(JSON.stringify({ COMMANDS, GROUP_COMMANDS, DESCRIPTION, SHORT_DESCRIPTION })).digest('hex').slice(0, 16)
   if (store.getKv('profile_hash') === want) return
   await bot.api.setMyCommands([...COMMANDS], { scope: { type: 'all_private_chats' } })
+  await bot.api.setMyCommands([...GROUP_COMMANDS], { scope: { type: 'all_group_chats' } })
   await bot.api.setMyDescription(DESCRIPTION)
   await bot.api.setMyShortDescription(SHORT_DESCRIPTION)
   store.setKv('profile_hash', want)

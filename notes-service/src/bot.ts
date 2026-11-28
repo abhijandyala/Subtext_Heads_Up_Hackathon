@@ -52,14 +52,15 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
   if (speaker) bot.use(speaker)
 
   // A block or unblock in a private chat. Blocking ends the pairing (the phone shows it).
-  bot.on('my_chat_member', ctx => {
+  bot.on('my_chat_member', async (ctx, next) => {
     const status = ctx.myChatMember.new_chat_member.status
     if (ctx.chat.type === 'private' && status === 'kicked' && store.revokePairing(ctx.from.id, 'blocked')) {
       log(`[bot] user ${ctx.from.id} blocked the bot: pairing ended`)
     }
+    return next() // T15: being added to a group is handled below
   })
 
-  // Private chats only for now (group mode is the T15 stretch).
+  // Private chats: pairing, notes, status. (T15's group mode is further down.)
   const dm = bot.chatType('private')
 
   const statusText = (userId: number) => {
@@ -160,49 +161,90 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
 
   // T3: a paired teammate's text during a live session becomes exactly one note.
   const lastLimitWarning = new Map<number, number>()
-  dm.on('message', async ctx => {
-    const msg = ctx.message
-    const paired = store.activePairing(ctx.from.id)
-    if (!paired) return void (await ctx.reply(copy.notPaired))
-    const text = msg.text?.trim()
-    if (!text) return void (await ctx.reply(copy.textOnly))
-    if (text.startsWith('/')) return void (await ctx.reply(copy.unknownCommand))
+  /** One note from `text` (a DM, or a group's /note): checks, stores, relays, and answers with its card. */
+  const intake = async (ctx: Context, text: string) => {
+    const msg = ctx.message!
+    const from = ctx.from!
+    const paired = store.activePairing(from.id)
+    if (!paired) return void (await ctx.reply(ctx.chat?.type === 'private' ? copy.notPaired : copy.groupNotPaired, replyTo(msg.message_id)))
     const title = store.getTalk(paired.talk_id)?.title ?? 'The talk'
     const session = store.liveSession(paired.talk_id)
     if (!session) {
       // Not queued: an old tip shouldn't surface minutes later.
-      return void (await ctx.reply(store.lastSession(paired.talk_id)?.state === 'ended' ? copy.ended(title) : copy.notStarted(title)))
+      return void (await ctx.reply(store.lastSession(paired.talk_id)?.state === 'ended' ? copy.ended(title) : copy.notStarted(title), replyTo(msg.message_id)))
     }
     const now = Date.now()
-    if (store.recentNotesBy(ctx.from.id, now - 60_000) >= NOTES_PER_MINUTE) {
-      log(`[note] user ${ctx.from.id} over ${NOTES_PER_MINUTE}/min: refused`)
-      if (now - (lastLimitWarning.get(ctx.from.id) ?? 0) >= 60_000) {
-        lastLimitWarning.set(ctx.from.id, now)
-        await ctx.reply(copy.rateLimited)
+    if (store.recentNotesBy(from.id, now - 60_000) >= NOTES_PER_MINUTE) {
+      log(`[note] user ${from.id} over ${NOTES_PER_MINUTE}/min: refused`)
+      if (now - (lastLimitWarning.get(from.id) ?? 0) >= 60_000) {
+        lastLimitWarning.set(from.id, now)
+        await ctx.reply(copy.rateLimited, replyTo(msg.message_id))
       }
       return
     }
     const { note, created } = store.addNote({
       session_id: session.session_id,
-      chat_id: ctx.chat.id,
+      chat_id: ctx.chat!.id,
       message_id: msg.message_id,
-      sender_user_id: ctx.from.id,
+      sender_user_id: from.id,
       sender_name: paired.display_name,
       recipient_presenter_id: paired.recipient_presenter_id,
       text,
     })
     if (!created) return // the same Telegram message again: one note, one card
-    log(`[note] ${note.note_id} from "${note.sender_name}" → ${note.recipient_presenter_id} (${text.length} chars)`)
+    log(`[note] ${note.note_id} from "${note.sender_name}" → ${note.recipient_presenter_id} (${text.length} chars${ctx.chat?.type === 'private' ? '' : ', group'})`)
     hooks.onNote(note, msg.date * 1000) // to the glasses first: the card can wait a moment
     // One card per note, sent once (never retried: a failed send may have gone through).
     const current = store.getNote(note.note_id) ?? note
     const { text: cardText, buttons } = hooks.card(current)
-    const card = await ctx.reply(cardText, {
-      reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true },
-      ...(buttons ? { reply_markup: buttons } : {}),
-    })
+    const card = await ctx.reply(cardText, { ...replyTo(msg.message_id), ...(buttons ? { reply_markup: buttons } : {}) })
     store.setStatusMessage(note.note_id, card.message_id)
     hooks.cardSent(store.getNote(note.note_id)!, cardText)
+  }
+  dm.on('message', async ctx => {
+    if (!store.activePairing(ctx.from.id)) return void (await ctx.reply(copy.notPaired))
+    const text = ctx.message.text?.trim()
+    if (!text) return void (await ctx.reply(copy.textOnly))
+    if (text.startsWith('/')) return void (await ctx.reply(copy.unknownCommand))
+    await intake(ctx, text)
+  })
+
+  // T15: a team group. With Telegram's privacy mode on (the default), the bot sees only commands
+  // meant for it, so notes are sent with /note …; plain chat in the group stays invisible to it.
+  // A note is still the sender's own (their private pairing decides the talk and the presenter).
+  const group = bot.chatType(['group', 'supergroup'])
+  const noteText = (t: string | undefined) => t?.replace(/^\/note(@\w+)?\s*/i, '').trim() ?? ''
+  group.command('note', async ctx => {
+    const text = ctx.match.trim()
+    if (!text) return void (await ctx.reply(copy.groupNoteEmpty, replyTo(ctx.message.message_id)))
+    await intake(ctx, text)
+  })
+  group.command(['help', 'start'], ctx => ctx.reply(copy.groupHelp))
+  group.command('withdraw', async ctx => {
+    const replyToId = ctx.message.reply_to_message?.message_id
+    const note = replyToId !== undefined ? (store.getNote(noteIdFor(ctx.chat.id, replyToId)) ?? store.noteByStatusMessage(ctx.chat.id, replyToId)) : store.latestOpenNote(ctx.from.id)
+    if (!note) return void (await ctx.reply(copy.withdrawNothing, replyTo(ctx.message.message_id)))
+    await ctx.reply(withdraw(note, ctx.from.id), replyTo(ctx.message.message_id))
+  })
+  group.on('edited_message', async ctx => {
+    const msg = ctx.editedMessage
+    const note = store.getNote(noteIdFor(ctx.chat.id, msg.message_id))
+    const text = noteText(msg.text)
+    if (!note || !text || text === note.text || note.sender_user_id !== ctx.from?.id) return
+    if (FINAL_STATES.has(note.state)) return void (await ctx.reply(copy.editTooLate(note.state, recipientOf(note)), replyTo(msg.message_id)))
+    const revised = store.reviseNote(note.note_id, text)
+    if (!revised) return
+    log(`[note] ${note.note_id} corrected in the group → r${revised.revision}`)
+    hooks.onChange(revised)
+  })
+  // Added to a group: say how it works there (once).
+  bot.on('my_chat_member', async (ctx, next) => {
+    const st = ctx.myChatMember.new_chat_member.status
+    if ((ctx.chat.type === 'group' || ctx.chat.type === 'supergroup') && (st === 'member' || st === 'administrator') && !['member', 'administrator'].includes(ctx.myChatMember.old_chat_member.status)) {
+      log(`[group] added to group ${ctx.chat.id}`)
+      await ctx.reply(copy.groupHelp)
+    }
+    return next()
   })
 
   // Button presses are answered first, so the teammate never sees a spinner.
@@ -241,6 +283,8 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
 
   return bot
 }
+
+const replyTo = (message_id: number) => ({ reply_parameters: { message_id, allow_sending_without_reply: true } })
 
 /** Replace the card's text and drop its buttons. "Not modified" (a repeat) is fine. */
 async function editCard(ctx: Context, text: string) {

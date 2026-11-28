@@ -56,7 +56,9 @@ describe('notes-service boot', () => {
     await svc.stop()
     cleanups.pop()
     await boot()
-    expect(tg.callsTo('setMyCommands')).toHaveLength(1) // unchanged profile: not re-sent
+    expect(tg.callsTo('setMyCommands')).toHaveLength(2) // private + group (T15); unchanged profile: not re-sent
+    expect(tg.callsTo('setMyCommands')[1].payload).toMatchObject({ scope: { type: 'all_group_chats' } })
+    expect((tg.callsTo('setMyCommands')[1].payload.commands as Array<{ command: string }>).map(c => c.command)).toEqual(['note', 'withdraw', 'help'])
     expect(tg.callsTo('deleteWebhook')).toHaveLength(2)
   })
 

@@ -11,6 +11,13 @@ export const COMMANDS = [
   { command: 'stop', description: 'Speakers: stop getting conflict cards' },
 ] as const
 
+/** T15: the command menu in groups (privacy mode: the bot sees only these). */
+export const GROUP_COMMANDS = [
+  { command: 'note', description: 'A note for the presenter’s glasses' },
+  { command: 'withdraw', description: 'Take back a note (reply to it)' },
+  { command: 'help', description: 'How notes work in this group' },
+] as const
+
 /** Shown on the bot's profile before anyone presses Start (setMyDescription, up to 512 chars). */
 export const DESCRIPTION =
   'Send a short note to a presenter wearing Even G2 glasses while they speak. ' +
@@ -76,6 +83,13 @@ export const copy = {
   notStarted: (title: string) => `“${title}” hasn’t started yet. Send your note once the presenter starts.`,
   unpaired: (title: string) => `The presenter removed you from “${title}”, so your notes won’t reach them any more. Thanks for helping!`,
   notPaired: 'You’re not paired with a talk yet. Open the invite link the presenter sent you.',
+  groupHelp:
+    'Notes for the presenter’s glasses, from this group:\n' +
+    '1. Pair with me first, in a private chat: open the invite link the presenter sent you and press Join.\n' +
+    '2. During the talk, send /note and your note here, for example “/note Mention the pilot”. It shows on their glasses with your name at their next pause.\n\n' +
+    'I only see /note messages here, never the rest of the chat. Everyone in this group can read your notes. Edit your /note message to correct it, or reply /withdraw to it.',
+  groupNotPaired: 'Pair with me in a private chat first: open the invite link the presenter sent you. Then /note works here.',
+  groupNoteEmpty: 'Put your note after /note, for example “/note Mention the pilot”.',
   handoffSent: (r: string) => `Told ${r}’s glasses you’re taking over.`,
   handoffNotSent: (r: string) => `${r}’s glasses aren’t connected right now, so they didn’t get it. Tell them out loud.`,
   handoffAgain: (r: string) => `${r} was just told. Send /next again in a few seconds if it changed.`,

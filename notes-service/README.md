@@ -317,6 +317,13 @@ Tests: `tests/speaker.test.ts`, on the fake Telegram.
 - `/status`: the talk, the recipient and the name on the lens. The note list arrives in T6.
 - `/withdraw`: see T7.
 - `/conflicts`, `/stop`: for a linked speaker (section 4, above). Anyone else gets "unknown command".
+- **Group chats (T15).** Add the bot to the team's group.
+  - It posts how it works there.
+  - Paired teammates send `/note …`. Privacy mode stays on, so the bot sees only its own commands.
+  - A group note is still the sender's own: their private pairing decides the talk and the presenter.
+    The card replies in the group, and editing the `/note` message or `/withdraw` works there.
+  - Unpaired members are told to pair privately first.
+  - Everyone in the group can read the notes there.
 - `/next` (T14), from a paired teammate during a live talk:
   - The presenter's glasses say "<name> is taking over" at their next pause, and section timing moves
     to that teammate's section.

@@ -11,6 +11,8 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 
 export interface FakeUser { id: number; first_name: string; username?: string }
+/** T15: a group chat (ids are negative, as Telegram's are). */
+export interface FakeGroup { id: number; title: string }
 export interface Call { method: string; payload: Record<string, unknown> }
 
 export class FakeTelegram {
@@ -87,20 +89,21 @@ export class FakeTelegram {
   /** getUpdates requests so far (a redelivery goes to the first one after it). */
   private polls = 0
 
-  /** A private-chat text message from `from` (optionally a reply). Returns the full update. */
-  text(from: FakeUser, text: string, opts: { replyTo?: number } = {}) {
+  /** A text message from `from`: in their private chat, or (T15) in a group. Returns the full update. */
+  text(from: FakeUser, text: string, opts: { replyTo?: number; group?: FakeGroup } = {}) {
     const entities = text.startsWith('/') ? [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }] : undefined
-    const chat = { id: from.id, type: 'private', first_name: from.first_name }
-    const reply_to_message = opts.replyTo === undefined ? undefined : { message_id: opts.replyTo, date: 0, chat, text: this.messages.get(`${from.id}:${opts.replyTo}`)?.text ?? '' }
+    const chat = opts.group ? { id: opts.group.id, type: 'supergroup', title: opts.group.title } : { id: from.id, type: 'private', first_name: from.first_name }
+    const reply_to_message = opts.replyTo === undefined ? undefined : { message_id: opts.replyTo, date: 0, chat, text: this.messages.get(`${chat.id}:${opts.replyTo}`)?.text ?? '' }
     const update = { message: { message_id: this.nextMessageId++, date: Math.floor(Date.now() / 1000), chat, from: { ...from, is_bot: false }, text, entities, reply_to_message } }
     const update_id = this.push(update)
     return { update_id, ...update }
   }
 
   /** The user edits one of their own messages (Telegram sends edited_message, same message_id). */
-  edit(from: FakeUser, messageId: number, text: string) {
+  edit(from: FakeUser, messageId: number, text: string, opts: { group?: FakeGroup } = {}) {
+    const chat = opts.group ? { id: opts.group.id, type: 'supergroup', title: opts.group.title } : { id: from.id, type: 'private', first_name: from.first_name }
     const update = {
-      edited_message: { message_id: messageId, date: Math.floor(Date.now() / 1000) - 5, edit_date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...from, is_bot: false }, text },
+      edited_message: { message_id: messageId, date: Math.floor(Date.now() / 1000) - 5, edit_date: Math.floor(Date.now() / 1000), chat, from: { ...from, is_bot: false }, text },
     }
     const update_id = this.push(update)
     return { update_id, ...update }
@@ -112,16 +115,17 @@ export class FakeTelegram {
   }
 
   /** Press an inline button on one of the bot's messages (by its callback data). */
-  press(from: FakeUser, messageId: number, data: string) {
-    const msg = this.messages.get(`${from.id}:${messageId}`)
-    if (!msg) throw new Error(`no bot message ${messageId} in chat ${from.id}`)
+  press(from: FakeUser, messageId: number, data: string, opts: { group?: FakeGroup } = {}) {
+    const chatId = opts.group?.id ?? from.id
+    const msg = this.messages.get(`${chatId}:${messageId}`)
+    if (!msg) throw new Error(`no bot message ${messageId} in chat ${chatId}`)
     const update = {
       callback_query: {
         id: String(this.nextCallbackId++),
         from: { ...from, is_bot: false },
         chat_instance: `ci-${from.id}`,
         data,
-        message: { message_id: messageId, date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...this.bot }, text: msg.text },
+        message: { message_id: messageId, date: Math.floor(Date.now() / 1000), chat: opts.group ? { id: opts.group.id, type: 'supergroup', title: opts.group.title } : { id: from.id, type: 'private', first_name: from.first_name }, from: { ...this.bot }, text: msg.text },
       },
     }
     const update_id = this.push(update)
@@ -137,6 +141,19 @@ export class FakeTelegram {
         chat_instance: `ci-${from.id}`,
         data,
         message: { message_id: messageId, date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...this.bot }, text: '' },
+      },
+    })
+  }
+
+  /** T15: `by` adds the bot to a group (Telegram sends my_chat_member: left → member). */
+  addToGroup(by: FakeUser, group: FakeGroup) {
+    return this.push({
+      my_chat_member: {
+        chat: { id: group.id, type: 'supergroup', title: group.title },
+        from: { ...by, is_bot: false },
+        date: Math.floor(Date.now() / 1000),
+        old_chat_member: { status: 'left', user: { ...this.bot } },
+        new_chat_member: { status: 'member', user: { ...this.bot } },
       },
     })
   }

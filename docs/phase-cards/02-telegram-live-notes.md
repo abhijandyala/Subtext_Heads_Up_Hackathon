@@ -472,7 +472,14 @@ p.18). The service relays it to the app as a status-line handoff cue ("Adhvik is
 It also sends it to Adhvik, so his section timing follows. This needs a contract addition, so agree
 with Adhvik first.
 
-### T15 · Group chat mode
+### ✓ T15 · Group chat mode (done Nov 28)
+**Result:** `/note …` in the team's group, with privacy mode unchanged.
+- The note is its sender's own: their private pairing decides the talk and the presenter.
+- The card replies in the group. Edit, Withdraw (sender only) and `/withdraw` work there.
+- Being added to a group posts the help, and the group command menu is registered.
+- Unpaired members are told to pair privately; the bot ignores plain group chat.
+- Tests: `tests/group.test.ts` (fake Telegram, with a group). Not tried in a real Telegram group.
+
 The team shares one group with the bot, and notes are sent with `/note …` or by mentioning the bot.
 With privacy mode on (the default), the bot sees only commands addressed to it and replies to its own
 messages, so plain messages in the group are invisible. That is fine for `/note`, and no privacy
