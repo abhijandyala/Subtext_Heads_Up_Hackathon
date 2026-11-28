@@ -25,6 +25,8 @@ export interface PhoneOptions {
   session?: SessionControl
   /** Show developer links (`?dev=1`). Off for a clean screen on camera. */
   dev?: boolean
+  /** A plain browser tab (main.ts): no glasses or microphone, so Start explains instead. */
+  noGlasses?: boolean
   /** Put another talk on the glasses (a new one, or one from the list); false while a talk is running. */
   useTalk?: (talkId: string, wearer: string | null) => boolean
 }
@@ -235,7 +237,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   /** Notes on a conflict that survive the redraw after a refused (stale) decision. */
   const conflictNotices = new Map<string, string>()
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
-  const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null })
+  const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null, noGlasses: opts.noGlasses })
   const glasses: GlassesControl = {
     get talkId() {
       return opts.glassesTalkId
@@ -344,6 +346,7 @@ function injectStyles() {
     .ph-main h1 { font-size: 22px; margin: 4px 0; }
     .ph-main h2 { font-size: 17px; margin: 0 0 8px; }
     .ph-card { display: grid; gap: 6px; background: #2d2d2d; border: 1px solid #3a3a3a; border-radius: 12px; padding: 12px 14px; color: #e5e5e5; }
+    .ph-card > p { margin: 0; }
     .ph-link { text-decoration: none; }
     .ph-notice { border-color: #2f6b3f; }
     .ph-error { border-color: #7f3b3b; }

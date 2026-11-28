@@ -57,9 +57,20 @@ const NOTES_TOKEN = params.get('notes_token') ?? import.meta.env.VITE_NOTES_TOKE
 /** Presenter wearing these glasses. Set by prep (section 3); null = accept all cues. */
 const WEARER = params.get('wearer') ?? import.meta.env.VITE_WEARER_ID ?? null
 
-const bridge = new FaultInjectingBridge(await createLensBridge(bridgeKindFromUrl()))
-const lens = new Lens(bridge)
-const result = await lens.create()
+const BRIDGE_KIND = bridgeKindFromUrl()
+let bridge = new FaultInjectingBridge(await createLensBridge(BRIDGE_KIND))
+let lens = new Lens(bridge)
+let result = await lens.create()
+/** A plain browser tab (no Even app, no simulator): there is no lens and no glasses microphone. Without this the
+ *  lens retries every write forever (thousands of warnings a second). Use the stand-in lens instead; the phone
+ *  screens still work, and they say a talk needs the glasses. Even's WebView injects `flutter_inappwebview`. */
+const NO_GLASSES = BRIDGE_KIND === 'real' && result !== 'success' && typeof (globalThis as { flutter_inappwebview?: unknown }).flutter_inappwebview === 'undefined'
+if (NO_GLASSES) {
+  console.log('[app] no Even app or simulator here: a stand-in lens, and no glasses microphone')
+  bridge = new FaultInjectingBridge(await createLensBridge('fake'))
+  lens = new Lens(bridge)
+  result = await lens.create()
+}
 console.log(`[app] page created: ${result} (bridge=${bridge.kind})`)
 
 // ---- lens content: the session state machine (G11–G12) --------------------------
@@ -149,6 +160,7 @@ void mountPhone(document.getElementById('phone')!, {
     return talkId
   },
   dev: DEV_UI,
+  noGlasses: NO_GLASSES,
   // The phone picks which talk these glasses run (a new talk, or another one). Not while one is running.
   useTalk: (id: string, wearer: string | null) => {
     try {

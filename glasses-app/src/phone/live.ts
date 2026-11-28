@@ -36,7 +36,11 @@ export interface LiveContext {
   go(hash: string): void
   glassesTalkId: string
   session: SessionControl | null
+  /** A plain browser tab: no glasses, no microphone, so a talk can't start here. */
+  noGlasses?: boolean
 }
+
+export const NO_GLASSES_TEXT = 'This browser tab has no glasses or microphone, so a talk can’t start here. Start it from the phone screen in Even’s simulator, or the Even app. Everything else (material, outline, conflicts, team) works here.'
 
 const SEEN = (talkId: string) => `phone.before-start.${talkId}`
 export const clock = (ms: number) => {
@@ -60,6 +64,7 @@ function markSeen(talkId: string) {
 
 /** Start from the outline: the first time for a talk, the notice comes first (PRD p.19, p.23). */
 export async function startTalk(c: LiveContext, talkId: string): Promise<string | null> {
+  if (c.noGlasses) return NO_GLASSES_TEXT
   if (!seenNotice(talkId)) {
     c.go(`#/talk/${encodeURIComponent(talkId)}/before-start`)
     return null
@@ -113,7 +118,7 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
         h('p', null, 'Teammates on Telegram see only the notes they send and what happened to them.'),
       ),
     ),
-    h('div', { class: 'ph-row ph-start' }, start),
+    c.noGlasses ? h('div', { class: 'ph-card ph-error' }, h('p', { class: 'ph-flat' }, NO_GLASSES_TEXT)) : h('div', { class: 'ph-row ph-start' }, start),
     msg,
   )
 }
