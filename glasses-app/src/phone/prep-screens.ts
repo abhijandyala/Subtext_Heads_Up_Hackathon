@@ -176,9 +176,14 @@ function quickStart(c: PrepContext) {
   const start = h('button', { class: 'primary ph-big' }, 'Start')
   start.addEventListener('click', async () => {
     start.disabled = true
+    start.textContent = 'Starting…'
+    msg.className = 'ph-muted'
+    msg.textContent = 'Turning on the glasses’ microphone. This can take a few seconds.'
     const problem = await g.start()
     if (problem) {
       start.disabled = false
+      start.textContent = 'Start'
+      msg.className = 'ph-warn-text'
       msg.textContent = problem
     }
   })

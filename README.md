@@ -55,6 +55,11 @@ Without them, cues come from pauses and section order. The phone and the lens sa
   - The speaker's conflict cards (section 4) were tested on the fake Telegram only.
 - **Recognition is real Deepgram output,** so it can mishear: "two introductions" became "to
   introductions" in one run. The review then says the figure wasn't said.
+- **The packaged app** (`npm run pack` in `glasses-app/` → `out.ehpk`, about 620 KB) allows only
+  `localhost` addresses in `app.json`. On a real phone, the laptop's Wi-Fi address has to be added to
+  that list before packing.
+- **Not tried on real accounts:** "Save to Notion" (needs your integration) and Telegram group chats.
+  Both are tested against fakes of the real APIs.
 - **Everything in this repo was written during the hackathon** (first commit Nov 24, 2026). Nothing
   predates Nov 23.
 

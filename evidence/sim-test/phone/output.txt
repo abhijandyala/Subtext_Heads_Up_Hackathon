@@ -1,0 +1,19 @@
+(node:90362) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[phone-stage] using the Vite dev server already on :5173
+[phone-stage] fake gateway on :8799
+[phone-stage] simulator → http://localhost:5173/?autostart=0&gateway=ws://localhost:8799/session&service=http%3A%2F%2Flocalhost%3A8796&phone_token=122TVMxPukxmbgHNHiKwQ783fjuCzLCB&talk=talk-demo&wearer=p-abhi
+[phone-stage] app ready
+[phone-stage] PASS Talks
+[phone-stage] PASS Open the talk
+[phone-stage] PASS Tap “sample deck”
+[phone-stage] PASS Back, then “sample script”
+[phone-stage] PASS “What the AI knows”
+[phone-stage] PASS “Conflicts”
+[phone-stage] PASS Tap “Use 30”
+[phone-stage] PASS Tap “Confirm”
+[phone-stage] PASS “Team”
+[phone-stage] PASS Before you start → “Start now”
+[phone-stage] PASS Tap “End”
+[phone-stage] PASS Tap it again
+[phone-stage] 13/13 checks pass → README.md

@@ -78,10 +78,16 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
   const start = h('button', { class: 'primary ph-big' }, 'Start now')
   start.addEventListener('click', async () => {
     start.disabled = true
+    // Starting waits for the glasses' microphone, which can take several seconds: say so.
+    start.textContent = 'Starting…'
+    msg.className = 'ph-muted'
+    msg.textContent = 'Turning on the glasses’ microphone. This can take a few seconds.'
     markSeen(talk.talk_id)
     const err = await startTalk(c, talk.talk_id)
     if (err) {
       start.disabled = false
+      start.textContent = 'Start now'
+      msg.className = 'ph-warn-text'
       msg.textContent = err
     }
   })

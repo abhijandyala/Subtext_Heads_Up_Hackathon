@@ -1,13 +1,13 @@
 # 05-stale-turn: A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown.
 [lens] +   119ms label=null cue=null mate=null status="Listening"
-[gw] ▶ scenario 05-stale-turn (r1-mwzvbton, speed ×1): A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown.
+[gw] ▶ scenario 05-stale-turn (r1-mx08fpvw, speed ×1): A judge interrupts (turn 2). A late cue for turn 1 arriving during the turn-2 pause must be dropped, not shown.
 [gw] +  3302ms → cue_show "How it works · one example"
-[gw] +  3503ms → transcript_update "Is anyone paying?"
-[gw] +  4503ms → cue_show "First customer · $30/month"
-[gw] +  4503ms → pause_start
-[lens] +  4509ms label=null cue="First customer · $30/month" mate=null status="Listening"
-[lens] +  4510ms label="ANSWER · SLIDE 4" cue="First customer · $30/month" mate=null status="Listening"
-[gw] +  4804ms   EXPECT PASS {"label":"ANSWER · SLIDE 4","cue":"First customer · $30/month"}
+[gw] +  3501ms → transcript_update "Is anyone paying?"
+[gw] +  4501ms → cue_show "First customer · $30/month"
+[gw] +  4501ms → pause_start
+[lens] +  4503ms label=null cue="First customer · $30/month" mate=null status="Listening"
+[lens] +  4504ms label="ANSWER · SLIDE 4" cue="First customer · $30/month" mate=null status="Listening"
+[gw] +  4800ms   EXPECT PASS {"label":"ANSWER · SLIDE 4","cue":"First customer · $30/month"}
 [gw] +  5002ms → cue_show "Problem · speakers lose their place"
-[gw] +  5303ms   EXPECT PASS {"cue":"First customer · $30/month"}  (Turn-1 cue dropped even with higher priority.)
-[gw] +  5904ms → pause_end
+[gw] +  5301ms   EXPECT PASS {"cue":"First customer · $30/month"}  (Turn-1 cue dropped even with higher priority.)
+[gw] +  5902ms → pause_end

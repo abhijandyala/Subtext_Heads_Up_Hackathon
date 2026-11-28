@@ -13,6 +13,17 @@
 | 4 · Telegram prep conflicts | Q0–Q4 built and tested on the fake Telegram (Nov 28); **real-Telegram proof (Q5) left**: `04-telegram-prep.md` |
 | 5 · Speech and AI (Adhvik's, handed over) | merged and running with real keys (S0–S7 ✓ Nov 28; S2 with your voice pending): `05-speech-and-ai.md` |
 
+**Optional extras, all built Nov 28 (after S0–S7, F0, F3):**
+- P3: PowerPoint and Word upload
+- P9: phone stage in `sim-test`
+- P12: Save to Notion
+- P13: correct a fact by voice
+- T14: `/next` handoff
+- T15: Telegram group chats
+- `.ehpk` packaging
+
+See each card.
+
 ## The order
 Each step is the smallest that unblocks the next. ★ = must ship.
 

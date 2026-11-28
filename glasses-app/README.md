@@ -58,7 +58,10 @@ then runs two failure cases:
 
 Results go to `evidence/s6/`; it takes about 8 minutes.
 
-All five checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
+All five checks share `tools/live-stack.ts`.
+
+`npm run phone-stage` (P9, also part of `sim-test`) drives the phone screens by taps in the
+simulator's WebView. Each step is checked against the screen's text. Results go to `evidence/p9/`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
 service on :8787 are untouched.
 
 ### Fake gateway (the simulated stand-in for the speech service)

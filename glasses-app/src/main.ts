@@ -276,6 +276,20 @@ lens.onWrite((slot, text) => {
 })
 gateway.onDevCommand(cmd => handleDev(cmd))
 gateway.onDevRoute(hash => (location.hash = hash))
+// P9 (sim-test's phone stage, fake gateway only): press a phone button by its label, then report
+// what the phone screen says, so the check can read it.
+function reportPhone() {
+  const root = document.getElementById('phone')
+  gateway.sendDevReport('dev_phone', { hash: location.hash, text: (root?.innerText ?? '').slice(0, 20_000) })
+}
+gateway.onDevTap(label => {
+  const norm = (t: string | null) => (t ?? '').replace(/\s+/g, ' ').trim()
+  const els = [...document.querySelectorAll<HTMLElement>('#phone button, #phone a')].filter(el => el.offsetParent !== null)
+  const el = els.find(e => norm(e.textContent) === label) ?? els.find(e => norm(e.textContent).startsWith(label))
+  push(`dev: tap "${label}" ${el ? 'pressed' : 'not found'}`)
+  el?.click()
+  setTimeout(reportPhone, 800)
+})
 
 // Gestures (G13–G15). Tap hides the focused line (AI cue first, then the
 // teammate line). Double tap recalls during a session and opens Even's exit
@@ -551,6 +565,8 @@ function handleDev(cmd: DevCommand) {
       return void mic.rearm().then(ok => push(`dev: mic re-armed (${ok})`))
     case 'stats':
       return reportStats()
+    case 'phone_report':
+      return reportPhone()
     case 'reload':
       // G16 test: a forced reload mid-session, like an Android WebView cold start.
       persist(true)

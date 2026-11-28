@@ -111,6 +111,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
   const sessions: SessionState[] = []
   /** Intents the app reported (dev_input), newest last, for gesture checks. */
   const inputs: Array<{ kind: string; source: string; wall: number; receivedAt: number; raw: unknown }> = []
+  /** P9: the phone screen as the app last reported it (dev_phone). */
+  let phoneReport: { hash: string; text: string; at: number } | null = null
   if (opts.outDir) mkdirSync(opts.outDir, { recursive: true })
 
   const rel = (s: SessionState) => `+${String(Date.now() - s.startedAt).padStart(6)}ms`
@@ -290,6 +292,11 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
         log(`[gw] input ${r.kind} (${r.source})`)
         return
       }
+      if ((parsed as { type?: unknown })?.type === 'dev_phone') {
+        const r = parsed as { hash?: string; text?: string; wall?: number }
+        phoneReport = { hash: r.hash ?? '', text: r.text ?? '', at: r.wall ?? Date.now() }
+        return
+      }
       if ((parsed as { type?: unknown })?.type === 'dev_lens') {
         const r = parsed as { session_id?: string | null; shown?: Record<string, string | null>; focus?: string | null; wall?: number }
         const target = sessions.find(x => x.start.session_id === r.session_id) ?? session
@@ -416,6 +423,8 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       res.end(JSON.stringify(body, null, 2))
     }
     try {
+      // P9: what the phone screen said in the app's last dev_phone report.
+      if (req.method === 'GET' && url.pathname === '/phone') return send(200, phoneReport)
       if (req.method === 'GET' && url.pathname === '/status') {
         return send(200, {
           defaultScenario: defaultScenario ?? null,

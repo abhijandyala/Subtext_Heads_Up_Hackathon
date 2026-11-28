@@ -11,7 +11,9 @@
 // 5. Section 2 (T11): stops that harness, then runs the Telegram notes check
 //    (notes-e2e: real notes-service, fake Telegram, its own simulator on
 //    :9900) into evidence/sim-test/telegram-notes/.
-// 6. Writes evidence/sim-test/README.md and exits non-zero on any failure.
+// 6. P9: the phone screens driven by taps in the simulator's WebView (phone-stage: its own
+//    notes-service, gateway :8799 and simulator :9902) into evidence/sim-test/phone/.
+// 7. Writes evidence/sim-test/README.md and exits non-zero on any failure.
 import { spawn, execSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -80,6 +82,13 @@ try {
   const r = await runTool(name, 'tools/notes-e2e.ts', `${EVIDENCE}telegram-notes`)
   results.push({ name, folder: 'telegram-notes', ...r })
 }
+// 6. Section 3 (P9): the phone screens, by taps in the simulator's WebView.
+{
+  const name = 'Phone screens (section 3, P9)'
+  say(`▶ ${name}`)
+  const r = await runTool(name, 'tools/phone-stage.ts', `${EVIDENCE}phone`)
+  results.push({ name, folder: 'phone', ...r })
+}
 exitCode = results.length > 0 && results.every(r => r.code === 0) ? 0 : 1
 
 // 6. summary for judges
@@ -112,6 +121,10 @@ writeFileSync(
     '| Check | Result | Evidence |',
     '|---|---|---|',
     ...results.map(r => `| ${r.name} | ${r.code === 0 ? 'PASS' : '**FAIL**'}: ${r.summary} | ${r.folder ? `[${r.folder}/](${r.folder}/)` : ''} |`),
+    '',
+    '`phone/README.md` is section 3: the phone screens driven by taps in the simulator’s WebView (talks, the sample deck read',
+    'by pdf.js in the WebView, the outline, a conflict decided with Use and Confirm, the team, Start, Live, End twice, the review),',
+    'each step checked against what the screen says, with a WebView screenshot.',
     '',
     '`telegram-notes/report.md` is section 2: a scripted teammate on the fake Telegram pairs through the invite link, and',
     'their notes reach the lens through the real notes-service (shown at a pause with and without an AI cue, tap and recall,',

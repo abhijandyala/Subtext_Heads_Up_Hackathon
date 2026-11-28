@@ -1,15 +1,15 @@
-# G16 session lifecycle in the simulator (2026-11-28T03:47:10.633Z)
+# G16 session lifecycle in the simulator (2026-11-28T09:54:07.300Z)
 
-- Started s-mwzvckjm-c5ub
+- Started s-mx08ggq9-5h98
 - Before reload: lens {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":null,"status":"Listening","focus":"cue"}
 - Forcing a reload of the app page mid-session (dev reload)
 - After reload: lens {"label":null,"cue":null,"mate":null,"status":"Listening","focus":null}
-- Gaps reported so far: [{"from_ms":5392,"to_ms":5442,"reason":"app_restarted"}]
-- Restart gap reported: 50 ms
+- Gaps reported so far: [{"from_ms":5402,"to_ms":5430,"reason":"app_restarted"}]
+- Restart gap reported: 28 ms
 - Foreground exit, then enter (dev sim_fg_exit / sim_fg_enter: the automation API cannot send these)
 - After End ×2: lens {"label":null,"cue":null,"mate":null,"status":"Ended · review on phone","focus":null}
-- Audio: frames=115 audio=11.5s timeline=11.7s lead-in=192ms gaps=50ms segments=3 issues=0 seq-skipped=50; issues 0; length check {"sessionMs":11702,"wavMs":11742,"diffMs":-40}
-- All gaps: [{"from_ms":5392,"to_ms":5442,"reason":"app_restarted"}]
+- Audio: frames=115 audio=11.5s timeline=11.7s lead-in=202ms gaps=28ms segments=3 issues=0 seq-skipped=50; issues 0; length check {"sessionMs":11681,"wavMs":11730,"diffMs":-49}
+- All gaps: [{"from_ms":5402,"to_ms":5430,"reason":"app_restarted"}]
 - Messages from the app: session_start, session_start, capture_gap, session_end
 
 | Check | |

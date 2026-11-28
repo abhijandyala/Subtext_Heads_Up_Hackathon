@@ -1,17 +1,17 @@
-[lifecycle] Started s-mwzvckjm-c5ub
+[lifecycle] Started s-mx08ggq9-5h98
 [lifecycle] Before reload: lens {"label":"DECK · SLIDE 4","cue":"First customer · 48 hours","mate":null,"status":"Listening","focus":"cue"}
 [lifecycle] Forcing a reload of the app page mid-session (dev reload)
 [lifecycle] PASS the reloaded app resumed the same session_id (app_restart)
 [lifecycle] After reload: lens {"label":null,"cue":null,"mate":null,"status":"Listening","focus":null}
-[lifecycle] Gaps reported so far: [{"from_ms":5392,"to_ms":5442,"reason":"app_restarted"}]
-[lifecycle] Restart gap reported: 50 ms
+[lifecycle] Gaps reported so far: [{"from_ms":5402,"to_ms":5430,"reason":"app_restarted"}]
+[lifecycle] Restart gap reported: 28 ms
 [lifecycle] PASS the restart is explicit, not a fake continuation (resumed: app_restart + new audio segment, lost time reported)
 [lifecycle] PASS no cue from before the reload is shown
 [lifecycle] PASS no new session was created by the reload
 [lifecycle] Foreground exit, then enter (dev sim_fg_exit / sim_fg_enter: the automation API cannot send these)
 [lifecycle] After End ×2: lens {"label":null,"cue":null,"mate":null,"status":"Ended · review on phone","focus":null}
-[lifecycle] Audio: frames=115 audio=11.5s timeline=11.7s lead-in=192ms gaps=50ms segments=3 issues=0 seq-skipped=50; issues 0; length check {"sessionMs":11702,"wavMs":11742,"diffMs":-40}
-[lifecycle] All gaps: [{"from_ms":5392,"to_ms":5442,"reason":"app_restarted"}]
+[lifecycle] Audio: frames=115 audio=11.5s timeline=11.7s lead-in=202ms gaps=28ms segments=3 issues=0 seq-skipped=50; issues 0; length check {"sessionMs":11681,"wavMs":11730,"diffMs":-49}
+[lifecycle] All gaps: [{"from_ms":5402,"to_ms":5430,"reason":"app_restarted"}]
 [lifecycle] Messages from the app: session_start, session_start, capture_gap, session_end
 [lifecycle] PASS exactly one session_end
 [lifecycle] PASS ended once and shows the ended status

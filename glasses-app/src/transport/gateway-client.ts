@@ -13,7 +13,7 @@ import { validateInbound, validateMessage } from '../contract/validate'
 export type ConnectionState = 'idle' | 'connecting' | 'open' | 'closed' | 'error'
 
 /** Dev-only remote control from the fake gateway (not part of the contract). */
-export const DEV_COMMANDS = ['start', 'start_phone', 'end', 'mic_fault_on', 'mic_fault_off', 'mic_hard_stop', 'mic_restart', 'stats', 'reload', 'sim_fg_exit', 'sim_fg_enter'] as const
+export const DEV_COMMANDS = ['start', 'start_phone', 'end', 'phone_report', 'mic_fault_on', 'mic_fault_off', 'mic_hard_stop', 'mic_restart', 'stats', 'reload', 'sim_fg_exit', 'sim_fg_enter'] as const
 export type DevCommand = (typeof DEV_COMMANDS)[number]
 
 export interface GatewayClientOptions {
@@ -54,6 +54,7 @@ export class GatewayClient {
   private stateListeners = new Set<Listener<ConnectionState>>()
   private devListeners = new Set<Listener<DevCommand>>()
   private devRouteListeners = new Set<Listener<string>>()
+  private devTapListeners = new Set<Listener<string>>()
   private readonly log: (line: string) => void
 
   constructor(
@@ -177,7 +178,7 @@ export class GatewayClient {
 
   /** Dev-only report to the fake gateway (not part of the contract), e.g. what
    *  the lens shows, so scenario `expect` lines can be checked live. */
-  sendDevReport(type: 'dev_lens' | 'dev_input', payload: Record<string, unknown>): boolean {
+  sendDevReport(type: 'dev_lens' | 'dev_input' | 'dev_phone', payload: Record<string, unknown>): boolean {
     if (!this.opts.acceptDevCommands) return false
     const json = JSON.stringify({ v: CONTRACT_VERSION, type, msg_id: this.nextId(), wall: Date.now(), ...payload })
     if (!this.isOpen()) {
@@ -237,6 +238,12 @@ export class GatewayClient {
   }
 
   /** Dev-only: the fake gateway asks the phone screen to show a route (section 3 screenshots). */
+  /** P9: `tap:<label>` presses the phone screen's button or link with that label (fake gateway only). */
+  onDevTap(cb: Listener<string>) {
+    this.devTapListeners.add(cb)
+    return () => void this.devTapListeners.delete(cb)
+  }
+
   onDevRoute(cb: Listener<string>) {
     this.devRouteListeners.add(cb)
     return () => void this.devRouteListeners.delete(cb)
@@ -269,6 +276,10 @@ export class GatewayClient {
       // Section 3 evidence: `route:#/talk/x` moves the phone screen (fake gateway only).
       if (typeof cmd === 'string' && /^route:#\/[\w/%.:?=&-]*$/.test(cmd)) {
         for (const cb of this.devRouteListeners) cb((cmd as string).slice(6))
+        return
+      }
+      if (typeof cmd === 'string' && /^tap:[^\n]{1,100}$/.test(cmd)) {
+        for (const cb of this.devTapListeners) cb((cmd as string).slice(4))
         return
       }
       if (!DEV_COMMANDS.includes(cmd)) return this.log(`[gateway] unknown dev command ${String(cmd)}`)

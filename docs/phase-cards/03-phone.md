@@ -45,7 +45,7 @@ first if time runs out.
 | P7 before Start, live, End | ✓ done | `945a0fb`, `evidence/p78/` |
 | P8 review | ✓ done | `945a0fb`, `evidence/p78/` |
 | **P6 team, sections, time limit, invites** | ✓ Nov 28: `src/phone/team.ts`; evidence `evidence/p6/` | Timing cues ("20 s left · move to ask") need a time limit and section owners from the phone |
-| P9 Phone stage in `sim-test` | later | most of it exists in `npm run phone-shots` |
+| P9 Phone stage in `sim-test` | ✓ Nov 28: `tools/phone-stage.ts`, `evidence/p9/` | 13 tapped steps, each checked |
 | P10 demo clip | **merged into the final video** | `00-finish-line.md`, card F2 |
 | P11 judge setup from the repo | **moved** | `00-finish-line.md`, card F3 |
 | P3 PowerPoint, Word, image-only pages | ✓ Nov 28: `src/phone/office.ts`, `office.test.ts` | |
@@ -438,7 +438,17 @@ only if Adhvik agrees. Coverage changes come back from him.
 
 ## F · Proof
 
-### P9 · Automated checks and evidence
+### ✓ P9 · Automated checks and evidence (done Nov 28)
+**Result:** `npm run phone-stage`, also the "Phone screens" stage of `npm run sim-test`.
+- **How it drives the screens:** each step taps a visible button or link in the simulator's WebView
+  (the `tap:<label>` dev hook, fake gateway only). The app then reports the screen's text
+  (`dev_phone`), the step checks it, and a WebView screenshot is saved.
+- **The path:** talks → the sample deck read by pdf.js in the WebView → the script → the outline →
+  Use 30 → Confirm → team → Start now → Live → End twice → the review.
+- **Stable:** 13 of 13, three runs in a row.
+- **Found and fixed:** Start waits for the glasses' mic, which in the simulator can take about 10 s.
+  The button now says "Starting…" and "Turning on the glasses’ microphone".
+
 - **Vitest + happy-dom** for screen logic:
   - PDF unit classification (with a fixture PDF)
   - the stale-version flow
