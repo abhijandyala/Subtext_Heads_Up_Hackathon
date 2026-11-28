@@ -16,7 +16,8 @@ npm run setup      # installs the three packages
 npm run demo:up    # starts everything and opens Even's simulator
 ```
 **Then, in the simulator's phone screen** (or the phone link `demo:up` prints, in a browser):
-1. **Speaking cues · pitch** → **Material** → add the **sample deck** and the **sample script**.
+1. **Speaking cues · pitch** → **Material** → add the **sample deck** and the **sample script**. The home screen lists
+   each talk's setup steps. **+ New talk** makes your own; "Use this talk on the glasses" switches between talks.
 2. **What AI knows:** the outline, with every point linked to its slide or paragraph.
 3. **Conflicts:** the deck says 13 paying customers and the script says 30. Pick one.
 4. **Start** (after "Before you start"). Speak, using the sample deck's points, and pause about a second:

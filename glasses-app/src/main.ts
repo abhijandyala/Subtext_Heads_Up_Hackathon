@@ -34,6 +34,19 @@ const GATEWAY_URL =
 const AUTOSTART_PARAM = params.get('autostart')
 const STATS_EVERY_MS = 2000
 const TALK_ID = params.get('talk') ?? import.meta.env.VITE_TALK_ID ?? 'talk-demo'
+/** The talk these glasses run. `?talk=` wins; otherwise the one picked on the phone ("Use on the glasses"),
+ *  remembered on this device; otherwise the default. */
+const TALK_KEY = 'speaking-cues-talk'
+const picked = (() => {
+  if (params.get('talk')) return null
+  try {
+    const v = JSON.parse(localStorage.getItem(TALK_KEY) ?? 'null') as { id?: unknown; wearer?: unknown } | null
+    return v && typeof v.id === 'string' ? { id: v.id, wearer: typeof v.wearer === 'string' ? v.wearer : null } : null
+  } catch {
+    return null
+  }
+})()
+let talkId = picked?.id ?? TALK_ID
 // Section 2: our notes-service (real Telegram notes). Local addresses only
 // from the URL; the token comes from the service (dev: `npm run app-url` there,
 // section 3: the phone). No token = no notes relay.
@@ -53,7 +66,7 @@ console.log(`[app] page created: ${result} (bridge=${bridge.kind})`)
 let header = 'gateway: connecting'
 /** Wearer-facing capture/network problem (G6), mirrored on the phone panel. */
 let statusLine = ''
-const session = new SessionModel({ wearerPresenterId: WEARER })
+const session = new SessionModel({ wearerPresenterId: picked && picked.id !== TALK_ID ? picked.wearer : WEARER })
 const t0 = performance.now()
 const stamp = () => `${((performance.now() - t0) / 1000).toFixed(1)}s`
 
@@ -132,8 +145,28 @@ const DEV_UI = (() => {
 document.getElementById('dev-wrap')!.hidden = !DEV_UI
 void mountPhone(document.getElementById('phone')!, {
   host: bridge,
-  glassesTalkId: TALK_ID,
+  get glassesTalkId() {
+    return talkId
+  },
   dev: DEV_UI,
+  // The phone picks which talk these glasses run (a new talk, or another one). Not while one is running.
+  useTalk: (id: string, wearer: string | null) => {
+    try {
+      if (audio) return false
+    } catch {
+      /* `audio` isn't declared yet: nothing is running */
+    }
+    if (id !== talkId) notes = null // its relay token belongs to the old talk
+    talkId = id
+    session.setWearer(id === TALK_ID && WEARER ? WEARER : wearer)
+    try {
+      localStorage.setItem(TALK_KEY, JSON.stringify({ id, wearer }))
+    } catch {
+      /* fine: it applies until the app reloads */
+    }
+    push(`glasses now run talk ${id}`)
+    return true
+  },
   // `audio` is declared further down; until then nothing is running.
   session: {
     running: () => {
@@ -414,7 +447,7 @@ function persist(force = false) {
   const phase = session.state.phase
   if (phase !== 'armed' && phase !== 'live') return
   store.save(
-    { session_id: gateway.sessionId, talk_id: TALK_ID, mic_source: micSource, started_wall_ms: startedWallMs, audio: audio.progress(), model: session.snapshot() },
+    { session_id: gateway.sessionId, talk_id: talkId, mic_source: micSource, started_wall_ms: startedWallMs, audio: audio.progress(), model: session.snapshot() },
     { force },
   )
 }
@@ -444,6 +477,7 @@ async function resume(saved: PersistedSession) {
   const elapsed = Date.now() - saved.started_wall_ms
   micSource = saved.mic_source
   startedWallMs = saved.started_wall_ms
+  talkId = saved.talk_id // a resumed session keeps its own talk
   gateway.resumeSession(saved.session_id, saved.talk_id, saved.mic_source, new Date(saved.started_wall_ms).toISOString())
   await ensureNotes(saved.talk_id)
   notes?.open(saved.talk_id, saved.session_id, 'app_restart')
@@ -495,13 +529,13 @@ async function start(source: MicSource = 'glasses') {
   if (gateway.state !== 'open') return push('cannot start: gateway not connected')
   starting = true
   try {
-    await ensureNotes(TALK_ID)
+    await ensureNotes(talkId)
   } finally {
     starting = false
   }
   if (audio) return
-  const sessionId = gateway.startSession(TALK_ID, source)
-  notes?.open(TALK_ID, sessionId)
+  const sessionId = gateway.startSession(talkId, source)
+  notes?.open(talkId, sessionId)
   sessionStartedAt = performance.now()
   startedWallMs = Date.now()
   micSource = source

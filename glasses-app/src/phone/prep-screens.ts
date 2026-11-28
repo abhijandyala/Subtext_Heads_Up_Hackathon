@@ -22,8 +22,10 @@ export interface PrepContext {
 
 /** The glasses session (main.ts). Only the talk the glasses are set up for can start. */
 export interface GlassesControl {
-  talkId: string
+  readonly talkId: string
   running(): boolean
+  /** Switch the glasses to this talk; returns a problem to show, or null. Absent where it can't switch. */
+  useHere?: (talk: Talk) => string | null
   /** Starts (or opens the before-Start notice first); returns a problem to show, or null. */
   start(): Promise<string | null>
 }
@@ -170,7 +172,16 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
 /** P4 quick start: one Start, even with unresolved facts (they're left out of live prompts). */
 function quickStart(c: PrepContext) {
   const g = c.glasses
-  if (c.talk.talk_id !== g.talkId) return h('div', { class: 'ph-card ph-muted' }, 'These glasses are set up for another talk. Open that talk to start.')
+  if (c.talk.talk_id !== g.talkId) {
+    if (!g.useHere) return h('div', { class: 'ph-card ph-muted' }, 'These glasses are set up for another talk. Open that talk to start.')
+    const msg = h('p', { class: 'ph-warn-text', role: 'status' })
+    return h(
+      'section',
+      { class: 'ph-card' },
+      h('div', { class: 'ph-row' }, h('strong', null, 'The glasses run another talk'), h('button', { class: 'primary', onclick: () => void (msg.textContent = g.useHere?.(c.talk) ?? '') }, 'Use this one')),
+      msg,
+    )
+  }
   if (g.running()) return h('div', { class: 'ph-card ph-row' }, h('strong', null, 'This talk is running.'), h('a', { href: '#/live' }, 'Live ›'))
   const msg = h('p', { class: 'ph-warn-text', role: 'status' })
   const start = h('button', { class: 'primary ph-big' }, 'Start')

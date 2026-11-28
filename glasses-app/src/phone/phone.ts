@@ -11,6 +11,7 @@ import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContex
 import { reviewScreen } from './review'
 import { teamTab } from './team'
 import { setupSteps } from './setup-steps'
+import { newTalkScreen } from './new-talk'
 
 export type { LiveStatus } from './live'
 import { automaticChecks, environment, type Check } from './probe'
@@ -24,6 +25,8 @@ export interface PhoneOptions {
   session?: SessionControl
   /** Show developer links (`?dev=1`). Off for a clean screen on camera. */
   dev?: boolean
+  /** Put another talk on the glasses (a new one, or one from the list); false while a talk is running. */
+  useTalk?: (talkId: string, wearer: string | null) => boolean
 }
 
 const TABS = [
@@ -89,6 +92,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         if (parts[2] === 'before-start') return beforeStartScreen(main, live(), await api!.talk(parts[1]))
         return await talkScreen(parts[1], (TABS.find(t => t[0] === parts[2])?.[0] ?? 'material') as Tab, q.get('flash'))
       }
+      if (parts[0] === 'new') return newTalkScreen(main, { api: api!, go, useTalk: opts.useTalk ?? null, running: () => opts.session?.running() ?? false })
       if (parts[0] === 'live') return await liveScreen(main, live())
       if (parts[0] === 'review' && parts[1]) return await reviewScreen(main, { api: api!, go }, parts[1], q.has('at') ? Number(q.get('at')) : null)
       return await talksScreen()
@@ -98,7 +102,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   }
 
   /** A setup notice belongs to the screen the link opened, and nowhere else. */
-  const noticeHash = location.hash
+  let noticeHash = location.hash
   function noticeCard() {
     return notice && location.hash === noticeHash ? h('div', { class: 'ph-card ph-notice' }, notice) : null
   }
@@ -155,16 +159,23 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
 
   // ── talks ──────────────────────────────────────────────────────────────────
   async function talksScreen() {
-    const talks = await api!.talks()
+    const all = await api!.talks()
+    // The glasses remember a talk this laptop no longer has (a fresh database): use the default one, or the newest.
+    if (all.length && !all.some(t => t.talk_id === opts.glassesTalkId) && !opts.session?.running()) {
+      const t = all.find(x => x.talk_id === 'talk-demo') ?? all[all.length - 1]
+      opts.useTalk?.(t.talk_id, t.wearer_presenter_id)
+    }
+    // The glasses' talk first, then the newest.
+    const talks = all.sort((a, b) => Number(b.talk_id === opts.glassesTalkId) - Number(a.talk_id === opts.glassesTalkId) || b.created_at.localeCompare(a.created_at))
     const preps = await Promise.all(talks.map(t => api!.prep(t.talk_id).catch(() => null)))
     render(
       main,
       noticeCard(),
-      h('h1', null, 'Your talks'),
+      h('div', { class: 'ph-row' }, h('h1', null, 'Your talks'), h('button', { onclick: () => go('#/new') }, '+ New talk')),
       opts.session?.running() && h('a', { class: 'ph-card ph-row ph-link', href: '#/live' }, h('strong', null, 'A talk is running.'), h('span', null, 'Live ›')),
       talks.length
         ? h('ul', { class: 'ph-list' }, talks.map((t, i) => h('li', null, talkCard(t, preps[i]))))
-        : h('div', { class: 'ph-card' }, 'No talks yet.'),
+        : h('div', { class: 'ph-card' }, 'No talks yet. Tap “+ New talk” to make one.'),
       opts.dev ? h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')) : h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Past talks')),
     )
   }
@@ -191,7 +202,18 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         ),
       ),
       next && h('button', { class: 'primary ph-wide', onclick: () => go(next.href) }, next.cta),
+      t.talk_id !== opts.glassesTalkId && opts.useTalk && h('button', { class: 'ph-wide', onclick: () => useOnGlasses(t) }, 'Use this talk on the glasses'),
     )
+  }
+
+  /** Switch the glasses to this talk, unless one is running. */
+  function useOnGlasses(t: Talk): string | null {
+    if (opts.session?.running()) return 'A talk is running. End it first, then switch.'
+    if (!opts.useTalk?.(t.talk_id, t.wearer_presenter_id)) return 'Couldn’t switch: a talk is running.'
+    notice = `The glasses now run “${t.title}”.`
+    noticeHash = location.hash
+    void route()
+    return null
   }
 
   // ── a talk ─────────────────────────────────────────────────────────────────
@@ -200,7 +222,10 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
   const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null })
   const glasses: GlassesControl = {
-    talkId: opts.glassesTalkId,
+    get talkId() {
+      return opts.glassesTalkId
+    },
+    useHere: opts.useTalk ? (t: Talk) => useOnGlasses(t) : undefined,
     running: () => opts.session?.running() ?? false,
     start: () => startTalk(live(), opts.glassesTalkId),
   }

@@ -27,10 +27,10 @@ export function setupSteps(t: Talk, p: PrepView | null, onGlasses: boolean): Set
     },
     {
       label: 'Settle facts that disagree',
-      detail: !p?.prep ? 'After the outline' : p.unresolved ? `${plural(p.unresolved, 'conflict')} to settle` : p.conflicts.length ? 'All settled' : 'Nothing disagrees',
+      detail: !p?.prep || !points ? 'After the outline' : p.unresolved ? `${plural(p.unresolved, 'conflict')} to settle` : p.conflicts.length ? 'All settled' : 'Nothing disagrees',
       href: `${path}/conflicts`,
       cta: 'Settle the conflicts ›',
-      state: !p?.prep ? 'todo' : p.unresolved ? 'todo' : 'done',
+      state: !p?.prep || !points ? 'todo' : p.unresolved ? 'todo' : 'done',
     },
     {
       label: 'Team and timing',
@@ -41,9 +41,9 @@ export function setupSteps(t: Talk, p: PrepView | null, onGlasses: boolean): Set
     },
     {
       label: 'Start the talk',
-      detail: onGlasses ? 'Uses what’s ready. Anything unsettled is left out.' : 'These glasses are set up for another talk',
+      detail: onGlasses ? 'Uses what’s ready. Anything unsettled is left out.' : 'The glasses run another talk: switch them to this one first',
       href: onGlasses ? `${path}/before-start` : `${path}/outline`,
-      cta: 'Ready: start the talk ›',
+      cta: onGlasses ? 'Ready: start the talk ›' : 'Open it to start ›',
       state: 'todo',
     },
   ]
