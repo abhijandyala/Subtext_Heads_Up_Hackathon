@@ -120,4 +120,28 @@ describe.skipIf(!haveService)('P1 prep relay: real notes-service ↔ fake gatewa
       return !v.pending && v.prep.sections.every((s: { section_id: string }) => !s.section_id.startsWith('sec-deck'))
     })
   })
+
+  it('two services on one gateway with the same talk id never see each other’s material', async () => {
+    const a = await world()
+    const { startService } = await import('../../notes-service/src/service.ts')
+    const { FakeTelegram } = await import('../../notes-service/tools/fake-telegram/server.ts')
+    const tg = await new FakeTelegram('123456:fake-test-token').start()
+    const dir = mkdtempSync(join(tmpdir(), 'prep-b-'))
+    const b = await startService(
+      { token: '123456:fake-test-token', apiRoot: tg.url, dbPath: join(dir, 'n.db'), port: 0, pollTimeoutS: 1, prepUrl: `ws://127.0.0.1:${a.gw.port}/prep`, seedDemo: false },
+      { log: () => {} },
+    )
+    cleanups.push(() => tg.stop(), () => rmSync(dir, { recursive: true, force: true }), () => b.stop())
+    const callB = async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`http://127.0.0.1:${b.port}${path}`, { method, headers: { authorization: `Bearer ${b.ownerToken}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+      return (res.status === 204 ? null : await res.json()) as any
+    }
+    await until('b linked', () => b.prep.state === 'connected')
+    await callB('PUT', '/talks/talk-1', { title: 'Pitch', presenters: [{ presenter_id: 'p1', name: 'Abhi', wears_glasses: true }] })
+    await a.call('POST', '/talks/talk-1/sources', { source_id: 'deck', name: 'Deck', format: 'pdf', units: DECK })
+    await callB('POST', '/talks/talk-1/sources', { source_id: 'script', name: 'Script', format: 'text', units: SCRIPT })
+    await until('both have results', async () => !(await a.call('GET', '/talks/talk-1/prep')).pending && !(await callB('GET', '/talks/talk-1/prep')).pending)
+    expect((await a.call('GET', '/talks/talk-1/prep')).conflicts).toEqual([]) // only the deck: nothing disagrees
+    expect((await callB('GET', '/talks/talk-1/prep')).prep.sections.every((s: { section_id: string }) => s.section_id.startsWith('sec-script'))).toBe(true)
+  })
 })

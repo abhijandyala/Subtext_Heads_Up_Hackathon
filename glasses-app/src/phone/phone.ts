@@ -2,10 +2,11 @@
 // with its tabs (Material · What the AI knows · Conflicts · Team), Live and
 // Review placeholders, and the WebView probe. Later cards fill the tabs in.
 // Routing is the URL hash, so Back works and nothing reloads the glasses page.
-import { ApiError, PhoneApi, type PrepView, type Talk } from './api'
+import { ApiError, PhoneApi, type Talk } from './api'
 import { acceptableService, acceptableToken, fromSetupLink, loadConnection, saveConnection, type Connection, type KeyValue } from './connection'
 import { h, render } from './dom'
 import { addSample, materialTab, pasteScreen, sourceScreen, type MaterialContext } from './material'
+import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContext } from './prep-screens'
 import { automaticChecks, environment, type Check } from './probe'
 
 export interface PhoneOptions {
@@ -13,6 +14,8 @@ export interface PhoneOptions {
   host: KeyValue | null
   /** The talk the glasses are set up for (URL `talk=` / VITE_TALK_ID). */
   glassesTalkId: string
+  /** Start / End the glasses session (main.ts). */
+  session?: { running(): boolean; start(): Promise<void>; end(): Promise<void> }
 }
 
 const TABS = [
@@ -85,11 +88,10 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     }
   }
 
+  /** A setup notice belongs to the screen the link opened, and nowhere else. */
+  const noticeHash = location.hash
   function noticeCard() {
-    if (!notice) return null
-    const n = notice
-    notice = null
-    return h('div', { class: 'ph-card ph-notice' }, n)
+    return notice && location.hash === noticeHash ? h('div', { class: 'ph-card ph-notice' }, notice) : null
   }
 
   function errorCard(err: unknown) {
@@ -173,8 +175,18 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   }
 
   // ── a talk ─────────────────────────────────────────────────────────────────
+  /** Notes on a conflict that survive the redraw after a refused (stale) decision. */
+  const conflictNotices = new Map<string, string>()
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null
+  const glasses: GlassesControl = {
+    talkId: opts.glassesTalkId,
+    running: () => opts.session?.running() ?? false,
+    start: async () => void (await opts.session?.start()),
+  }
+
   async function talkScreen(talkId: string, tab: Tab, flash: string | null = null) {
-    const [talk, prep] = await Promise.all([api!.talk(talkId), api!.prep(talkId)])
+    if (refreshTimer) clearTimeout(refreshTimer)
+    const [talk, prep, sources] = await Promise.all([api!.talk(talkId), api!.prep(talkId), api!.sources(talkId)])
     const tabs = h(
       'nav',
       { class: 'ph-tabs' },
@@ -184,41 +196,18 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     )
     const body = h('div')
     render(main, h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'), h('h1', null, talk.title), tabs, prep.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED · the assistant’s side is a stand-in until Adhvik’s service is connected'), body)
+    const here = location.hash
+    const pc: PrepContext = { api: api!, talk, prep, sources, go, glasses, refresh: () => void (location.hash === here && route()) }
     if (tab === 'material') await materialTab(body, ctx(talk.talk_id), flash)
-    else if (tab === 'outline') outlineTab(body, prep)
-    else if (tab === 'conflicts') conflictsTab(body, prep)
+    else if (tab === 'outline') outlineTab(body, pc)
+    else if (tab === 'conflicts') conflictsTab(body, pc, conflictNotices)
     else teamTab(body, talk)
-  }
-
-  function outlineTab(body: HTMLElement, prep: PrepView) {
-    if (!prep.prep)
-      return render(body, h('div', { class: 'ph-card' }, prep.pending ? 'Reading your material… the outline appears here.' : prep.assistant === 'off' ? 'No assistant is connected.' : 'Add material to see what the assistant knows.'))
-    render(
-      body,
-      h('p', { class: 'ph-muted' }, `${prep.prep.sections.length} sections · ${prep.prep.sections.reduce((n, s) => n + s.points.length, 0)} points`),
-      h(
-        'ul',
-        { class: 'ph-list' },
-        prep.prep.sections.map(s => h('li', { class: 'ph-card' }, h('strong', null, s.title), h('span', { class: 'ph-muted' }, ` · ${s.points.length} point${s.points.length === 1 ? '' : 's'}`))),
-      ),
-      h('p', { class: 'ph-muted' }, 'Sources, edits and quick start come next (P4).'),
-    )
-  }
-
-  function conflictsTab(body: HTMLElement, prep: PrepView) {
-    render(
-      body,
-      prep.conflicts.length
-        ? h(
-            'ul',
-            { class: 'ph-list' },
-            prep.conflicts.map(c =>
-              h('li', { class: 'ph-card' }, h('strong', null, c.subject), h('p', { class: 'ph-muted' }, c.options.map(o => `${o.value} (${o.source.ref})`).join(' · ')), c.decision && h('span', { class: 'ph-pill ok' }, 'decided')),
-            ),
-          )
-        : h('div', { class: 'ph-card' }, 'No conflicting facts.'),
-      h('p', { class: 'ph-muted' }, 'Fixing them comes next (P5).'),
-    )
+    // While the assistant is working on something, look again shortly, unless the speaker is mid-edit.
+    if ((tab === 'outline' || tab === 'conflicts') && waiting(prep))
+      refreshTimer = setTimeout(() => {
+        if (location.hash === here && !main.querySelector('.ph-editing')) void route()
+        else if (location.hash === here) refreshTimer = setTimeout(() => pc.refresh(), 1500)
+      }, 1500)
   }
 
   function teamTab(body: HTMLElement, talk: Talk) {
@@ -241,7 +230,15 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       main,
       h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'),
       h('h1', null, 'Live'),
-      h('div', { class: 'ph-card' }, 'Start and End are under Developer at the bottom for now. This screen gets them in P7.'),
+      glasses.running()
+        ? h(
+            'div',
+            { class: 'ph-card' },
+            h('strong', null, 'Your talk is running.'),
+            h('p', { class: 'ph-muted' }, 'The full live screen comes in P7.'),
+            h('button', { class: 'danger', onclick: async () => (await opts.session?.end(), go('#/')) }, 'End'),
+          )
+        : h('div', { class: 'ph-card' }, 'Not running. Start from your talk’s “What the AI knows” tab.'),
     )
   }
 
@@ -351,6 +348,18 @@ function injectStyles() {
     .ph-ok { margin: 0; font-size: 13px; color: #86efac; }
     .ph-ok:empty { display: none; }
     .ph-warn-text { margin: 0; font-size: 13px; color: #fcd34d; }
+    .ph-warn-text:empty { display: none; }
+    .ph-grid { display: grid; gap: 8px; }
+    .ph-points { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; }
+    .ph-point { display: grid; gap: 4px; border-top: 1px solid #3a3a3a; padding-top: 8px; }
+    .ph-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ph-chip { font-size: 12px; background: #1f2b22; color: #bbf7d0; border-radius: 6px; padding: 1px 6px; }
+    .ph-main a.ph-source { font-size: 12px; color: #9ad9b0; text-decoration: none; }
+    .ph-readback { display: grid; gap: 6px; background: #262f29; border: 1px solid #2f6b3f; border-radius: 10px; padding: 10px; }
+    .ph-option { display: grid; gap: 4px; border: 1px solid #3a3a3a; border-radius: 10px; padding: 8px 10px; }
+    .ph-value { font-size: 22px; font-weight: 600; }
+    .ph-main button.ph-big { font-size: 17px; padding: 10px 22px; }
+    .ph-actions { gap: 16px; }
     .ph-main button.ph-linkish { background: none; border: none; color: #86efac; padding: 0; justify-self: start; text-align: left; }
     .ph-main button.danger { border-color: #7f3b3b; color: #fca5a5; }
     .ph-unit-text { margin: 0; white-space: pre-wrap; font-size: 14px; color: #d6d6d6; }

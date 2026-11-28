@@ -208,7 +208,7 @@ export class FakeTelegram {
         if (offset !== undefined) this.queue = this.queue.filter(u => u.update_id >= offset)
         if (!this.queue.length && !this.redeliver.some(r => r.after < poll) && Number(payload.timeout ?? 0) > 0) {
           await new Promise<void>(resolve => {
-            const done = () => (this.waiters.delete(done), this.parked.delete(poll), clearTimeout(t), resolve())
+            const done = () => (this.waiters.delete(done), this.parked.delete(poll), clearTimeout(t), req.socket.off('close', done), resolve())
             const t = setTimeout(done, Math.min(Number(payload.timeout) * 1000, 2000))
             this.waiters.add(done)
             this.parked.add(poll)

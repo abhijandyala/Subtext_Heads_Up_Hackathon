@@ -115,7 +115,22 @@ function describe(m: AdhvikToAbhi): string {
 
 // ---- phone dev panel -----------------------------------------------------------
 // Section 3: the phone screens. The dev panel stays, folded under "Developer".
-void mountPhone(document.getElementById('phone')!, { host: bridge, glassesTalkId: TALK_ID })
+void mountPhone(document.getElementById('phone')!, {
+  host: bridge,
+  glassesTalkId: TALK_ID,
+  // `audio` is declared further down; until then nothing is running.
+  session: {
+    running: () => {
+      try {
+        return audio !== null
+      } catch {
+        return false
+      }
+    },
+    start: () => start('glasses'),
+    end: () => end(),
+  },
+})
 const panel = mountDevPanel(document.getElementById('dev')!, {
   onStart: source => void start(source),
   onEnd: () => void end(),

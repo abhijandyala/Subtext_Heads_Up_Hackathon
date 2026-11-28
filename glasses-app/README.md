@@ -131,8 +131,28 @@ and hash routes.
     `npx tsx tools/fixtures/make-fixtures.ts`. They're one tap away ("sample deck", "sample script") and
     use the same reader as a picked file.
   - **Evidence:** `npm run phone-shots -- p2` writes `../evidence/p2/`.
+- **What the AI knows (P4)** (`src/phone/prep-screens.ts`):
+  - **The outline:** sections, points and details. Every point links to its source and the exact
+    slide or paragraph, with the original text quoted.
+  - **Edits:** **Fix** (new wording) or **Don't use** for any point. Each shows a read-back first, then
+    Saved → Sent → **In use**.
+  - **Unreadable pages** are listed.
+  - **Quick start:** one **Start** for the talk the glasses are set up for. Unresolved facts are left
+    out of live prompts, and the screen says so.
+- **Conflicts (P5):**
+  - Both values, each with its source and excerpt.
+  - **Use either**, **Other value…**, or **Don't use this fact**, always with a read-back.
+  - A choice made on an out-of-date screen is refused (409). The latest decision is shown and kept
+    (PRD p.8).
+  - Decided conflicts stay listed with their status and a **Change** button.
+  - The screen refreshes itself while waiting for the assistant.
+- **Trying it without your real bot:** `npm run phone-sandbox` starts a throwaway service (fake
+  Telegram, temporary database, port 8796) with the sample material, linked to the fake gateway.
+  Evidence: `npm run phone-shots -- p45` writes `../evidence/p45/`.
 - **The fake gateway** also answers prep on `/prep`, as a simulated stand-in for Adhvik
   (`tools/fake-gateway/prep.ts`). At End it sends a simulated `session_review`.
+  - Each prep connection gets its own stand-in, so two services with a `talk-demo` never mix material.
+  - Decided conflicts stay listed, because the sources still disagree.
 
 ## Telegram notes (section 2)
 Real teammate notes come from our own `notes-service/` over a second socket, the

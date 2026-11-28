@@ -223,8 +223,10 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
   // ---- prep (section 3): a simulated stand-in for Adhvik's prep and review ----
   const prepWss = new WebSocketServer({ noServer: true })
   const prepSockets = new Set<WebSocket>()
-  const fakePrep = new FakePrep()
   function onPrepSocket(ws: WebSocket) {
+    // One stand-in per connection: two services (say, the dev bot and a sandbox) may both have a
+    // talk called talk-demo, and must never see each other's material.
+    const fakePrep = new FakePrep()
     prepSockets.add(ws)
     log('[gw] prep link connected (simulated prep)')
     ws.on('close', () => prepSockets.delete(ws))

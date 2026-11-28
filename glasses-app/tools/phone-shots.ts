@@ -1,6 +1,7 @@
 // Section 3 evidence: the phone screens inside Even's official simulator
 // (its real WebView, /api/screenshot/webview), plus the WebView probe there.
 //   npm run phone-shots            → evidence/p0/ (the shell, material loaded over the API)
+//   npm run phone-shots -- p45     → evidence/p45/ (the outline, conflicts, decisions and their status)
 //   npm run phone-shots -- p2      → evidence/p2/ (material added THROUGH the app: the sample
 //                                    PDF read by pdf.js inside the simulator, the sample script,
 //                                    a new version, and what the assistant made of it)
@@ -12,7 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startHarness } from './harness'
 
-const SET = process.argv[2] === 'p2' ? 'p2' : 'p0'
+const SET = process.argv[2] === 'p2' ? 'p2' : process.argv[2] === 'p45' ? 'p45' : 'p0'
 const OUT = (process.env.EVIDENCE_DIR ?? fileURLToPath(new URL(`../../evidence/${SET}/`, import.meta.url))).replace(/\/?$/, '/')
 const WORK = fileURLToPath(new URL('./phone-shots-out/', import.meta.url))
 const PORT = 8796
@@ -82,6 +83,89 @@ const shot = async (route: string, what: string, wait: number) => {
   say(`shot ${file}`)
 }
 const sourcesNow = async () => (await api('GET', '/talks/talk-demo/sources')) as unknown as Array<{ source_id: string; name: string; revision: number; units: number; unreadable: number }>
+
+if (SET === 'p45') {
+  try {
+    const { pdfToUnits, pasteToUnits } = await import('../src/phone/extract')
+    const fixtures = fileURLToPath(new URL('../public/fixtures/', import.meta.url))
+    const lib = (await import('pdfjs-dist/legacy/build/pdf.mjs')) as never
+    const { readFileSync } = await import('node:fs')
+    await api('POST', '/talks/talk-demo/sources', { name: 'Sample pitch deck', format: 'pdf', units: await pdfToUnits(new Uint8Array(readFileSync(`${fixtures}pitch-deck.pdf`)), lib) })
+    await api('POST', '/talks/talk-demo/sources', { name: 'Sample script', format: 'text', units: pasteToUnits(readFileSync(`${fixtures}script.txt`, 'utf8')) })
+    type View = { pending: boolean; unresolved: number; conflicts: Array<{ conflict_id: string; version: number }>; corrections: Array<{ status: string }>; prep: { sections: Array<{ points: Array<{ point_id: string; summary: string }> }> } | null }
+    const view = async () => (await api('GET', '/talks/talk-demo/prep')) as unknown as View
+    const waitFor = async (ok: (v: View) => boolean) => {
+      for (let i = 0; i < 100; i++) {
+        const v = await view()
+        if (ok(v)) return v
+        await sleep(100)
+      }
+      throw new Error('the assistant (simulated) did not answer')
+    }
+    await waitFor(v => !v.pending && v.conflicts.length === 1)
+    await shot('#/talk/talk-demo/outline', 'Quick start: one Start; 1 unresolved fact won’t be used for live prompts. Each point shows its source', 1500)
+    await shot('#/talk/talk-demo/conflicts', '13 (slide 3) vs 30 (script para 6), with both excerpts and four ways to decide', 1500)
+    const k = (await view()).conflicts[0]
+    const first = await api('POST', '/talks/talk-demo/corrections', { conflict_id: k.conflict_id, resolution: 'use_option', option_index: 1, version: 0 })
+    await waitFor(v => v.corrections.some(c => c.status === 'in_use'))
+    await shot('#/talk/talk-demo/conflicts', 'Decided on the phone: using 30, “In use” once the assistant applied it', 1500)
+    const stale = await fetch(`http://127.0.0.1:${PORT}/talks/talk-demo/corrections`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${svc.ownerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ conflict_id: k.conflict_id, resolution: 'use_option', option_index: 0, version: 0 }),
+    })
+    const point = (await view()).prep!.sections.flatMap(x => x.points).find(x => /schools in the pilot/.test(x.summary))!
+    await api('POST', '/talks/talk-demo/corrections', { point_id: point.point_id, resolution: 'custom_value', value: 'Four schools in the pilot.', version: 0 })
+    await waitFor(v => v.corrections.length === 2 && v.corrections.every(c => c.status === 'in_use'))
+    await shot('#/talk/talk-demo/outline', 'After the decisions: nothing unresolved; the outline uses 30 and the fixed wording', 1500)
+    const outline = (await view()).prep!.sections.flatMap(x => x.points).map(x => x.summary)
+    const browser = [
+      ['browser-1-readback-conflict.jpg', 'Read-back before saving: “Use 30 for “paying customers this month” in this talk?”'],
+      ['browser-2-sent.jpg', 'Saved and sent: “waiting for the assistant to use it”'],
+      ['browser-3-in-use.jpg', 'In use'],
+      ['browser-4-stale-refused.jpg', 'A choice made on an out-of-date screen is refused; the latest (31) is shown and kept'],
+      ['browser-5-readback-point.jpg', 'Fixing a point: read-back of the new wording'],
+      ['browser-6-point-in-use.jpg', 'The fixed point is “In use”; its source still shows the original slide text'],
+      ['browser-7-live.jpg', 'Start from the outline → Live, with End'],
+    ]
+    writeFileSync(
+      `${OUT}README.md`,
+      [
+        `# P4–P5: What the AI knows, and fixing conflicting facts (${new Date().toISOString()})`,
+        '',
+        'In Even’s simulator WebView (`npm run phone-shots -- p45`): the sample deck and script, the simulated assistant’s',
+        'outline and the 13 vs 30 conflict, decided through the same API the screens call.',
+        '',
+        '| Screen | What it shows |',
+        '|---|---|',
+        ...shots.map(x => `| [${x.route}](${x.file}) | ${x.what} |`),
+        '',
+        'The taps themselves (read-backs, the refused stale choice, Start) were done by hand in a 375 px browser against',
+        'a sandbox service (`npm run phone-sandbox`), since the simulator can’t tap the phone screen:',
+        '',
+        '| Screenshot | What it shows |',
+        '|---|---|',
+        ...browser.map(([f, w]) => `| [${f}](${f}) | ${w} |`),
+        '',
+        'Checked by this run:',
+        `- the decision went Saved → Sent → **In use** (${(first as Record<string, string>).status} at once, in use after the assistant’s next result)`,
+        `- a decision made against version 0 after version 1 existed was refused: HTTP ${stale.status}`,
+        `- the outline now reads: ${outline.filter(x => /paying customers this month|schools in the pilot/.test(x)).map(x => `“${x}”`).join(', ')}`,
+        '',
+      ].join('\n'),
+    )
+    code = stale.status === 409 ? 0 : 1
+    say(`${shots.length} screens → evidence/p45/README.md`)
+  } catch (err) {
+    say(`ERROR ${err instanceof Error ? err.message : String(err)}`)
+  } finally {
+    await harness.stop()
+    await svc.stop()
+    await tg.stop()
+    rmSync(dbDir, { recursive: true, force: true })
+  }
+  process.exit(code)
+}
 
 if (SET === 'p2') {
   try {

@@ -32,7 +32,8 @@
     "rehearsal": "tsx tools/rehearsal.ts",
     "demo:telegram": "tsx tools/demo/record-telegram.ts",
     "demo:telegram:compose": "python3 tools/demo/compose-telegram.py tools/demo/out-telegram/ ../evidence/t13/",
-    "phone-shots": "tsx tools/phone-shots.ts"
+    "phone-shots": "tsx tools/phone-shots.ts",
+    "phone-sandbox": "tsx tools/phone-sandbox.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

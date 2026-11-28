@@ -8,7 +8,8 @@
 // - a conflict = the same subject ("paying customers this month") with different
 //   numbers in two different places (slide 3 says 13, the script says 30)
 // - corrections: a point excluded disappears; a conflict decided is no longer listed
-//   and its value replaces the losing numbers in the outline
+//   is still listed (the sources still disagree), and its value replaces the
+//   losing numbers in the outline; a point fixed by the speaker shows their words
 // - every received correction is reported in `applied_corrections`
 import type {
   ConflictsReport,
@@ -34,7 +35,8 @@ const sentences = (text: string) =>
     .split(/(?<=[.!?])\s+|\n+/)
     .map(s => s.trim())
     .filter(Boolean)
-const NUMBER = /(?:\$\s?)?\d[\d,.]*(?:\s?%)?/g
+// A number, not a digit inside a word ("G2", "MP3").
+const NUMBER = /(?<![A-Za-z])(?:\$\s?)?\d[\d,.]*(?:\s?%)?(?![A-Za-z])/g
 const STOP = new Set(['in', 'at', 'of', 'for', 'per', 'a', 'an', 'the', 'and', 'with', 'by', 'to', 'within'])
 const short = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`)
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
@@ -93,6 +95,7 @@ export class FakePrep {
     const latest = new Map<string, CorrectionConfirmed>()
     for (const c of t.corrections) latest.set(c.conflict_id ? `conflict:${c.conflict_id}` : `point:${c.point_id}`, c)
     const excludedPoints = new Set([...latest.values()].filter(c => c.point_id && c.resolution === 'exclude').map(c => c.point_id!))
+    const fixedPoints = new Map([...latest.values()].filter(c => c.point_id && c.resolution === 'custom_value' && c.value).map(c => [c.point_id!, c.value!]))
 
     // All number facts, to find conflicts.
     const facts: Array<{ value: string; subject: string; ref: SourceRef; where: string }> = []
@@ -110,11 +113,9 @@ export class FakePrep {
       if (values.length < 2 || new Set(list.map(f => f.where)).size < 2) continue
       const conflict_id = `k-${slug(subject)}`
       const options = values.map(v => ({ value: v, source: list.find(f => f.value === v)!.ref }))
+      conflicts.push({ conflict_id, subject: subject[0].toUpperCase() + subject.slice(1), options })
       const decision = latest.get(`conflict:${conflict_id}`)
-      if (!decision) {
-        conflicts.push({ conflict_id, subject: subject[0].toUpperCase() + subject.slice(1), options })
-        continue
-      }
+      if (!decision) continue
       const chosen = decision.resolution === 'use_option' ? options[decision.option_index ?? 0]?.value : decision.resolution === 'custom_value' ? decision.value : null
       for (const v of values) if (v !== chosen) decided.set(`${v} ${subject}`, chosen ?? null)
     }
@@ -134,8 +135,8 @@ export class FakePrep {
           if (!/\d/.test(sentence) && sentence.split(/\s+/).length < 5) return
           const point_id = `pt-${slug(s.source_id)}-${slug(u.ref)}-${i + 1}`
           if (excludedPoints.has(point_id)) return
-          let text = sentence
-          for (const f of numberFacts(sentence)) {
+          let text = fixedPoints.get(point_id) ?? sentence
+          if (!fixedPoints.has(point_id)) for (const f of numberFacts(sentence)) {
             const key = `${f.value} ${f.subject}`
             if (!decided.has(key)) continue
             const to = decided.get(key)
