@@ -15,6 +15,11 @@ npm start -- --talk fixtures/demo-talk.json      # ws://localhost:8787, the URL 
 Keys go in `speech-service/.env`. Copy `.env.example`; the file is git-ignored.
 - `OPENAI_API_KEY`: extraction and live matching. OpenAI is used whenever this key is set.
 - `DEEPGRAM_API_KEY`: live transcription (Deepgram nova-3 streaming).
+  - Every request opts out of Deepgram's model-improvement program (`mip_opt_out=true`), so audio is
+    kept only while it is processed.
+  - `DEEPGRAM_MIP_OPT_OUT=false` turns the opt-out off.
+  - An ended session is dropped from memory after 10 minutes.
+  - Privacy summary: the root README.
 - `OPENAI_MODEL_PREP` / `OPENAI_MODEL_LIVE`: model overrides (defaults `gpt-5.5` / `gpt-5.4-mini`).
 - `AI_PROVIDER=openai|anthropic|off` forces a provider, and `SEMANTIC=off` turns off only the live matching. Claude remains available as an alternative via `ANTHROPIC_API_KEY`.
 

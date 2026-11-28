@@ -15,6 +15,7 @@ beforeAll(async () => {
     port: 0,
     preload: [fixture],
     ai: false,
+    forgetMs: 400,
     log: () => {},
     makeTranscriber: () =>
       new ScriptedTranscriber([
@@ -64,5 +65,10 @@ describe('server', () => {
     expect(pause && pause.type === 'pause_start' && pause.at_ms).toBe(4000)
     expect(got.some(m => m.type === 'cue_clear' && m.reason === 'spoken')).toBe(true)
     expect(types.filter(t => t === 'session_review')).toHaveLength(1)
+
+    // S7: the ended session (its transcript) is dropped from memory shortly after.
+    const health = async () => ((await (await fetch(`http://localhost:${server.port}/health`)).json()) as { sessions: number }).sessions
+    for (let i = 0; i < 20 && (await health()) > 0; i++) await new Promise(r => setTimeout(r, 100))
+    expect(await health()).toBe(0)
   })
 })

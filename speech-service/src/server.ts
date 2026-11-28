@@ -17,6 +17,9 @@ import { cachedExtractor, TalkStore, toConflicts, toPrepResult, type Extractor, 
 const PREP_TYPES = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed'])
 const INBOUND = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed', 'session_start', 'capture_gap', 'capture_status', 'ui_feedback', 'teammate_note', 'teammate_note_withdrawn', 'session_end'])
 const REATTACH_MS = 60_000
+/** S7: an ended session (its transcript and review) is dropped from memory after this. A second
+ *  End within it gets the same review back; the phone's copy lives in notes-service. */
+const FORGET_MS = 10 * 60_000
 
 export interface ServerOptions {
   port: number
@@ -29,6 +32,8 @@ export interface ServerOptions {
   log?: (line: string) => void
   /** Where point IDs and model extractions are kept across restarts. Default: none (memory only). */
   stateDir?: string
+  /** How long an ended session stays in memory (tests). Default 10 minutes. */
+  forgetMs?: number
 }
 
 /** Used when no speech-to-text key is configured: pauses and section cues still work. */
@@ -127,6 +132,14 @@ export async function startServer(opts: ServerOptions) {
       send: msg => sendTo(entry.conn, msg),
       log: l => log(`[${m.session_id}] ${l}`),
       semantic: useAi && process.env.SEMANTIC !== 'off' ? modelSemanticMatcher(l => log(`[${m.session_id}] ${l}`)) : null,
+      onEnded: () => {
+        if (entry.timer) clearTimeout(entry.timer)
+        entry.timer = setTimeout(() => {
+          if (sessions.get(m.session_id) === entry) sessions.delete(m.session_id)
+          log(`[session] ${m.session_id} forgotten (transcript dropped from memory)`)
+        }, opts.forgetMs ?? FORGET_MS)
+        entry.timer.unref?.()
+      },
     })
     sessions.set(m.session_id, entry)
     c.session = entry.session

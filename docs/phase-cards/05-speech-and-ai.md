@@ -257,7 +257,17 @@ last run:
 **Done when:** `evidence/s6/` holds the table and both failure runs. The README states only measured
 numbers.
 
-### S7 · Privacy notes
+### S7 · Privacy notes · ✓ done Nov 28
+**Result:** the root README now has "Privacy: what goes where", with each provider's policy linked from
+their own docs.
+- Deepgram requests now opt out of model improvement (`mip_opt_out=true`).
+- The speech service forgets an ended session after 10 minutes. A test covers it.
+- Checked: no audio is written by the app or the services (only the dev tools write WAVs).
+- The phone's before-Start notice now states retention truthfully.
+- **Honest limits:**
+  - Removing a source keeps its text in notes-service for tracing.
+  - The speech service prints transcripts to its terminal.
+
 - **In the README:** what goes to Deepgram and to OpenAI or Anthropic, and their retention.
   - OpenAI calls use `store: false`, which is in his code.
   - Confirm each provider's current data policy from their docs.

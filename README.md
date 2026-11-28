@@ -46,6 +46,41 @@ Details and failure runs: [`evidence/s6/`](evidence/s6/README.md).
 | End of a spoken line → its final transcript | 830 ms | 1,342 ms |
 | Telegram note sent in a pause → on the lens (real Telegram, T12; see [`evidence/t12/`](evidence/t12/)) | 159 ms | 719 ms |
 
+## Privacy: what goes where (checked Nov 28)
+**Leaves the laptop:**
+
+| What | To | Why | How long they keep it |
+|---|---|---|---|
+| Live audio from the glasses mic | **Deepgram** (streaming speech-to-text) | the transcript | Every request sends `mip_opt_out=true`: "retained only for the duration necessary to process the request", and not used for model improvement ([Deepgram](https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program)). `DEEPGRAM_MIP_OPT_OUT=false` turns that off. |
+| Transcript lines; your material's text and the outline | **OpenAI** (default) | following the talk; reading the material | Calls use `store: false`, and API data isn't used for training. OpenAI keeps abuse-monitoring logs for up to 30 days ([OpenAI](https://developers.openai.com/api/docs/guides/your-data)). |
+| The same, if `AI_PROVIDER=anthropic` | **Anthropic** | the same | API inputs and outputs are deleted within 30 days, and aren't used for training without permission ([Anthropic](https://platform.claude.com/docs/en/build-with-claude/api-and-data-retention)). |
+| Teammates' notes and the bot's replies | **Telegram** | they are Telegram messages | Telegram's own terms. The speaker's conflict cards go there too (section 4). |
+
+**Stays on the laptop:**
+- **Audio is never saved,** by the glasses app or either service.
+  - During a network drop, the app holds up to 10 s of audio in memory, and sends it on reconnect.
+  - Exception, the dev tools only: the fake gateway writes session WAVs to
+    `glasses-app/tools/fake-gateway/out/` (git-ignored).
+- **notes-service** (`notes-service/data/*.db`, SQLite) keeps:
+  - talks, material text (every revision; removing a source stops its use but keeps the text for
+    tracing), decisions
+  - teammates' notes, with their edits and delivery times
+  - each session's review, including the transcript
+
+  **Delete this talk's record** on the phone's Review screen deletes that session's notes, delivery
+  times and review. Logs keep IDs and lengths, never note text (T9).
+- **speech-service** keeps:
+  - a live session in memory, forgotten 10 minutes after End
+  - in `speech-service/.state/` (git-ignored), the outline it extracted from your material and the
+    point IDs. Delete the folder to clear it.
+
+  It prints what it hears to its own terminal while running.
+- **Keys** live only in each service's git-ignored `.env`. `npm run secret-scan` (notes-service) fails
+  if a key or bot token appears anywhere git would see.
+
+The phone's before-Start screen says the same, in short, and asks the speaker to tell the people they're
+speaking with that a transcript is made.
+
 ## Quick start (glasses app)
 ```
 cd glasses-app

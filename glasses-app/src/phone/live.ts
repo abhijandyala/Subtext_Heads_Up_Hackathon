@@ -92,9 +92,10 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
     h(
       'section',
       { class: 'ph-card' },
-      h('p', null, h('strong', null, 'The glasses listen while the talk runs.'), ' Audio goes to the assistant service to be transcribed.'),
-      h('p', null, 'Your material (the text read from your sources, and your corrections) went to the same service when you added it, so it can prompt you.'),
-      h('p', null, h('strong', null, 'A transcript is made.'), ' It’s on this phone under Review after you press End. You can copy it or delete it there. Nothing is shared unless you share it.'),
+      h('p', null, h('strong', null, 'The glasses listen while the talk runs.'), ' Audio streams to the assistant service on your laptop and on to Deepgram to be transcribed. Neither saves the audio: Deepgram keeps it only while transcribing.'),
+      h('p', null, 'The words, as text, go to the AI service (OpenAI, or Claude if chosen) to follow your talk against your material. They aren’t used for training; the provider may keep them up to 30 days for abuse checks.'),
+      h('p', null, 'Your material (the text read from your sources, and your corrections) went to the same services when you added it, so they can prompt you.'),
+      h('p', null, h('strong', null, 'A transcript is made.'), ' Your laptop keeps it, and it’s here under Review after you press End. You can copy it or delete it there. It isn’t shared with anyone else unless you share it.'),
       h('p', null, 'Teammates on Telegram see only the notes they send and what happened to them.'),
       h('p', { class: 'ph-muted' }, 'Tell the people you’re speaking with that a transcript is being made.'),
     ),

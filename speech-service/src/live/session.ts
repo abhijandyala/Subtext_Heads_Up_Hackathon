@@ -146,6 +146,8 @@ export interface SessionDeps {
   semantic?: SemanticMatcher | null
   pause?: PauseOptions
   vad?: VadOptions
+  /** After End, once the review has gone out (the server forgets the session a little later). */
+  onEnded?: () => void
 }
 
 const COOLDOWN_MS = 30_000
@@ -1089,6 +1091,7 @@ export class LiveSession {
       this.note('[session] ended')
       this.review = buildReview(this, this.prepared)
       this.emit(this.review)
+      this.deps.onEnded?.()
       return this.review
     })()
     return this.ending
