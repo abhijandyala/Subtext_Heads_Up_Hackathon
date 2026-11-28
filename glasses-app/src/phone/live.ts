@@ -40,7 +40,7 @@ export interface LiveContext {
   noGlasses?: boolean
 }
 
-export const NO_GLASSES_TEXT = 'This browser tab has no glasses or microphone, so a talk can’t start here. Start it from the phone screen in Even’s simulator, or the Even app. Everything else (material, outline, conflicts, team) works here.'
+export const NO_GLASSES_TEXT = 'No glasses or mic in this browser tab. Start the talk from the Even app or Even’s simulator.'
 
 const SEEN = (talkId: string) => `phone.before-start.${talkId}`
 export const clock = (ms: number) => {
@@ -133,7 +133,7 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
       main,
       h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'),
       h('h1', null, 'Live'),
-      h('div', { class: 'ph-card' }, h('p', { class: 'ph-flat' }, 'Not running. ', h('a', { href: `#/talk/${encodeURIComponent(c.glassesTalkId)}/outline` }, `Start “${talk?.title ?? c.glassesTalkId}”`), ' from its “What AI knows” tab.')),
+      h('div', { class: 'ph-card' }, h('p', { class: 'ph-flat' }, 'Nothing running. ', h('a', { href: `#/talk/${encodeURIComponent(c.glassesTalkId)}/outline` }, `Start “${talk?.title ?? c.glassesTalkId}” ›`))),
       pastTalks(sessions),
     )
     return

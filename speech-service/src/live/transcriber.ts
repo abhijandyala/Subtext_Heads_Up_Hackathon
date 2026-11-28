@@ -134,6 +134,8 @@ export class DeepgramTranscriber implements Transcriber {
     private apiKey: string,
     private log: (l: string) => void = () => {},
     private model = process.env.DEEPGRAM_MODEL ?? 'nova-3',
+    /** This talk's names and rare terms (Nova-3 keyterm prompting), so they're heard as written. */
+    private keyterms: string[] = [],
   ) {}
 
   start(): Promise<void> {
@@ -152,6 +154,8 @@ export class DeepgramTranscriber implements Transcriber {
       // never used for Deepgram's model improvement. DEEPGRAM_MIP_OPT_OUT=false turns this off.
       ...(process.env.DEEPGRAM_MIP_OPT_OUT === 'false' ? {} : { mip_opt_out: 'true' }),
     })
+    if (this.model.startsWith('nova-3')) for (const k of this.keyterms) params.append('keyterm', k)
+    if (this.keyterms.length) this.log(`[stt] ${this.keyterms.length} keyterms for this talk`)
     // Each connection is a fresh stream clock.
     this.segments = []
     this.streamSamples = 0

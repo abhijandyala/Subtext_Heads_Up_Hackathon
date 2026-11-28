@@ -24,15 +24,17 @@ export function buildReview(s: LiveSession, p: Prepared): SessionReview {
     const u = s.utts.get(cue.cleared.utterance_id)
     if (!u) continue
     const secs = Math.max(0, Math.round((u.start_ms - cue.shown_ms) / 1000))
-    strengths.push({ text: `Recovered "${cue.text}" ${secs} s after the cue, at ${mmss(u.start_ms)}.`, at_ms: u.start_ms, utterance_ids: [u.id], sources: cue.sources })
+    strengths.push({ text: `Picked up “${cue.text.replace(/^(Deck|Notes|Doc|Corrected) says · /, '')}” ${secs === 0 ? 'right after' : `${secs} s after`} the cue.`, at_ms: u.start_ms, utterance_ids: [u.id], sources: cue.sources })
   }
-  // Exact figures given.
+  // Exact figures given (numbers only: a detail like "a few words" isn't a figure). One line per moment.
+  const told = new Set(strengths.flatMap(x => x.utterance_ids))
   for (const sec of p.sections)
     for (const pt of sec.points)
       for (const d of usableDetails(pt)) {
         const hit = s.detailHits.get(d.detail_id)
-        if (!hit) continue
-        strengths.push({ text: `You gave ${pt.label.toLowerCase()} · ${d.text} at ${mmss(hit.at_ms)}.`, at_ms: hit.at_ms, utterance_ids: [hit.utterance_id], sources: [d.source] })
+        if (!hit || !d.quantity || told.has(hit.utterance_id)) continue
+        told.add(hit.utterance_id)
+        strengths.push({ text: `Said the exact figure: ${d.text} (${pt.label}).`, at_ms: hit.at_ms, utterance_ids: [hit.utterance_id], sources: [d.source] })
       }
   // Returning after an interruption.
   for (const q of s.questionList) {
@@ -40,7 +42,7 @@ export function buildReview(s: LiveSession, p: Prepared): SessionReview {
     const resumed = finals.find(u => u.start_ms > q.answered!.at_ms && !u.answer_window && !u.question)
     if (resumed && resumed.start_ms - q.answered.at_ms < 15_000) {
       strengths.push({
-        text: `After "${q.text}" you were back on your talk in ${Math.round((resumed.start_ms - q.answered.at_ms) / 1000)} s.`,
+        text: `Back to your talk ${Math.round((resumed.start_ms - q.answered.at_ms) / 1000)} s after answering “${q.text}”`,
         at_ms: resumed.start_ms,
         utterance_ids: [q.answered.utterance_id, resumed.id],
         sources: [],
@@ -51,10 +53,10 @@ export function buildReview(s: LiveSession, p: Prepared): SessionReview {
   for (const q of s.questionList) {
     const sources = q.point_ids.flatMap(id => p.sections.flatMap(sec => sec.points).find(pt => pt.point_id === id)?.sources.slice(0, 1) ?? [])
     if (q.answered) {
-      answered.push({ text: `"${q.text}" answered at ${mmss(q.answered.at_ms)}.`, at_ms: q.asked_ms, utterance_ids: [q.utterance_id, q.answered.utterance_id], sources })
+      answered.push({ text: `“${q.text}” · answered at ${mmss(q.answered.at_ms)}`, at_ms: q.asked_ms, utterance_ids: [q.utterance_id, q.answered.utterance_id], sources })
     } else {
       const why = q.deferred ? 'deferred and not answered later' : 'not answered'
-      open.push({ text: `"${q.text}" (${mmss(q.asked_ms)}) was ${why}.`, at_ms: q.asked_ms, utterance_ids: [q.utterance_id, ...(q.deferred ? [q.deferred.utterance_id] : [])], sources })
+      open.push({ text: `“${q.text}” · ${why}`, at_ms: q.asked_ms, utterance_ids: [q.utterance_id, ...(q.deferred ? [q.deferred.utterance_id] : [])], sources })
     }
   }
 
@@ -66,12 +68,12 @@ export function buildReview(s: LiveSession, p: Prepared): SessionReview {
   for (const sec of p.sections)
     for (const pt of sec.points) {
       if (!s.pointHits.has(pt.point_id)) {
-        missed.push({ text: `${sec.title} · ${pt.label} was not covered.`, utterance_ids: [], sources: pt.sources.slice(0, 1) })
+        missed.push({ text: `${sec.title} · ${pt.label}`, utterance_ids: [], sources: pt.sources.slice(0, 1) })
         continue
       }
       for (const d of usableDetails(pt)) {
         if (d.quantity && !s.detailHits.has(d.detail_id))
-          missed.push({ text: `${pt.label}: ${d.text} was not said.`, utterance_ids: [s.pointHits.get(pt.point_id)!.utterance_id], sources: [d.source] })
+          missed.push({ text: `${pt.label} · ${d.text} wasn’t said`, utterance_ids: [s.pointHits.get(pt.point_id)!.utterance_id], sources: [d.source] })
       }
     }
 

@@ -10,6 +10,7 @@ import type { AbhiToAdhvik, AdhvikToAbhi } from './contract'
 import { decodeAudioFrame, validateMessage } from './contract'
 import { LiveSession } from './live/session'
 import { modelSemanticMatcher } from './live/semantic'
+import { talkKeyterms } from './live/keyterms'
 import { DeepgramTranscriber, type ServiceState, type Transcriber } from './live/transcriber'
 import { extractSourceModel } from './prep/extract-model'
 import { interpretCorrection, transcribeClip } from './voice'
@@ -127,7 +128,7 @@ export async function startServer(opts: ServerOptions) {
       return
     }
     const store = talk(m.talk_id)
-    const transcriber = opts.makeTranscriber?.() ?? (process.env.DEEPGRAM_API_KEY ? new DeepgramTranscriber(process.env.DEEPGRAM_API_KEY, log) : new NoTranscriber())
+    const transcriber = opts.makeTranscriber?.() ?? (process.env.DEEPGRAM_API_KEY ? new DeepgramTranscriber(process.env.DEEPGRAM_API_KEY, log, undefined, talkKeyterms(store.prepared, store.talk?.title)) : new NoTranscriber())
     const entry: { session: LiveSession; conn: Conn | null; timer?: NodeJS.Timeout } = { session: null as unknown as LiveSession, conn: c }
     entry.session = new LiveSession({
       start: m,

@@ -39,7 +39,11 @@ const LINES: Line[] = [
   { text: 'Right. Our glasses listen during the talk, and offer a few words when the room falls quiet.', pause: 1.2, voice: ABHI, tag: 'note-during' },
   { text: 'The speaker decides how to say the rest.', pause: 4, voice: ABHI, tag: 'note-pause' },
   { text: 'How many customers do you have?', pause: 4, voice: JUDGE, tag: 'question' },
-  { text: 'Today we have thirty paying customers this month.', pause: 5, voice: ABHI, tag: 'blank-2' },
+  // The speaker gets things wrong, the way people do.
+  { text: 'Today we have thirteen paying customers this month.', pause: 4, voice: ABHI, tag: 'wrong-figure' },
+  { text: 'Sorry, thirty. Thirty paying customers.', pause: 1.5, voice: ABHI },
+  { text: 'Our first customer signed up within, um,', pause: 4, voice: ABHI, tag: 'unfinished' },
+  { text: 'within two days, and pays thirty dollars a month.', pause: 1.5, voice: ABHI },
   { text: 'We are asking for two introductions to schools that run debate clubs.', pause: 2, voice: ABHI },
   { text: 'Thank you.', pause: 3, voice: ABHI },
 ]
@@ -88,6 +92,9 @@ try {
   })
   if (put.error) throw new Error(`talk refused: ${put.error}`)
   await s.startSimulator(TALK, 'p-abhi-pres', { phoneSetup: true })
+  // A talk interrupted in an earlier run (within 15 minutes) is resumed by the app's crash recovery: end it first.
+  s.dev('end')
+  await sleep(3000)
 
   // 2. Material, by taps.
   await phoneStep(s, 'Home: the new talk and its steps', route('#/'), x => x.text.includes('Pitch to the judges') && x.text.includes('Add your slides and script'), 8000, 'home-new-talk')
@@ -99,12 +106,12 @@ try {
   log('waiting for the real outline (OpenAI)…')
   let prep = await s.waitOutline(TALK, 2)
   await phoneStep(s, 'Home: material ✓, outline ✓, a conflict to settle', route('#/'), x => /\d+ points/.test(x.text) && /conflict/.test(x.text), 15000, 'home-after-material')
-  await phoneStep(s, '“What AI knows”: the outline with sources', route(`#/talk/${TALK}/outline`), x => /\d+ sections? · \d+ points?/.test(x.text), 8000, 'outline')
+  await phoneStep(s, '“What AI knows”: the outline with sources', route(`#/talk/${TALK}/outline`), x => /\d+ points? in \d+ sections?/.test(x.text), 8000, 'outline')
 
   // 4. The conflict, by taps.
   const conflict = (prep.conflicts as Array<{ options: Array<{ value: string }> }>).find(c => c.options.some(o => /\b30\b/.test(o.value)))
   if (conflict) {
-    await phoneStep(s, 'Conflicts: 13 vs 30, unresolved', route(`#/talk/${TALK}/conflicts`), x => x.text.includes('unresolved') && x.text.includes('Use 30'), 8000, 'conflict')
+    await phoneStep(s, 'Conflicts: 13 vs 30, unresolved', route(`#/talk/${TALK}/conflicts`), x => /unresolved/i.test(x.text) && x.text.includes('Use 30'), 8000, 'conflict')
     await phoneStep(s, 'Tap “Use 30”: a read-back', tap('Use 30'), x => x.text.includes('Confirm'), 5000)
     await phoneStep(s, 'Tap “Confirm”: decided', tap('Confirm'), x => x.text.includes('Using 30'), 8000, 'conflict-decided')
   } else steps.push({ step: 'Conflicts: 13 vs 30', got: 'the assistant found no 13 vs 30 conflict this time', pass: false })
@@ -135,7 +142,7 @@ try {
   const noteLine = at('note-during')
   setTimeout(() => void mate.say('Slow down and look at the judges'), Math.round((noteLine.from_s + 1.5) * 1000))
   // The phone during the talk: a screenshot in each blank, after the question, and now and then.
-  const phoneTimes = [...['blank-1', 'note-pause', 'question', 'blank-2'].map(tag => at(tag).to_s + 2.2), track.length_s - 1]
+  const phoneTimes = [...['blank-1', 'note-pause', 'question', 'wrong-figure', 'unfinished'].map(tag => at(tag).to_s + 2.2), track.length_s - 1]
   const phoneShots = phoneTimes.map((t, i) =>
     sleep(t * 1000).then(async () => {
       const f = `phone-live-${i + 1}-t${Math.round(t)}s.png`
@@ -172,7 +179,9 @@ try {
     { step: 'Blank 1 (after “…pricing on slide two”): a cue on the lens', got: cueShown('blank-1') ?? 'nothing', pass: !!cueShown('blank-1') },
     { step: 'The teammate’s note (sent mid-sentence) shows at a pause, not during speech', got: mateShown ? `“${mateShown.mate}” at ${(mateShown.t / 1000).toFixed(1)} s` : 'never shown', pass: !!mateShown && mateShown.t > offset + noteLine.to_s * 1000 },
     { step: 'The judge’s question: an answer cue from the material', got: cueShown('question') ?? 'nothing', pass: !!cueShown('question') },
-    { step: 'Blank 2 (after “…thirty paying customers”): a cue on the lens', got: cueShown('blank-2') ?? 'nothing', pass: !!cueShown('blank-2') },
+    { step: 'A wrong figure (“thirteen”, after 30 was settled): a check on the lens', got: cueShown('wrong-figure') ?? 'nothing', pass: /30/.test(cueShown('wrong-figure') ?? '') },
+    { step: 'Trailing off (“signed up within, um,”): the figure to finish with', got: cueShown('unfinished') ?? 'nothing', pass: /48 hours|two days|2 days/i.test(cueShown('unfinished') ?? '') },
+    { step: 'The talk’s name heard right (keyterms): “Speaking Cues”, not “speakingQs”', got: v.finals[0]?.text ?? 'nothing', pass: /speaking cues/i.test(v.finals[0]?.text ?? '') },
     { step: 'A transcript', got: `${v.finals.length} final lines`, pass: v.finals.length >= LINES.length - 2 },
     { step: 'The review (real, not simulated)', got: v.review ? `${(v.review.review?.missed_points ?? []).length} missed · ${(v.review.review?.strengths ?? []).length} strengths` : 'none', pass: !!v.review },
   ]

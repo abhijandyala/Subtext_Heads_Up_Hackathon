@@ -95,7 +95,7 @@ function planCard(c: PrepContext): HTMLElement {
     )
     const sumText = () => {
       const set = sections.reduce((a, s) => a + (budget.get(s.title) ?? 0), 0)
-      return set ? `Budgets you set: ${fmt(set)} of ${fmt(limitS)}. The other sections share the rest.` : 'Empty budgets are filled from your material, keeping about 30 s for the close.'
+      return set ? `${fmt(set)} of ${fmt(limitS)} set; the rest is shared.` : 'Leave blank to share the time out.'
     }
     const sum = h('p', { class: 'ph-muted ph-flat' }, sumText())
     render(
@@ -107,15 +107,14 @@ function planCard(c: PrepContext): HTMLElement {
       h(
         'div',
         { class: 'ph-row ph-start' },
-        h('label', { class: 'ph-inline' }, h('input', { type: 'checkbox', checked: limitOn, onchange: (e: Event) => ((limitOn = (e.target as HTMLInputElement).checked), touch(), draw()) }), 'Time limit'),
+        h('label', { class: 'ph-inline' }, h('input', { type: 'checkbox', checked: limitOn, onchange: (e: Event) => ((limitOn = (e.target as HTMLInputElement).checked), touch(), draw()) }), limitOn ? 'On' : 'None'),
         limitOn && h('input', { type: 'number', min: 0.5, max: 240, step: 0.5, class: 'ph-secs', value: String(limitS / 60), 'aria-label': 'Minutes', oninput: (e: Event) => ((limitS = Math.round(Number((e.target as HTMLInputElement).value) * 60)), touch()) }),
         limitOn && h('span', { class: 'ph-muted' }, 'minutes'),
       ),
-      !limitOn && h('p', { class: 'ph-muted ph-flat' }, 'No time limit: the glasses never say you’re late.'),
       h('h2', null, 'Sections'),
       sections.length
-        ? [h('p', { class: 'ph-muted ph-flat' }, `Who presents each part of the outline${limitOn ? ', and its seconds' : ''}. Auto: whoever presents the section before it (the first goes to whoever wears the glasses).`), ...sectionRows, limitOn && sum]
-        : h('p', { class: 'ph-muted ph-flat' }, 'Sections appear here once the assistant has read your material.'),
+        ? [ ...sectionRows, limitOn && sum]
+        : h('p', { class: 'ph-muted ph-flat' }, 'Sections appear once the outline is ready.'),
       h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => void save() }, 'Save team and timing')),
       msg,
     )
@@ -176,7 +175,6 @@ async function teammatesCard(c: PrepContext): Promise<HTMLElement> {
     render(
       box,
       h('h2', null, 'Teammates on Telegram'),
-      h('p', { class: 'ph-muted ph-flat' }, 'They send short notes during the talk. Each note shows with their name at the next pause; they see only their own notes.'),
       mates.length
         ? h(
             'ul',
@@ -207,7 +205,7 @@ async function teammatesCard(c: PrepContext): Promise<HTMLElement> {
             { class: 'ph-grid ph-center' },
             invite.qr_svg && h('img', { class: 'ph-qr', alt: 'Invite QR code', src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(invite.qr_svg)}` }),
             h('a', { href: invite.url, target: '_blank', rel: 'noopener', class: 'ph-source' }, invite.url),
-            h('p', { class: 'ph-muted ph-flat' }, 'Works once, for 15 minutes. They scan it or open the link, then press Join in Telegram.'),
+            h('p', { class: 'ph-muted ph-flat' }, 'Single use, 15 minutes. They open it and press Join.'),
             h(
               'div',
               { class: 'ph-row' },
@@ -269,8 +267,8 @@ async function speakerTelegram(c: PrepContext): Promise<HTMLElement> {
     if (linked.linked) {
       return render(
         box,
-        h('div', { class: 'ph-row' }, h('h2', null, 'Conflicts in Telegram'), h('span', { class: 'ph-pill ok' }, 'linked')),
-        h('p', null, `${linked.name}’s Telegram gets a card for each fact your sources disagree on, and can settle it there. Decisions there and here are the same record.`),
+        h('div', { class: 'ph-row' }, h('h2', null, 'Conflicts in Telegram'), h('span', { class: 'ph-pill ok' }, 'Linked')),
+        h('p', { class: 'ph-muted' }, `${linked.name}’s Telegram gets a card for each conflict.`),
         h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => {
           try {
             await c.api.call('DELETE', `${path}/speaker`)
@@ -285,7 +283,7 @@ async function speakerTelegram(c: PrepContext): Promise<HTMLElement> {
     render(
       box,
       h('h2', null, 'Get conflicts in Telegram'),
-      h('p', { class: 'ph-muted ph-flat' }, `Settle facts your sources disagree on from your own Telegram too${c.prep.unresolved ? ` (${c.prep.unresolved} open now)` : ''}. Only your linked account can change them; teammates never can.`),
+      h('p', { class: 'ph-muted ph-flat' }, `Settle conflicts from your own Telegram${c.prep.unresolved ? ` (${c.prep.unresolved} open)` : ''}.`),
       h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => {
         try {
           const inv = await c.api.call<{ url: string; expires_at: string }>('POST', `${path}/speaker-invite`)
@@ -293,7 +291,7 @@ async function speakerTelegram(c: PrepContext): Promise<HTMLElement> {
             box,
             h('h2', null, 'Open this with your Telegram'),
             h('a', { href: inv.url, target: '_blank', rel: 'noopener', class: 'ph-source' }, inv.url),
-            h('p', { class: 'ph-muted ph-flat' }, 'Works once, for 15 minutes. Press Link in the chat that opens.'),
+            h('p', { class: 'ph-muted ph-flat' }, 'Single use, 15 minutes. Press Link in the chat.'),
             h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => (msg.textContent = (await copyText(inv.url)) ? 'Copied.' : 'Couldn’t copy: press and hold the link instead.') }, 'Copy link'), h('button', { onclick: () => void draw() }, 'Done')),
             msg,
           )

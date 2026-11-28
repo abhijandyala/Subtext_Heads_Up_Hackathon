@@ -45,6 +45,7 @@
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",
     "jszip": "3.10.2",
+    "lucide": "1.70.0",
     "mammoth": "1.13.0",
     "pdfjs-dist": "6.5.438"
   },

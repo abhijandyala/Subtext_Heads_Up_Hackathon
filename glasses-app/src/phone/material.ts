@@ -4,6 +4,7 @@
 // can't read", or "empty".
 import { ApiError, type PhoneApi, type SourceDetail, type SourceSummary, type SourceUnit } from './api'
 import { h, render } from './dom'
+import { icon } from './icons'
 import { ExtractError, nameFromFile, pasteToUnits, unitStatus, type Unit } from './extract'
 import { docxToUnits, formatOf, pptxToUnits, type DocxLib, type ZipLib } from './office'
 
@@ -43,8 +44,8 @@ export async function materialTab(body: HTMLElement, c: MaterialContext, flash: 
       'section',
       { class: 'ph-card' },
       h('h2', null, 'Add material'),
-      h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => pick.open() }, 'Upload a file'), h('button', { onclick: () => c.go(`${talkPath(c)}/paste`) }, 'Paste text'), pick.input),
-      h('button', { class: 'ph-linkish', onclick: () => c.go(`${talkPath(c)}/paste/note`) }, '+ Add a note in my own words'),
+      h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => pick.open() }, icon('Upload'), 'Upload a file'), h('button', { onclick: () => c.go(`${talkPath(c)}/paste`) }, icon('ClipboardPaste'), 'Paste text'), pick.input),
+      h('button', { class: 'ph-linkish', onclick: () => c.go(`${talkPath(c)}/paste/note`) }, icon('PenLine', 15), 'Add a note in my own words'),
       status,
       h(
         'details',
@@ -55,18 +56,17 @@ export async function materialTab(body: HTMLElement, c: MaterialContext, flash: 
       h(
         'p',
         { class: 'ph-muted' },
-        'No material handy? Try the ',
+        'Try a sample: ',
         h('a', { href: `${talkPath(c)}/add/sample-deck` }, 'sample deck'),
-        ' and ',
+        ' · ',
         h('a', { href: `${talkPath(c)}/add/sample-script` }, 'sample script'),
-        ' (or the same as a ',
+        ' · ',
         h('a', { href: `${talkPath(c)}/add/sample-pptx` }, 'PowerPoint'),
-        ' with speaker notes and a ',
-        h('a', { href: `${talkPath(c)}/add/sample-docx` }, 'Word file'),
-        ').',
+        ' · ',
+        h('a', { href: `${talkPath(c)}/add/sample-docx` }, 'Word'),
       ),
     ),
-    sources.length ? h('ul', { class: 'ph-list' }, sources.map(s => sourceCard(c, s))) : h('div', { class: 'ph-card ph-muted' }, 'No material yet. Add a deck or paste your script.'),
+    sources.length ? h('ul', { class: 'ph-list' }, sources.map(s => sourceCard(c, s))) : h('p', { class: 'ph-muted' }, 'Nothing added yet.'),
   )
 }
 
@@ -194,7 +194,7 @@ function typeIn(c: MaterialContext, s: SourceDetail, u: SourceUnit, status: HTML
   const closed = () =>
     render(
       box,
-      h('p', { class: 'ph-muted ph-flat' }, 'This page is a picture, so its words aren’t used.'),
+      h('p', { class: 'ph-muted ph-flat' }, 'A picture: its words aren’t used.'),
       h('button', { class: 'ph-linkish', onclick: open }, 'Type this page’s text'),
     )
   function open() {
@@ -300,7 +300,7 @@ const SAMPLE_TITLE: Record<SampleKind, string> = { 'sample-deck': 'Sample deck',
 
 export async function addSample(main: HTMLElement, c: MaterialContext, which: SampleKind, replaceId: string | null) {
   const status = h('p', { class: 'ph-muted', role: 'status' }, 'Loading the sample…')
-  render(main, h('a', { href: `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Material'), h('h1', null, SAMPLE_TITLE[which]), h('p', { class: 'ph-muted' }, 'Synthetic material for trying the app.'), status)
+  render(main, h('a', { href: `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Material'), h('h1', null, SAMPLE_TITLE[which]), status)
   const base = import.meta.env.BASE_URL ?? '/'
   try {
     if (which === 'sample-pptx' || which === 'sample-docx') {

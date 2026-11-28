@@ -1,69 +1,90 @@
 {
   "v": 0,
   "type": "session_review",
-  "msg_id": "svc-3ymc-90",
-  "session_id": "s-mx0wb0vp-q2lu",
+  "msg_id": "svc-m391-117",
+  "session_id": "s-mx0x88di-0kcj",
   "transcript": [
     {
       "utterance_id": "u-1",
-      "start_ms": 3968,
-      "end_ms": 6288,
+      "start_ms": 4916,
+      "end_ms": 7156,
       "speaker": "uncertain",
-      "text": "Hi, everyone. We are speakingQs."
+      "text": "Hi, everyone. We are Speaking Cues."
     },
     {
       "utterance_id": "u-2",
-      "start_ms": 7408,
-      "end_ms": 11088,
+      "start_ms": 8356,
+      "end_ms": 11956,
       "speaker": "uncertain",
       "text": "We help speakers keep their place when a question changes the order."
     },
     {
       "utterance_id": "u-3",
-      "start_ms": 12228,
-      "end_ms": 17168,
+      "start_ms": 13136,
+      "end_ms": 18096,
       "speaker": "uncertain",
       "text": "Most speakers rehearse with slides and then a judge asks about pricing on slide two."
     },
     {
       "utterance_id": "u-4",
-      "start_ms": 22268,
-      "end_ms": 27298,
+      "start_ms": 23216,
+      "end_ms": 28216,
       "speaker": "uncertain",
       "text": "Right. Our glasses listen during the talk. And offer a few words when the room falls quiet."
     },
     {
       "utterance_id": "u-5",
-      "start_ms": 28568,
-      "end_ms": 30728,
+      "start_ms": 29436,
+      "end_ms": 31596,
       "speaker": "uncertain",
       "text": "The speaker decides how to say the rest."
     },
     {
       "utterance_id": "u-6",
-      "start_ms": 34648,
-      "end_ms": 36648,
+      "start_ms": 35596,
+      "end_ms": 37516,
       "speaker": "uncertain",
       "text": "How many customers do you have?"
     },
     {
       "utterance_id": "u-7",
-      "start_ms": 40648,
-      "end_ms": 43208,
+      "start_ms": 41556,
+      "end_ms": 44216,
       "speaker": "uncertain",
-      "text": "Today, we have 30 paying customers this month."
+      "text": "Today, we have 13 paying customers this month."
     },
     {
       "utterance_id": "u-8",
-      "start_ms": 48288,
-      "end_ms": 51968,
+      "start_ms": 48476,
+      "end_ms": 51036,
+      "speaker": "uncertain",
+      "text": "Sorry. 30. 30 paying customers."
+    },
+    {
+      "utterance_id": "u-9",
+      "start_ms": 52656,
+      "end_ms": 54576,
+      "speaker": "uncertain",
+      "text": "Our first customer signed up within"
+    },
+    {
+      "utterance_id": "u-10",
+      "start_ms": 59036,
+      "end_ms": 62016,
+      "speaker": "uncertain",
+      "text": "Within two days, and pays $30 a month."
+    },
+    {
+      "utterance_id": "u-11",
+      "start_ms": 63536,
+      "end_ms": 67296,
       "speaker": "uncertain",
       "text": "We are asking for two introductions to schools that run debate clubs."
     },
     {
-      "utterance_id": "u-9",
-      "start_ms": 54148,
-      "end_ms": 54708,
+      "utterance_id": "u-12",
+      "start_ms": 69396,
+      "end_ms": 69956,
       "speaker": "uncertain",
       "text": "Thank you."
     }
@@ -72,59 +93,14 @@
   "review": {
     "strengths": [
       {
-        "text": "You gave rehearsal problem · slide two at 00:17.",
-        "at_ms": 17168,
+        "text": "Picked up “30 customers” 3 s after the cue.",
+        "at_ms": 48476,
         "utterance_ids": [
-          "u-3"
+          "u-8"
         ],
         "sources": [
           {
-            "source_id": "src-80388f4e",
-            "revision": 1,
-            "ref": "para 2",
-            "excerpt": "pricing on slide two"
-          }
-        ]
-      },
-      {
-        "text": "You gave glasses listen · a few words at 00:27.",
-        "at_ms": 27298,
-        "utterance_ids": [
-          "u-4"
-        ],
-        "sources": [
-          {
-            "source_id": "src-80388f4e",
-            "revision": 1,
-            "ref": "para 3",
-            "excerpt": "offer a few words"
-          }
-        ]
-      },
-      {
-        "text": "Recovered \"Paying customers · 30 customers\" 3 s after the cue, at 00:41.",
-        "at_ms": 40648,
-        "utterance_ids": [
-          "u-7"
-        ],
-        "sources": [
-          {
-            "source_id": "src-b7a2f1f7",
-            "revision": 1,
-            "ref": "slide 3",
-            "excerpt": "13 paying customers this month."
-          }
-        ]
-      },
-      {
-        "text": "You gave paying customers · 30 customers at 00:43.",
-        "at_ms": 43208,
-        "utterance_ids": [
-          "u-7"
-        ],
-        "sources": [
-          {
-            "source_id": "src-80388f4e",
+            "source_id": "src-12dfbc22",
             "revision": 1,
             "ref": "para 6",
             "excerpt": "30 paying customers this month"
@@ -132,23 +108,8 @@
         ]
       },
       {
-        "text": "Recovered \"The ask · school introductions\" 4 s after the cue, at 00:48.",
-        "at_ms": 48288,
-        "utterance_ids": [
-          "u-8"
-        ],
-        "sources": [
-          {
-            "source_id": "src-b7a2f1f7",
-            "revision": 1,
-            "ref": "slide 7",
-            "excerpt": "Two introductions to schools that run debate clubs."
-          }
-        ]
-      },
-      {
-        "text": "After \"How many customers do you have?\" you were back on your talk in 5 s.",
-        "at_ms": 48288,
+        "text": "Back to your talk 4 s after answering “How many customers do you have?”",
+        "at_ms": 48476,
         "utterance_ids": [
           "u-7",
           "u-8"
@@ -156,88 +117,103 @@
         "sources": []
       },
       {
-        "text": "You gave school introductions · 2 introductions at 00:52.",
-        "at_ms": 51968,
+        "text": "Picked up “First customer · 48 hours” 7 s after the cue.",
+        "at_ms": 59036,
         "utterance_ids": [
-          "u-8"
+          "u-10"
         ],
         "sources": [
           {
-            "source_id": "src-b7a2f1f7",
+            "source_id": "src-95b2373d",
+            "revision": 1,
+            "ref": "slide 4",
+            "excerpt": "within 48 hours"
+          }
+        ]
+      },
+      {
+        "text": "Picked up “The ask · school introductions” 1 s after the cue.",
+        "at_ms": 63536,
+        "utterance_ids": [
+          "u-11"
+        ],
+        "sources": [
+          {
+            "source_id": "src-95b2373d",
             "revision": 1,
             "ref": "slide 7",
-            "excerpt": "Two introductions to schools that run debate clubs"
+            "excerpt": "Two introductions to schools that run debate clubs."
           }
         ]
       }
     ],
     "pacing": [
       {
-        "section_id": "sec-src-b7a2f1f7-slide-1",
+        "section_id": "sec-src-95b2373d-slide-1",
         "title": "Speaking cues for Even G2",
-        "planned_s": 11,
-        "actual_s": 0
+        "planned_s": 12,
+        "actual_s": 5
       },
       {
-        "section_id": "sec-src-b7a2f1f7-slide-2",
+        "section_id": "sec-src-95b2373d-slide-2",
         "title": "The problem",
-        "planned_s": 36,
-        "actual_s": 9.8
+        "planned_s": 34,
+        "actual_s": 9.7
       },
       {
-        "section_id": "sec-src-b7a2f1f7-slide-3",
+        "section_id": "sec-src-95b2373d-slide-3",
         "title": "Traction",
         "planned_s": 13,
-        "actual_s": 2.6
+        "actual_s": 9.5
       },
       {
-        "section_id": "sec-src-b7a2f1f7-slide-4",
+        "section_id": "sec-src-95b2373d-slide-4",
         "title": "Customer proof",
-        "planned_s": 11,
-        "actual_s": 0
+        "planned_s": 12,
+        "actual_s": 13.5
       },
       {
-        "section_id": "sec-src-b7a2f1f7-slide-7",
+        "section_id": "sec-src-95b2373d-slide-7",
         "title": "The ask",
         "planned_s": 12,
-        "actual_s": 3.7
+        "actual_s": 3.8
       },
       {
-        "section_id": "sec-src-80388f4e-para-3",
-        "title": "Glasses listen",
+        "section_id": "sec-src-12dfbc22-para-3",
+        "title": "How it works",
         "planned_s": 14,
         "actual_s": 5
       },
       {
-        "section_id": "sec-src-80388f4e-para-4",
+        "section_id": "sec-src-12dfbc22-para-4",
         "title": "Speaker control",
         "planned_s": 11,
         "actual_s": 2.2
       },
       {
-        "section_id": "sec-src-80388f4e-notes-5",
+        "section_id": "sec-src-12dfbc22-notes-5",
         "title": "Slow down",
-        "planned_s": 11,
-        "actual_s": 4.9
+        "planned_s": 12,
+        "actual_s": 5
       }
     ],
     "answered_questions": [
       {
-        "text": "\"How many customers do you have?\" answered at 00:43.",
-        "at_ms": 36648,
+        "text": "“How many customers do you have?” · answered at 00:44",
+        "at_ms": 37516,
         "utterance_ids": [
           "u-6",
           "u-7"
         ],
         "sources": [
           {
-            "source_id": "src-b7a2f1f7",
+            "source_id": "src-95b2373d",
             "revision": 1,
             "ref": "slide 3",
             "excerpt": "13 paying customers this month."
           },
           {
-            "source_id": "src-b7a2f1f7",
+            "source_id": "src-95b2373d",
             "revision": 1,
             "ref": "slide 4",
             "excerpt": "First customer within 48 hours at $30 per month."
@@ -248,23 +224,26 @@
     "open_questions": [],
     "missed_points": [
       {
-        "text": "Speaking cues for Even G2 · Private memory jog was not covered.",
-        "utterance_ids": [],
+        "text": "You said \"13 paying customers\" at 00:44; para 6 says 30 customers.",
+        "at_ms": 44216,
+        "utterance_ids": [
+          "u-7"
+        ],
         "sources": [
           {
-            "source_id": "src-b7a2f1f7",
+            "source_id": "src-12dfbc22",
             "revision": 1,
-            "ref": "slide 1",
-            "excerpt": "A private memory jog when a prepared speaker pauses."
+            "ref": "para 6",
+            "excerpt": "30 paying customers this month"
           }
         ]
       },
       {
-        "text": "The problem · Scripts mismatch was not covered.",
+        "text": "The problem · Scripts mismatch",
         "utterance_ids": [],
         "sources": [
           {
-            "source_id": "src-b7a2f1f7",
+            "source_id": "src-95b2373d",
             "revision": 1,
             "ref": "slide 2",
             "excerpt": "Scrolling scripts follow slides, not the conversation."
@@ -272,26 +251,14 @@
         ]
       },
       {
-        "text": "Traction · School pilot was not covered.",
+        "text": "Traction · School pilot",
         "utterance_ids": [],
         "sources": [
           {
-            "source_id": "src-b7a2f1f7",
+            "source_id": "src-95b2373d",
             "revision": 1,
             "ref": "slide 3",
             "excerpt": "Three schools in the pilot."
-          }
-        ]
-      },
-      {
-        "text": "Customer proof · First customer was not covered.",
-        "utterance_ids": [],
-        "sources": [
-          {
-            "source_id": "src-b7a2f1f7",
-            "revision": 1,
-            "ref": "slide 4",
-            "excerpt": "First customer within 48 hours at $30 per month."
           }
         ]
       }

@@ -6,6 +6,7 @@
 // takes effect: Saved → Sent → In use (brief p.1).
 import { ApiError, type Correction, type PhoneApi, type PrepView, type SourceRefView, type SourceSummary, type Talk } from './api'
 import { h, render } from './dom'
+import { icon } from './icons'
 import { canRecord, recordClip, toBase64 } from './voice'
 import { notionButton } from './review'
 
@@ -120,7 +121,7 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
       }
       render(
         box,
-        h('div', { class: 'ph-row' }, h('strong', null, pt.summary), d && d.status !== 'replaced' && statusChip(d)),
+        h('div', { class: 'ph-row' }, pointText(pt.summary), d && d.status !== 'replaced' && statusChip(d)),
         pt.details.length > 0 && h('div', { class: 'ph-chips' }, pt.details.map(x => h('span', { class: 'ph-chip' }, x))),
         pt.sources.map(r => h('a', { class: 'ph-source', href: sourceLink(c, r) }, `${sourceName(c, r.source_id)} · ${r.ref}`, r.excerpt && h('span', { class: 'ph-muted' }, ` ${quote(r.excerpt)}`))),
         editor ?? actions,
@@ -143,7 +144,7 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
     body,
     quickStart(c),
     pendingEdits > 0 && h('p', { class: 'ph-warn-text' }, `${pendingEdits} change${pendingEdits === 1 ? '' : 's'} waiting for the assistant…`),
-    h('p', { class: 'ph-muted' }, `${sections.length} sections · ${sections.reduce((n, s) => n + s.points.length, 0)} points · each one shows where it came from`),
+    h('p', { class: 'ph-muted' }, `${sections.reduce((n, s) => n + s.points.length, 0)} points in ${sections.length} sections`),
     h(
       'ol',
       { class: 'ph-list' },
@@ -162,11 +163,17 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
         'section',
         { class: 'ph-card' },
         h('strong', null, 'Couldn’t be read'),
-        h('p', { class: 'ph-muted' }, 'These pages are pictures, so nothing on them is used.'),
+        h('p', { class: 'ph-muted' }, 'Pictures only: nothing on them is used.'),
         p.prep.unreadable.map(r => h('a', { class: 'ph-source', href: sourceLink(c, r) }, `${sourceName(c, r.source_id)} · ${r.ref}`)),
       ),
     h('a', { href: `${talkPath(c)}/paste/note` }, '+ Add a fact in my own words'),
   )
+}
+
+/** "Lost place · Even when speakers know…": the short name in bold, the rest as plain text. */
+function pointText(summary: string) {
+  const i = summary.indexOf(' · ')
+  return i > 0 && i < 40 ? h('span', null, h('strong', null, summary.slice(0, i)), ` · ${summary.slice(i + 3)}`) : h('span', null, summary)
 }
 
 /** P4 quick start: one Start, even with unresolved facts (they're left out of live prompts). */
@@ -294,7 +301,7 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
             'div',
             { class: 'ph-row ph-start' },
             h('button', { onclick: () => draw('other') }, 'Other value…'),
-            h('button', { onclick: () => void sayIt() }, '🎙 Say it'),
+            h('button', { onclick: () => void sayIt() }, icon('Mic'), 'Say it'),
             h('button', { onclick: () => draw({ confirm: { body: { resolution: 'exclude' }, question: `Don’t use “${k.subject.toLowerCase()}” at all?`, detail: 'Neither value will be used for live prompts.' } }) }, 'Don’t use this fact'),
             k.decision && h('button', { onclick: () => draw('view') }, 'Cancel'),
           ),
@@ -350,7 +357,7 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
       }
       const notice = notices.get(k.conflict_id)
       if (typeof mode === 'object') voiceMsg.textContent = ''
-      render(box, h('div', { class: 'ph-row' }, h('h2', null, k.subject), !k.decision && h('span', { class: 'ph-pill warn' }, 'unresolved')), notice && h('p', { class: 'ph-warn-text', role: 'alert' }, notice), main, voiceMsg)
+      render(box, h('div', { class: 'ph-row' }, h('h2', null, k.subject), !k.decision && h('span', { class: 'ph-pill warn' }, 'Unresolved')), notice && h('p', { class: 'ph-warn-text', role: 'alert' }, notice), main, voiceMsg)
     }
     draw('view')
     return box
@@ -358,7 +365,6 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
   const notionMsg = h('p', { class: 'ph-muted', role: 'status' })
   render(
     body,
-    h('p', { class: 'ph-muted' }, 'These facts disagree across your sources. Newer isn’t always right, so you choose. Unresolved facts aren’t used for live prompts.'),
     h('ul', { class: 'ph-list' }, p.conflicts.map(card)),
     h('div', { class: 'ph-row ph-start' }, notionButton(c.api, `/talks/${encodeURIComponent(c.talk.talk_id)}/notion/facts`, 'Save decided facts to Notion', notionMsg)),
     notionMsg,

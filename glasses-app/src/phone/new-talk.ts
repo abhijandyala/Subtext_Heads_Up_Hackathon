@@ -75,10 +75,9 @@ export function newTalkScreen(main: HTMLElement, c: NewTalkContext) {
       h('label', null, 'Who wears the glasses', name),
       h('label', null, 'Time limit in minutes (optional)', minutes),
       h('label', { class: 'ph-inline' }, onGlasses, 'Use it on the glasses'),
-      running && h('p', { class: 'ph-muted' }, 'A talk is running, so the glasses stay on it. You can switch after it ends.'),
+      running && h('p', { class: 'ph-muted' }, 'A talk is running: the glasses stay on it until it ends.'),
       msg,
       create,
-      h('p', { class: 'ph-muted' }, 'Next you add your slides and script. Teammates can be added on the Team tab.'),
     ),
   )
   title.focus()
