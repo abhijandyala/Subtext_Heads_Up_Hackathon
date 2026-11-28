@@ -21,16 +21,32 @@ Built for the DoraHacks Heads Up hackathon (Nov 2026).
 The speech service talks to the app through `docs/contract.md`.
 
 ## Run everything (real stack)
-Four terminals. Each `.env.example` explains its keys; the `.env` files are git-ignored.
+Needs Node 22 or newer. Even's simulator comes with the glasses app's packages.
 ```
-cd speech-service && npm install && npm start     # ws://localhost:8787: the real assistant
-cd notes-service  && npm install && npm run dev   # the bot and the phone API on :8790, prep link to :8787
-cd glasses-app    && npm install && npm run dev   # Vite on :5173
-cd notes-service  && npm run phone-setup -- --local   # prints the phone's setup link
+npm run setup      # npm install in glasses-app, notes-service and speech-service
+npm run demo:up    # starts everything below and prints where it all is; Ctrl+C stops it
 ```
-Then open the simulator on `http://localhost:5173/` (`npm run sim:auto` in `glasses-app/`). The phone's
-header says **assistant** for the real service and **assistant (simulated)** for the stand-in.
-Without AI or Deepgram keys the speech service still runs, with heuristics, and says so.
+`demo:up` starts four things, reusing any that are already running:
+
+| What | Where |
+|---|---|
+| the speech service | `:8787` |
+| notes-service (the bot and the phone's API) | `:8790` |
+| Vite | `:5173` |
+| Even's simulator, with the glasses app set up like a phone, on this Mac's microphone | |
+
+It prints a link that opens the phone screens in a browser. Logs go to `.demo-logs/`. Use `--no-sim` to skip the simulator.
+
+**Keys are optional.** Each package's `.env.example` explains its keys; the `.env` files are git-ignored.
+
+| Missing | What you get instead |
+|---|---|
+| `speech-service/.env` keys | pauses and section cues only, with a note saying so |
+| `DEEPGRAM_API_KEY` | no transcript |
+| `OPENAI_API_KEY` | exact-word matching only |
+| `TELEGRAM_BOT_TOKEN` in `notes-service/.env` | an **offline Telegram**. A pretend teammate sends notes from the command line: `npm run note -- "Mention the clinic pilot"`. Use `--offline` to choose this even with a token. |
+
+A phone on the same Wi-Fi: `cd notes-service && npm run phone-setup` prints a QR.
 
 The fake gateway (`npm run gateway` in `glasses-app/`, port **8786**) is the simulated stand-in used by
 the tests and `sim-test`.

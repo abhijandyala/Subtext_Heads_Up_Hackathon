@@ -17,7 +17,8 @@
     "invite": "tsx --disable-warning=ExperimentalWarning tools/invite.ts",
     "app-url": "tsx --disable-warning=ExperimentalWarning tools/app-url.ts",
     "owner-token": "tsx --disable-warning=ExperimentalWarning tools/owner-token.ts",
-    "phone-setup": "tsx --disable-warning=ExperimentalWarning tools/phone-setup.ts"
+    "phone-setup": "tsx --disable-warning=ExperimentalWarning tools/phone-setup.ts",
+    "offline-telegram": "tsx --disable-warning=ExperimentalWarning tools/offline-telegram.ts"
   },
   "dependencies": {
     "@grammyjs/auto-retry": "^2.0.2",

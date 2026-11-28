@@ -1,0 +1,13 @@
+{
+  "name": "speaking-cues",
+  "private": true,
+  "description": "Speaking cues for Even G2: the glasses app, the notes service (Telegram) and the speech service.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "demo:up": "node scripts/demo-up.mjs",
+    "note": "node scripts/note.mjs",
+    "test": "npm --prefix glasses-app test && npm --prefix notes-service test && npm --prefix speech-service test"
+  }
+}

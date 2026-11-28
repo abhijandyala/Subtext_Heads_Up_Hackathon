@@ -41,7 +41,13 @@ Each step is the smallest that unblocks the next. ★ = must ship.
 
 ---
 
-### F0 · One branch, one way to run it
+### F0 · One branch, one way to run it · ✓ done Nov 28
+**Result:**
+- `npm run setup` and `npm run demo:up` at the repo root.
+- Tested from cold in offline mode: it started all five pieces, the pretend teammate paired and sent a
+  note, and Ctrl+C left nothing running. Tested again with your real bot.
+- Without a bot token there's an offline Telegram, with `npm run note -- "…"`.
+
 - Everything lives on `abhijandyala`, with Adhvik's work merged (S0).
 - **`npm run demo:up`** at the repo root, or a short script, starts four things:
   - notes-service (the dev bot)
