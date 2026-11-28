@@ -253,9 +253,11 @@ and files never leave the device. Every source revision is kept. Decisions are v
 | `POST /probe` · `GET /probe` | the phone's WebView check report (P0) |
 
 **The prep link** (`src/prep.ts`) relays to Adhvik's prep endpoint, `NOTES_PREP_URL`. It defaults to the
-fake gateway's `ws://localhost:8787/prep`, and `off` disables it.
+speech service's `ws://localhost:8787/prep` (`npm start` in `speech-service/`); the simulated stand-in is
+`ws://localhost:8786/prep` (`npm run gateway` in `glasses-app/`), and `off` disables it.
 - It replays each talk on every reconnect, with stable message IDs (`docs/contract.md` §8b).
-- `/health` shows `assistant: connected | offline | off`. It's readable from the phone page (CORS).
+- `/health` shows `assistant: connected | offline | off` and `assistant_simulated` (true for the stand-in,
+  false for a real assistant, null until it answers). The phone's header pill shows which. It's readable from the phone page (CORS).
 - That module is the only code that builds prep messages. Nothing a teammate can reach imports it,
   and `tests/security.test.ts` checks this.
 

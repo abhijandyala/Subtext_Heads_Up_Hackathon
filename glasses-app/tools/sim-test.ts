@@ -2,7 +2,7 @@
 //   npm run sim-test
 // 1. Uses the Vite dev server on :5173 (starts one if none is running).
 // 2. Starts its own fake gateway (:8797) and its own Even simulator
-//    (automation :9899), so it never collides with a dev setup on :8787/:9898.
+//    (automation :9899), so it never collides with a dev setup (speech service :8787, fake gateway :8786, simulator :9898).
 // 3. Waits until the app's lens page exists and the app is connected
 //    (input sent earlier is dropped by the simulator).
 // 4. Runs the gesture audit (G13), every cue/gesture/network scenario

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { loadScenario } from './scenario'
 import type { ExpectResult } from './server'
 
-const GW = process.env.GATEWAY_HTTP ?? 'http://localhost:8787'
+const GW = process.env.GATEWAY_HTTP ?? 'http://localhost:8786'
 const SIM = process.env.SIM_URL ?? 'http://127.0.0.1:9898'
 const OUT = process.env.EVIDENCE_DIR ? `${process.env.EVIDENCE_DIR.replace(/\/$/, '')}/` : fileURLToPath(new URL('../../../evidence/g12/', import.meta.url))
 mkdirSync(OUT, { recursive: true })

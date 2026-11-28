@@ -59,7 +59,7 @@ export interface SessionNotes {
   session: { session_id: string; talk_id: string; state: 'live' | 'ended'; started_at: string; ended_at: string | null }
   notes: Array<{ note_id: string; sender: string; text: string; revision: number; state: string; created_at: string; revisions: Array<{ revision: number; text: string }> }>
 }
-export interface Health { ok: boolean; bot: string; polling: string; apps: number; telegram: string; assistant: 'connected' | 'offline' | 'off' }
+export interface Health { ok: boolean; bot: string; polling: string; apps: number; telegram: string; assistant: 'connected' | 'offline' | 'off'; assistant_simulated?: boolean | null }
 
 export class PhoneApi {
   constructor(

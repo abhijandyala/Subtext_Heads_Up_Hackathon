@@ -12,26 +12,29 @@ npm run sim-test   # G18: everything below, unattended, in its own simulator →
 npm run demo       # G21: record the 45 s section demo → ../evidence/g21/demo.mp4 (needs python3 + Pillow, ffmpeg)
 ```
 `sim-test` needs only `npm run dev` (it starts Vite itself if it isn't running). It runs its own fake
-gateway (:8797) and simulator (automation :9899), so it doesn't disturb a dev setup on :8787/:9898.
+gateway (:8797) and simulator (automation :9899), so it doesn't disturb a dev setup on :8786/:8787/:9898.
 It runs the gesture audit, every scenario with a screenshot after every step, and the lifecycle
 check. Then it runs section 2's **Telegram notes** stage (`notes-e2e`, below) in a second simulator
 (automation :9900, gateway :8798) into `evidence/sim-test/telegram-notes/`. Last, it writes
 `evidence/sim-test/README.md` (with no absolute paths) and exits non-zero on any failure. It takes
 about 3 minutes.
-### Fake gateway (stand-in for Adhvik's service)
+### Fake gateway (the simulated stand-in for the speech service)
+The real speech service (`../speech-service`, `npm start`) is on **:8787**, the app's default. The fake
+gateway moved to **:8786** on Nov 28, so both can run at once. Point the app at it with
+`?gateway=ws://localhost:8786/session` (or `VITE_GATEWAY_URL`).
 ```
-npm run gateway -- --sim http://127.0.0.1:9898   # ws://localhost:8787/session; --sim lets scenarios tap the simulator
+npm run gateway -- --sim http://127.0.0.1:9898   # ws://localhost:8786/session; --sim lets scenarios tap the simulator
 npm run replay -- 1                               # play scenario 1 into the app's open session now
 npm run replay -- --default 3                     # auto-play scenario 3 whenever a session starts
 npm run replay -- --list
 npm run replay -- --dev start                     # remote-control the app: start | start_phone | end |
                                                   #   mic_fault_on | mic_fault_off | mic_hard_stop | mic_restart | stats |
                                                   #   reload | sim_fg_exit | sim_fg_enter
-curl -X POST 'localhost:8787/outage?ms=4000'      # drop the app's socket and refuse connections (G17)
-curl localhost:8787/status                        # sessions, audio stats, gaps, length check
+curl -X POST 'localhost:8786/outage?ms=4000'      # drop the app's socket and refuse connections (G17)
+curl localhost:8786/status                        # sessions, audio stats, gaps, length check
 ```
-Other flags: `--scenario N` (auto-play), `--speed 2`, `--port`. The app connects to
-`VITE_GATEWAY_URL` (default `ws://localhost:8787/session`). Session audio is written to
+Other flags: `--scenario N` (auto-play), `--speed 2`, `--port`. The app connects to `?gateway=`, else
+`VITE_GATEWAY_URL`, else `ws://localhost:8787/session` (the real speech service). Session audio is written to
 `tools/fake-gateway/out/<session>.wav` on End.
 
 Scenarios live in `tools/fake-gateway/scenarios/NN-name.jsonl`. Each line has a `t_ms` (from session

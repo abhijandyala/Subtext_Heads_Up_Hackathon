@@ -47,6 +47,8 @@ export interface Health {
   card_edits_queued: number
   /** Section 3: Adhvik's prep endpoint ('off' when none is configured). */
   assistant: AssistantState
+  /** true: the stand-in (fake gateway); false: a real assistant; null: not known yet. */
+  assistant_simulated: boolean | null
   error: string | null
 }
 
@@ -174,6 +176,7 @@ export async function startService(
       telegram: poller.state === 'retrying' || cardUpdater.offline ? 'offline' : 'ok',
       card_edits_queued: cardUpdater.queued,
       assistant: prepLink.state,
+      assistant_simulated: prepLink.state === 'connected' ? prepLink.simulated : null,
       error: poller.lastError,
     })
     const prepLink = new PrepLink(config.prepUrl ?? null, db, log)

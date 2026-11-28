@@ -181,6 +181,9 @@ export class PrepLink {
     if (this.send(correctionConfirmed(c))) this.store.markCorrectionSent(c.correction_id)
   }
 
+  /** Whether the connected assistant is the simulated stand-in (null until it has sent a result). */
+  simulated: boolean | null = null
+
   private send(m: Msg): boolean {
     if (this.ws?.readyState !== WebSocket.OPEN) return false // sent on the next connect's replay
     this.ws.send(JSON.stringify(m))
@@ -194,6 +197,7 @@ export class PrepLink {
     ws.on('open', () => {
       this.backoff = 250
       this.state = 'connected'
+      this.simulated = null // learned from the first result on this connection
       this.log(`[prep] connected to the assistant`)
       for (const t of this.store.listTalks()) {
         for (const m of talkState(this.store, t.talk_id)) {
@@ -225,6 +229,7 @@ export class PrepLink {
     if (!id || this.seen.has(id)) return
     this.seen.add(id)
     if (this.seen.size > 5000) this.seen = new Set([...this.seen].slice(-2500))
+    if (m.type === 'prep_result' || m.type === 'conflicts' || m.type === 'session_review') this.simulated = m.simulated === true
     if (m.type === 'prep_result' || m.type === 'conflicts') {
       const why = acceptResult(this.store, m)
       this.log(why ? `[prep] ${m.type} for ${String(m.talk_id)} dropped: ${why}` : `[prep] ${m.type} for ${String(m.talk_id)} stored`)

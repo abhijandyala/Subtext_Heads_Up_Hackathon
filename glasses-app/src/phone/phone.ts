@@ -60,7 +60,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         'div',
         { class: 'ph-pills' },
         !api ? pill('not set up', 'off') : !health ? pill('laptop offline', 'warn') : pill('laptop', 'ok'),
-        health && (health.assistant === 'connected' ? pill('assistant', 'ok') : health.assistant === 'offline' ? pill('assistant offline', 'warn') : pill('no assistant', 'off')),
+        health && (health.assistant === 'connected' ? (health.assistant_simulated ? pill('assistant (simulated)', 'warn') : pill('assistant', 'ok')) : health.assistant === 'offline' ? pill('assistant offline', 'warn') : pill('no assistant', 'off')),
       ),
     )
   }

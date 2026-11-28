@@ -160,7 +160,8 @@ goes backwards. Adhvik can use the same file as a replay fixture.
 
 ## 8b. Prep link and proposed additions (section 3, added Nov 27)
 **How prep travels now.** Our notes-service (it owns talks and material) opens **one WebSocket to your
-prep endpoint**. By default that's `ws://localhost:8787/prep`, set with `NOTES_PREP_URL`.
+prep endpoint**. By default that's `ws://localhost:8787/prep` (the speech service), set with `NOTES_PREP_URL`. The
+fake gateway's stand-in is on `ws://localhost:8786/prep`.
 - **It sends:** `talk_upsert`, `source_upsert`, `source_remove` and `correction_confirmed`.
 - **You send back:** `prep_result`, `conflicts` and `session_review`.
 - **On every (re)connect it replays each talk's full state** with stable `msg_id`s:

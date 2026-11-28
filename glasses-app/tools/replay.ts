@@ -3,7 +3,7 @@
 // npm run replay -- --list
 // npm run replay -- --status
 // npm run replay -- --dev <start|end|mic_fault_on|mic_fault_off|mic_restart|stats>   (dev remote control)
-const base = process.env.GATEWAY_HTTP ?? 'http://localhost:8787'
+const base = process.env.GATEWAY_HTTP ?? 'http://localhost:8786'
 const args = process.argv.slice(2)
 
 async function call(method: string, path: string) {

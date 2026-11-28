@@ -119,11 +119,13 @@ describe('P1 talk store and prep relay', () => {
     await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'deck', name: 'Deck', format: 'pdf', units: DECK })
     await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'script', name: 'Script', format: 'text', units: [{ ref: 'para 6', kind: 'paragraph', text: '30 paying customers this month', readable: true }] })
     expect((await call(r, 'GET', '/talks/talk-1/prep')).json).toMatchObject({ pending: true, prep: null, assistant: 'connected' })
+    expect(r.svc.health().assistant_simulated).toBe(null) // not known until it answers
     const basis = await basisOf(r)
     prep.send({ type: 'prep_result', talk_id: 'talk-1', basis, sections: [{ section_id: 's1', title: 'Customers', points: [] }], unreadable: [], simulated: true })
     await new Promise(res => setTimeout(res, 150))
     let view = (await call(r, 'GET', '/talks/talk-1/prep')).json!
     expect(view).toMatchObject({ pending: false, simulated: true, prep: { sections: [{ title: 'Customers' }] } })
+    expect(r.svc.health().assistant_simulated).toBe(true) // the phone header says "assistant (simulated)"
 
     // Replacing the deck retires that result; a late reply about the old revision is dropped.
     await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'deck', name: 'Deck', format: 'pdf', units: DECK.slice(1) })
@@ -131,6 +133,7 @@ describe('P1 talk store and prep relay', () => {
     prep.send({ type: 'prep_result', talk_id: 'talk-1', basis, sections: [], unreadable: [] })
     await new Promise(res => setTimeout(res, 150))
     expect(r.logs.some(l => /prep_result for talk-1 dropped: based on old or removed material/.test(l))).toBe(true)
+    expect(r.svc.health().assistant_simulated).toBe(false) // a real assistant doesn't mark its results
     expect((await call(r, 'GET', '/talks/talk-1/prep')).json).toMatchObject({ prep: null })
 
     // Removing the script: a result that still cites it is never shown.

@@ -1,8 +1,9 @@
 // Section 3: a throwaway backend for trying the phone screens without touching
 // your real bot's database. Its own notes-service (fake Telegram, temp
-// database, port 8796) relays prep to the fake gateway you already run
-// (`npm run gateway`, ws://localhost:8787/prep), with the sample deck and
-// script already added to the demo talk.
+// database, port 8796) relays prep to ws://localhost:8787/prep: the real
+// speech service (`npm start` in speech-service/). For the simulated stand-in
+// instead: SANDBOX_PREP_URL=ws://localhost:8786/prep with `npm run gateway`.
+// The sample deck and script are already added to the demo talk.
 //   npm run phone-sandbox     → prints a setup link for this laptop's browser or simulator
 // Ctrl+C deletes the sandbox. Open `npm run phone-setup -- --local` (notes-service) afterwards to go back.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'

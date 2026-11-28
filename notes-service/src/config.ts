@@ -33,7 +33,8 @@ export interface Config {
   /**
    * Section 3: Adhvik's prep endpoint (WebSocket). Prep is relayed there and
    * results come back. Unset = no relay. From the environment it defaults to
-   * the fake gateway's `ws://localhost:8787/prep`; NOTES_PREP_URL=off disables it.
+   * the speech service's `ws://localhost:8787/prep` (the fake gateway's stand-in is on 8786);
+   * NOTES_PREP_URL=off disables it.
    */
   prepUrl?: string
 }

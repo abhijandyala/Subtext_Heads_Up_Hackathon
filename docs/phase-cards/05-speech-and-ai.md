@@ -65,7 +65,13 @@ S7 is written alongside.
 
 ---
 
-### S0 ★ · Merge, run, keys
+### S0 ★ · Merge, run, keys · ✓ done Nov 28
+**Result:** merged; the fake gateway is on 8786; keys are in `speech-service/.env` (`check-ai` passed: 6
+points in 11.5 s, "two days in" matched "48 hours" in 1.5 s; Deepgram accepted the key). The real
+service answered the dev bot's prep link: the demo talk's outline has 5 sections and the 13 vs 30
+conflict, and the phone shows it with the **assistant** pill and no SIMULATED banner. The secret scan now
+also catches OpenAI, Anthropic and Deepgram keys. Tests: 115 + 253 + 38 pass.
+
 **Goal:** Adhvik's service runs from this branch next to everything else, and judges can start it.
 
 **Build**

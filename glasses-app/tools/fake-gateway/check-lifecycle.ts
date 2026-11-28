@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const GW = process.env.GATEWAY_HTTP ?? 'http://localhost:8787'
+const GW = process.env.GATEWAY_HTTP ?? 'http://localhost:8786'
 const SIM = process.env.SIM_URL ?? 'http://127.0.0.1:9898'
 const OUT = process.env.EVIDENCE_DIR ? `${process.env.EVIDENCE_DIR.replace(/\/$/, '')}/` : fileURLToPath(new URL('../../../evidence/g16/', import.meta.url))
 mkdirSync(OUT, { recursive: true })
