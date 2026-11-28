@@ -2,7 +2,7 @@
 // with its tabs (Material · What AI knows · Conflicts · Team), Live and
 // Review placeholders, and the WebView probe. Later cards fill the tabs in.
 // Routing is the URL hash, so Back works and nothing reloads the glasses page.
-import { ApiError, PhoneApi } from './api'
+import { ApiError, PhoneApi, type PrepView, type Talk } from './api'
 import { acceptableService, acceptableToken, fromSetupLink, loadConnection, saveConnection, type Connection, type KeyValue } from './connection'
 import { h, render } from './dom'
 import { addSample, materialTab, pasteScreen, SAMPLES, sourceScreen, type MaterialContext, type SampleKind } from './material'
@@ -10,6 +10,7 @@ import { beforeStartScreen, liveScreen, startTalk, type LiveContext, type Sessio
 import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContext } from './prep-screens'
 import { reviewScreen } from './review'
 import { teamTab } from './team'
+import { setupSteps } from './setup-steps'
 
 export type { LiveStatus } from './live'
 import { automaticChecks, environment, type Check } from './probe'
@@ -155,31 +156,41 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   // ── talks ──────────────────────────────────────────────────────────────────
   async function talksScreen() {
     const talks = await api!.talks()
+    const preps = await Promise.all(talks.map(t => api!.prep(t.talk_id).catch(() => null)))
     render(
       main,
       noticeCard(),
       h('h1', null, 'Your talks'),
       opts.session?.running() && h('a', { class: 'ph-card ph-row ph-link', href: '#/live' }, h('strong', null, 'A talk is running.'), h('span', null, 'Live ›')),
       talks.length
-        ? h(
-            'ul',
-            { class: 'ph-list' },
-            talks.map(t =>
-              h(
-                'li',
-                null,
-                h(
-                  'a',
-                  { class: 'ph-card ph-link', href: `#/talk/${encodeURIComponent(t.talk_id)}` },
-                  h('strong', null, t.title),
-                  h('span', { class: 'ph-muted' }, `${t.presenters.length} presenter${t.presenters.length === 1 ? '' : 's'} · ${t.sources ?? 0} source${t.sources === 1 ? '' : 's'}${t.time_limit_s ? ` · ${Math.round(t.time_limit_s / 60)} min` : ''}`),
-                  t.talk_id === opts.glassesTalkId && h('span', { class: 'ph-pill ok' }, 'on the glasses'),
-                ),
-              ),
-            ),
-          )
+        ? h('ul', { class: 'ph-list' }, talks.map((t, i) => h('li', null, talkCard(t, preps[i]))))
         : h('div', { class: 'ph-card' }, 'No talks yet.'),
       opts.dev ? h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')) : h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Past talks')),
+    )
+  }
+
+  /** A talk on the home screen: its setup steps, each a link, and one button for the next one. */
+  function talkCard(t: Talk, p: PrepView | null) {
+    const path = `#/talk/${encodeURIComponent(t.talk_id)}`
+    const steps = setupSteps(t, p, t.talk_id === opts.glassesTalkId)
+    const next = steps.find(s => s.state !== 'done' && s.state !== 'optional')
+    return h(
+      'section',
+      { class: 'ph-card ph-talk' },
+      h('a', { class: 'ph-row ph-link ph-talk-head', href: `${path}/material` }, h('strong', null, t.title), t.talk_id === opts.glassesTalkId && h('span', { class: 'ph-pill ok' }, 'on the glasses')),
+      h(
+        'ol',
+        { class: 'ph-steps' },
+        steps.map((s, i) =>
+          h(
+            'li',
+            { class: `ph-step ${s.state}${s === next ? ' next' : ''}` },
+            h('span', { class: 'ph-step-n', 'aria-hidden': 'true' }, s.state === 'done' ? '✓' : String(i + 1)),
+            h('a', { href: s.href }, h('span', null, s.label), h('span', { class: 'ph-muted' }, s.detail)),
+          ),
+        ),
+      ),
+      next && h('button', { class: 'primary ph-wide', onclick: () => go(next.href) }, next.cta),
     )
   }
 
@@ -204,7 +215,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         h('a', { href: `#/talk/${encodeURIComponent(talkId)}/${id}`, class: id === tab ? 'on' : '' }, label, id === 'conflicts' && prep.unresolved ? h('span', { class: 'ph-badge' }, String(prep.unresolved)) : null),
       ),
     )
-    const body = h('div')
+    const body = h('div', { class: 'ph-tabbody' })
     render(main, h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'), h('h1', null, talk.title), tabs, prep.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED · the assistant’s side is a stand-in until Adhvik’s service is connected'), body)
     const here = location.hash
     const pc: PrepContext = { api: api!, talk, prep, sources, go, glasses, refresh: () => void (location.hash === here && route()) }
@@ -362,6 +373,19 @@ function injectStyles() {
     .ph-qr { width: 200px; height: 200px; background: #fff; border-radius: 8px; padding: 8px; }
     .ph-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .ph-table td { border-top: 1px solid #3a3a3a; padding: 6px 4px; vertical-align: top; }
+    .ph-tabbody { display: grid; gap: 12px; }
+    .ph-talk { gap: 10px; }
+    .ph-talk-head strong { font-size: 17px; color: #86efac; }
+    .ph-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+    .ph-step { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; padding: 6px 0; }
+    .ph-step a { display: grid; gap: 1px; text-decoration: none; color: #e5e5e5 !important; font-size: 15px; }
+    .ph-step .ph-muted { font-size: 12px; }
+    .ph-step-n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: #3a3a3a; color: #bbb; }
+    .ph-step.done .ph-step-n { background: #16351f; color: #86efac; }
+    .ph-step.done a > span:first-child { color: #bdbdbd; }
+    .ph-step.waiting .ph-step-n { background: #3b2f12; color: #fcd34d; }
+    .ph-step.next .ph-step-n { background: #4ade80; color: #10240f; }
+    .ph-step.next a > span:first-child { font-weight: 600; }
     .ph-res.yes { color: #86efac; } .ph-res.no { color: #fca5a5; } .ph-res.unknown { color: #9a9a9a; }
     code { background: #333; border-radius: 4px; padding: 0 4px; }
   `
