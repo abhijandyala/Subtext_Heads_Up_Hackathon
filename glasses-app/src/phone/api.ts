@@ -104,7 +104,7 @@ export class PhoneApi {
   sources = (id: string) => this.call<SourceSummary[]>('GET', `/talks/${encodeURIComponent(id)}/sources`)
   source = (id: string, sid: string) => this.call<SourceDetail>('GET', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`)
   /** A new source, or a new revision when `source_id` is an existing one. */
-  putSource = (id: string, body: { source_id?: string; name: string; format: 'pdf' | 'text'; units: SourceUnit[] }) =>
+  putSource = (id: string, body: { source_id?: string; name: string; format: 'pdf' | 'text' | 'pptx' | 'docx'; units: SourceUnit[] }) =>
     this.call<{ source_id: string; revision: number; units: number }>('POST', `/talks/${encodeURIComponent(id)}/sources`, body)
   renameSource = (id: string, sid: string, name: string) => this.call<unknown>('PATCH', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`, { name })
   removeSource = (id: string, sid: string) => this.call<null>('DELETE', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`)

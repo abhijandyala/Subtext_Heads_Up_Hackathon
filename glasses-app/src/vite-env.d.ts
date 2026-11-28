@@ -7,3 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_NOTES_URL?: string
   readonly VITE_NOTES_TOKEN?: string
 }
+
+/** mammoth's prebuilt browser bundle (P3: Word files on the phone). */
+declare module 'mammoth/mammoth.browser.js'

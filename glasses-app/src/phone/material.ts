@@ -5,6 +5,7 @@
 import { ApiError, type PhoneApi, type SourceDetail, type SourceSummary, type SourceUnit } from './api'
 import { h, render } from './dom'
 import { ExtractError, nameFromFile, pasteToUnits, unitStatus, type Unit } from './extract'
+import { docxToUnits, formatOf, pptxToUnits, type DocxLib, type ZipLib } from './office'
 
 export interface MaterialContext {
   api: PhoneApi
@@ -15,9 +16,10 @@ export interface MaterialContext {
 const talkPath = (c: MaterialContext) => `#/talk/${encodeURIComponent(c.talkId)}`
 const FORMATS: Array<[string, string, 'yes' | 'soon' | 'no']> = [
   ['PDF with text (deck, notes, brief)', 'read page by page', 'yes'],
+  ['PowerPoint (.pptx)', 'slide by slide; speaker notes kept as your notes', 'yes'],
+  ['Word (.docx)', 'read paragraph by paragraph', 'yes'],
   ['Pasted text (script, bullet points)', 'read paragraph by paragraph', 'yes'],
-  ['PowerPoint speaker notes, Word', 'next', 'soon'],
-  ['Pages that are only pictures', 'can’t be read: paste their text', 'no'],
+  ['Pages that are only pictures', 'can’t be read: type their text on the page', 'no'],
 ]
 
 /** One line saying what was read, e.g. "7 slides: 5 with text, 1 image only, 1 empty". */
@@ -34,14 +36,14 @@ export function summary(units: Unit[]): string {
 export async function materialTab(body: HTMLElement, c: MaterialContext, flash: string | null) {
   const sources = await c.api.sources(c.talkId)
   const status = h('p', { class: 'ph-muted', role: 'status' }, flash ?? '')
-  const pick = pdfPicker(c, null, status)
+  const pick = filePicker(c, null, status)
   render(
     body,
     h(
       'section',
       { class: 'ph-card' },
       h('h2', null, 'Add material'),
-      h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => pick.open() }, 'Upload a PDF'), h('button', { onclick: () => c.go(`${talkPath(c)}/paste`) }, 'Paste text'), pick.input),
+      h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => pick.open() }, 'Upload a file'), h('button', { onclick: () => c.go(`${talkPath(c)}/paste`) }, 'Paste text'), pick.input),
       h('button', { class: 'ph-linkish', onclick: () => c.go(`${talkPath(c)}/paste/note`) }, '+ Add a note in my own words'),
       status,
       h(
@@ -50,7 +52,19 @@ export async function materialTab(body: HTMLElement, c: MaterialContext, flash: 
         h('summary', { class: 'ph-muted' }, 'What can I add?'),
         h('table', { class: 'ph-table' }, h('tbody', null, FORMATS.map(([what, how, ok]) => h('tr', null, h('td', null, what), h('td', { class: `ph-res ${ok === 'yes' ? 'yes' : ok === 'no' ? 'no' : 'unknown'}` }, ok === 'yes' ? 'yes' : ok), h('td', { class: 'ph-muted' }, how))))),
       ),
-      h('p', { class: 'ph-muted' }, 'No material handy? Try the ', h('a', { href: `${talkPath(c)}/add/sample-deck` }, 'sample deck'), ' and ', h('a', { href: `${talkPath(c)}/add/sample-script` }, 'sample script'), '.'),
+      h(
+        'p',
+        { class: 'ph-muted' },
+        'No material handy? Try the ',
+        h('a', { href: `${talkPath(c)}/add/sample-deck` }, 'sample deck'),
+        ' and ',
+        h('a', { href: `${talkPath(c)}/add/sample-script` }, 'sample script'),
+        ' (or the same as a ',
+        h('a', { href: `${talkPath(c)}/add/sample-pptx` }, 'PowerPoint'),
+        ' with speaker notes and a ',
+        h('a', { href: `${talkPath(c)}/add/sample-docx` }, 'Word file'),
+        ').',
+      ),
     ),
     sources.length ? h('ul', { class: 'ph-list' }, sources.map(s => sourceCard(c, s))) : h('div', { class: 'ph-card ph-muted' }, 'No material yet. Add a deck or paste your script.'),
   )
@@ -71,16 +85,39 @@ function sourceCard(c: MaterialContext, s: SourceSummary) {
 }
 
 /** A hidden file input that reads a PDF and saves it (new source, or a new revision of `replace`). */
-function pdfPicker(c: MaterialContext, replace: SourceDetail | null, status: HTMLElement) {
-  const input = h('input', { type: 'file', accept: '.pdf,application/pdf', class: 'ph-hidden' })
+/** PDF, PowerPoint or Word (P2, P3). A replacement keeps its source's format. */
+function filePicker(c: MaterialContext, replace: SourceDetail | null, status: HTMLElement) {
+  const accept = replace && replace.format !== 'pdf' ? `.${replace.format}` : '.pdf,application/pdf,.pptx,.docx'
+  const input = h('input', { type: 'file', accept, class: 'ph-hidden' })
   input.addEventListener('change', async () => {
     const file = input.files?.[0]
     input.value = ''
     if (!file) return
-    if (file.size > 30 * 1024 * 1024) return void (status.textContent = 'That PDF is over 30 MB. Try exporting it smaller.')
-    await savePdf(c, await file.arrayBuffer(), replace?.name ?? nameFromFile(file.name), replace?.source_id ?? null, status)
+    if (file.size > 30 * 1024 * 1024) return void (status.textContent = 'That file is over 30 MB. Try exporting it smaller.')
+    const format = formatOf(file.name) ?? (file.type === 'application/pdf' ? 'pdf' : null)
+    if (!format) return void (status.textContent = 'Pick a PDF, a PowerPoint (.pptx) or a Word (.docx) file, or paste the text.')
+    if (replace && format !== replace.format) return void (status.textContent = `This is a ${replace.format.toUpperCase()} source: pick a .${replace.format} file to replace it.`)
+    const name = replace?.name ?? nameFromFile(file.name)
+    const data = await file.arrayBuffer()
+    if (format === 'pdf') await savePdf(c, data, name, replace?.source_id ?? null, status)
+    else await saveOffice(c, format, data, name, replace?.source_id ?? null, status)
   })
   return { input, open: () => input.click() }
+}
+
+async function saveOffice(c: MaterialContext, format: 'pptx' | 'docx', data: ArrayBuffer, name: string, replaceId: string | null, status: HTMLElement) {
+  status.textContent = `Opening the ${format === 'pptx' ? 'PowerPoint' : 'Word'} file…`
+  try {
+    const units =
+      format === 'pptx'
+        ? await pptxToUnits(data, ((await import('jszip')) as unknown as { default: ZipLib }).default)
+        : await docxToUnits(data, ((await import('mammoth/mammoth.browser.js')) as unknown as { default: DocxLib }).default)
+    status.textContent = 'Saving…'
+    const saved = await c.api.putSource(c.talkId, { ...(replaceId ? { source_id: replaceId } : {}), name, format, units })
+    c.go(`${talkPath(c)}/source/${encodeURIComponent(saved.source_id)}?read=${encodeURIComponent(summary(units))}`)
+  } catch (err) {
+    status.textContent = err instanceof ExtractError || err instanceof ApiError ? err.message : 'That file couldn’t be read.'
+  }
 }
 
 async function savePdf(c: MaterialContext, data: ArrayBuffer, name: string, replaceId: string | null, status: HTMLElement) {
@@ -150,6 +187,44 @@ export async function pasteScreen(main: HTMLElement, c: MaterialContext, mode: '
 }
 
 /** One source: every unit as it was read; rename, replace, remove. */
+/** P3: a page that is only a picture can be filled in by typing (or pasting) its words. Saving makes a
+ *  new version of the source with that page readable; the file itself isn't touched. */
+function typeIn(c: MaterialContext, s: SourceDetail, u: SourceUnit, status: HTMLElement) {
+  const box = h('div', { class: 'ph-grid' })
+  const closed = () =>
+    render(
+      box,
+      h('p', { class: 'ph-muted ph-flat' }, 'This page is a picture, so its words aren’t used.'),
+      h('button', { class: 'ph-linkish', onclick: open }, 'Type this page’s text'),
+    )
+  function open() {
+    const text = h('textarea', { rows: 4, placeholder: 'What the page says, e.g. “Revenue doubled each quarter.”', 'aria-label': `Text of ${u.ref}` })
+    render(
+      box,
+      text,
+      h(
+        'div',
+        { class: 'ph-row ph-start' },
+        h('button', { class: 'primary', onclick: async () => {
+          const value = text.value.trim()
+          if (!value) return
+          try {
+            const units = s.units.map(x => (x.ref === u.ref ? { ...x, text: value.slice(0, 20_000), readable: true } : x))
+            await c.api.putSource(c.talkId, { source_id: s.source_id, name: s.name, format: s.format as 'pdf' | 'text' | 'pptx' | 'docx', units })
+            c.go(`${talkPath(c)}/source/${encodeURIComponent(s.source_id)}?read=${encodeURIComponent(`${u.ref} typed in · version ${s.revision + 1}`)}&at=${encodeURIComponent(u.ref)}`)
+          } catch (err) {
+            status.textContent = err instanceof ApiError ? err.message : 'Couldn’t save it.'
+          }
+        } }, 'Save as a new version'),
+        h('button', { onclick: closed }, 'Cancel'),
+      ),
+    )
+    text.focus()
+  }
+  closed()
+  return box
+}
+
 export async function sourceScreen(main: HTMLElement, c: MaterialContext, sourceId: string, flash: string | null, at: string | null = null) {
   let s: SourceDetail
   try {
@@ -160,7 +235,7 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
   }
   // `flash` is set right after saving (the summary itself is in the line above).
   const status = h('p', { class: 'ph-ok', role: 'status' }, flash ? 'Saved.' : '')
-  const pick = pdfPicker(c, s, status)
+  const pick = filePicker(c, s, status)
   const name = h('input', { value: s.name, maxLength: 120, 'aria-label': 'Name' })
   let removeArmed = false
   const remove = h('button', { class: 'danger' }, 'Remove')
@@ -189,7 +264,9 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
     h(
       'div',
       { class: 'ph-row ph-start' },
-      s.format === 'pdf' ? h('button', { onclick: () => pick.open() }, 'Replace with a new PDF') : h('button', { onclick: () => c.go(`${talkPath(c)}/paste/replace/${encodeURIComponent(s.source_id)}`) }, 'Edit as a new version'),
+      s.format === 'pdf' || s.format === 'pptx' || s.format === 'docx'
+        ? h('button', { onclick: () => pick.open() }, `Replace with a new ${s.format === 'pdf' ? 'PDF' : s.format === 'pptx' ? 'PowerPoint' : 'Word file'}`)
+        : h('button', { onclick: () => c.go(`${talkPath(c)}/paste/replace/${encodeURIComponent(s.source_id)}`) }, 'Edit as a new version'),
       remove,
       pick.input,
     ),
@@ -202,7 +279,7 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
           'li',
           { class: `ph-card ph-unit ${st}`, 'data-ref': u.ref },
           h('div', { class: 'ph-row' }, h('strong', null, u.ref), st === 'image_only' ? h('span', { class: 'ph-pill warn' }, 'image only · can’t read') : st === 'empty' ? h('span', { class: 'ph-pill' }, 'empty') : u.kind === 'speaker_notes' ? h('span', { class: 'ph-pill' }, 'your notes') : null),
-          st === 'text' ? h('p', { class: 'ph-unit-text' }, u.text) : st === 'image_only' ? h('p', { class: 'ph-muted' }, 'This page is a picture. Its words aren’t used. Paste them as a note if they matter.') : null,
+          st === 'text' ? h('p', { class: 'ph-unit-text' }, u.text) : st === 'image_only' ? typeIn(c, s, u, status) : null,
         )
       }),
     ),
@@ -217,12 +294,21 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
 }
 
 /** The sample deck or script (public/fixtures), through the same path as a picked file. */
-export async function addSample(main: HTMLElement, c: MaterialContext, which: 'sample-deck' | 'sample-script', replaceId: string | null) {
+export type SampleKind = 'sample-deck' | 'sample-script' | 'sample-pptx' | 'sample-docx'
+export const SAMPLES: SampleKind[] = ['sample-deck', 'sample-script', 'sample-pptx', 'sample-docx']
+const SAMPLE_TITLE: Record<SampleKind, string> = { 'sample-deck': 'Sample deck', 'sample-script': 'Sample script', 'sample-pptx': 'Sample PowerPoint', 'sample-docx': 'Sample Word file' }
+
+export async function addSample(main: HTMLElement, c: MaterialContext, which: SampleKind, replaceId: string | null) {
   const status = h('p', { class: 'ph-muted', role: 'status' }, 'Loading the sample…')
-  render(main, h('a', { href: `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Material'), h('h1', null, which === 'sample-deck' ? 'Sample deck' : 'Sample script'), h('p', { class: 'ph-muted' }, 'Synthetic material for trying the app.'), status)
+  render(main, h('a', { href: `${talkPath(c)}/material`, class: 'ph-back' }, '‹ Material'), h('h1', null, SAMPLE_TITLE[which]), h('p', { class: 'ph-muted' }, 'Synthetic material for trying the app.'), status)
   const base = import.meta.env.BASE_URL ?? '/'
   try {
-    if (which === 'sample-deck') {
+    if (which === 'sample-pptx' || which === 'sample-docx') {
+      // P3: the same deck as PowerPoint (with speaker notes), and the script as Word.
+      const res = await fetch(`${base}fixtures/${which === 'sample-pptx' ? 'pitch-deck.pptx' : 'script.docx'}`)
+      if (!res.ok) throw new Error()
+      await saveOffice(c, which === 'sample-pptx' ? 'pptx' : 'docx', await res.arrayBuffer(), which === 'sample-pptx' ? 'Sample pitch deck (PowerPoint)' : 'Sample script (Word)', replaceId, status)
+    } else if (which === 'sample-deck') {
       const res = await fetch(`${base}fixtures/pitch-deck.pdf`)
       if (!res.ok) throw new Error()
       await savePdf(c, await res.arrayBuffer(), 'Sample pitch deck', replaceId, status)

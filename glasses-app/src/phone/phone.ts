@@ -5,7 +5,7 @@
 import { ApiError, PhoneApi } from './api'
 import { acceptableService, acceptableToken, fromSetupLink, loadConnection, saveConnection, type Connection, type KeyValue } from './connection'
 import { h, render } from './dom'
-import { addSample, materialTab, pasteScreen, sourceScreen, type MaterialContext } from './material'
+import { addSample, materialTab, pasteScreen, SAMPLES, sourceScreen, type MaterialContext, type SampleKind } from './material'
 import { beforeStartScreen, liveScreen, startTalk, type LiveContext, type SessionControl } from './live'
 import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContext } from './prep-screens'
 import { reviewScreen } from './review'
@@ -82,7 +82,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         const c = ctx(parts[1])
         if (parts[2] === 'paste') return await pasteScreen(main, c, parts[3] === 'note' ? 'note' : parts[3] === 'replace' && parts[4] ? { replace: parts[4] } : 'text')
         if (parts[2] === 'source' && parts[3]) return await sourceScreen(main, c, parts[3], q.get('read'), q.get('at'))
-        if (parts[2] === 'add' && (parts[3] === 'sample-deck' || parts[3] === 'sample-script')) return await addSample(main, c, parts[3], parts[4] ?? null)
+        if (parts[2] === 'add' && SAMPLES.includes(parts[3] as SampleKind)) return await addSample(main, c, parts[3] as SampleKind, parts[4] ?? null)
         if (parts[2] === 'before-start') return beforeStartScreen(main, live(), await api!.talk(parts[1]))
         return await talkScreen(parts[1], (TABS.find(t => t[0] === parts[2])?.[0] ?? 'material') as Tab, q.get('flash'))
       }

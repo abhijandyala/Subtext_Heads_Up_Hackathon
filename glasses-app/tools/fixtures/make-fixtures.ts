@@ -1,5 +1,6 @@
 // Section 3 P2: the synthetic sample material (PRD p.23: a synthetic deck in demos).
-//   npx tsx tools/fixtures/make-fixtures.ts   → public/fixtures/pitch-deck.pdf, public/fixtures/script.txt
+//   npx tsx tools/fixtures/make-fixtures.ts   → public/fixtures/pitch-deck.pdf, script.txt, and (P3)
+//                                                pitch-deck.pptx (with speaker notes), script.docx
 // The deck is built to exercise "what was read":
 //   slide 3 says 13 paying customers (the script says 30: a conflict)
 //   slide 4 is the brief's fact: first customer within 48 hours at $30 per month
@@ -8,6 +9,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { crc32, deflateSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
+import JSZip from 'jszip'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
 const OUT = fileURLToPath(new URL('../../public/fixtures/', import.meta.url))
@@ -80,4 +82,43 @@ const SCRIPT = [
   'We are asking for two introductions to schools that run debate clubs.',
 ].join('\n\n')
 writeFileSync(`${OUT}script.txt`, `${SCRIPT}\n`)
-console.log(`wrote ${OUT}pitch-deck.pdf (${SLIDES.length} slides) and ${OUT}script.txt`)
+
+// ── P3: the same deck as PowerPoint, with speaker notes on two slides, and the script as Word ──
+const NOTES: Record<number, string> = { 3: 'Say thirty, not thirteen: the script is newer.', 4: 'Pause after the price.' }
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+const sp = (id: number, ph: string | null, lines: string[]) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Shape ${id}"/><p:cNvSpPr/><p:nvPr>${ph ? `<p:ph type="${ph}"/>` : ''}</p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>${lines.map(l => `<a:p><a:r><a:t>${esc(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`
+const pptx = new JSZip()
+const ctypes: string[] = []
+const rel = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`
+const rels = (body: string[]) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${body.join('')}</Relationships>`
+SLIDES.forEach((s, i) => {
+  const n = i + 1
+  const shapesXml = [s.title ? sp(2, 'title', [s.title]) : '', s.lines ? sp(3, 'body', s.lines) : '', sp(4, 'sldNum', [String(n)])].join('')
+  const pic = s.image ? `<p:pic><p:nvPicPr><p:cNvPr id="5" name="Chart"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill><p:spPr/></p:pic>` : ''
+  pptx.file(`ppt/slides/slide${n}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld ${NS}><p:cSld><p:spTree>${shapesXml}${pic}</p:spTree></p:cSld></p:sld>`)
+  const slideRels = [rel('rIdLayout', 'slideLayout', '../slideLayouts/slideLayout1.xml')]
+  if (s.image) slideRels.push(rel('rIdImg', 'image', '../media/chart.png'))
+  if (NOTES[n]) {
+    slideRels.push(rel('rIdNotes', 'notesSlide', `../notesSlides/notesSlide${n}.xml`))
+    pptx.file(`ppt/notesSlides/notesSlide${n}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notes ${NS}><p:cSld><p:spTree>${sp(2, 'sldImg', [])}${sp(3, 'body', [NOTES[n]])}${sp(4, 'sldNum', [String(n)])}</p:spTree></p:cSld></p:notes>`)
+    ctypes.push(`<Override PartName="/ppt/notesSlides/notesSlide${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`)
+  }
+  pptx.file(`ppt/slides/_rels/slide${n}.xml.rels`, rels(slideRels))
+  ctypes.push(`<Override PartName="/ppt/slides/slide${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`)
+})
+pptx.file('ppt/media/chart.png', chartPng())
+pptx.file('ppt/presentation.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation ${NS}><p:sldIdLst>${SLIDES.map((_, i) => `<p:sldId id="${256 + i}" r:id="rIdS${i + 1}"/>`).join('')}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`)
+pptx.file('ppt/_rels/presentation.xml.rels', rels(SLIDES.map((_, i) => rel(`rIdS${i + 1}`, 'slide', `slides/slide${i + 1}.xml`))))
+pptx.file('_rels/.rels', rels([rel('rId1', 'officeDocument', 'ppt/presentation.xml')]))
+pptx.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>${ctypes.join('')}</Types>`)
+writeFileSync(`${OUT}pitch-deck.pptx`, await pptx.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
+
+const docx = new JSZip()
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+docx.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${SCRIPT.split('\n\n').map(p => `<w:p><w:r><w:t xml:space="preserve">${esc(p)}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`)
+docx.file('_rels/.rels', rels([rel('rId1', 'officeDocument', 'word/document.xml')]))
+docx.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`)
+writeFileSync(`${OUT}script.docx`, await docx.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
+console.log(`wrote ${OUT}pitch-deck.pdf and .pptx (${SLIDES.length} slides), script.txt and .docx`)

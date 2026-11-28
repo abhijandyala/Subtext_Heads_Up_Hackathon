@@ -48,7 +48,8 @@ first if time runs out.
 | P9 Phone stage in `sim-test` | later | most of it exists in `npm run phone-shots` |
 | P10 demo clip | **merged into the final video** | `00-finish-line.md`, card F2 |
 | P11 judge setup from the repo | **moved** | `00-finish-line.md`, card F3 |
-| P3, P8b, P12, P13 | cut unless time is left | |
+| P3 PowerPoint, Word, image-only pages | ✓ Nov 28: `src/phone/office.ts`, `office.test.ts` | |
+| P8b, P12, P13 | cut unless time is left | |
 
 **What changed on Nov 27:** Adhvik handed his half (speech and AI) to Abhi.
 - His `speech-service/` is on branch `adhvik`. It answers this section's prep link unchanged.
@@ -265,7 +266,16 @@ shape.
 - Replace gives revision 2, and Remove clears it everywhere.
 - Screenshots of each go to `evidence/p2/`.
 
-### P3 · PPTX speaker notes, DOCX and image-only pages
+### ✓ P3 · PPTX speaker notes, DOCX and image-only pages
+**Result (Nov 28):**
+- **PowerPoint:** jszip 3.10.2. Slides in presentation order, and speaker notes as `notes N` (only the
+  notes' body: no slide image or number). A slide that is only a picture is unreadable.
+- **Word:** mammoth 1.13.0. Paragraphs, with "Notes:" kept as the speaker's.
+- **Picture-only pages:** "Type this page's text" saves a new version with that page readable.
+- **Samples:** a PowerPoint and a Word file, next to the sample deck and script.
+- Tried in the browser; 3 tests.
+- **OCR was not built.**
+
 **Build**
 - **PPTX** with `jszip`: slide text plus `speaker notes N` units, kept as notes.
 - **DOCX** with `mammoth`: paragraphs.
