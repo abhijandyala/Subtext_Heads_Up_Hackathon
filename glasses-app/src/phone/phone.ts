@@ -223,6 +223,42 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     )
   }
 
+  /** The end of the Team tab: delete the talk and everything kept for it. Two taps, like End. */
+  function deleteCard(t: Talk) {
+    const msg = h('p', { class: 'ph-warn-text', role: 'status' })
+    const btn = h('button', { class: 'danger ph-wide' }, 'Delete this talk')
+    let armed = false
+    btn.addEventListener('click', async () => {
+      if (!armed) {
+        armed = true
+        btn.textContent = `Tap again to delete “${t.title}”`
+        setTimeout(() => ((armed = false), (btn.textContent = 'Delete this talk')), 5000)
+        return
+      }
+      if (opts.session?.running() && t.talk_id === opts.glassesTalkId) return void (msg.textContent = 'This talk is running. End it first.')
+      btn.disabled = true
+      btn.textContent = 'Deleting…'
+      try {
+        await api!.deleteTalk(t.talk_id)
+        notice = `Deleted “${t.title}”.`
+        noticeHash = '#/'
+        go('#/')
+      } catch (err) {
+        btn.disabled = false
+        btn.textContent = 'Delete this talk'
+        msg.textContent = `Couldn’t delete it: ${err instanceof Error ? err.message : String(err)}`
+      }
+    })
+    return h(
+      'section',
+      { class: 'ph-card' },
+      h('h2', null, 'Delete this talk'),
+      h('p', { class: 'ph-muted' }, 'Removes its material, outline, decisions, past sessions with their transcripts and reviews, and teammates’ Telegram links. It can’t be undone.'),
+      btn,
+      msg,
+    )
+  }
+
   /** Switch the glasses to this talk, unless one is running. */
   function useOnGlasses(t: Talk): string | null {
     if (opts.session?.running()) return 'A talk is running. End it first, then switch.'
@@ -264,7 +300,10 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     if (tab === 'material') await materialTab(body, ctx(talk.talk_id), flash)
     else if (tab === 'outline') outlineTab(body, pc)
     else if (tab === 'conflicts') conflictsTab(body, pc, conflictNotices)
-    else await teamTab(body, pc)
+    else {
+      await teamTab(body, pc)
+      body.appendChild(deleteCard(talk))
+    }
     // While the assistant is working on something, look again shortly, unless the speaker is mid-edit.
     if ((tab === 'outline' || tab === 'conflicts') && waiting(prep))
       refreshTimer = setTimeout(() => {

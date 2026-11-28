@@ -529,6 +529,27 @@ export class Store {
     })
   }
 
+  /** Delete a talk and everything kept for it (material, decisions, sessions, notes, reviews, Telegram links).
+   *  Refused while one of its sessions is live. */
+  deleteTalk(talkId: string): 'deleted' | 'live' | 'unknown' {
+    return this.tx(() => {
+      if (!this.getTalk(talkId)) return 'unknown'
+      if (this.one('SELECT 1 AS x FROM sessions WHERE talk_id = ? AND state = ?', talkId, 'live')) return 'live'
+      const sessions = 'SELECT session_id FROM sessions WHERE talk_id = ?'
+      const notes = `SELECT note_id FROM notes WHERE session_id IN (${sessions})`
+      this.run(`DELETE FROM delivery_events WHERE note_id IN (${notes})`, talkId)
+      this.run(`DELETE FROM note_revisions WHERE note_id IN (${notes})`, talkId)
+      this.run(`DELETE FROM notes WHERE session_id IN (${sessions})`, talkId)
+      this.run(`DELETE FROM reviews WHERE session_id IN (${sessions})`, talkId)
+      this.run('DELETE FROM sessions WHERE talk_id = ?', talkId)
+      this.run('DELETE FROM pairings WHERE talk_id = ?', talkId)
+      this.run('DELETE FROM invites WHERE talk_id = ?', talkId)
+      this.run('DELETE FROM source_units WHERE source_id IN (SELECT source_id FROM sources WHERE talk_id = ?)', talkId)
+      for (const t of ['sources', 'corrections', 'prep_inbox', 'app_tokens', 'speaker_invites', 'speaker_links', 'conflict_cards', 'presenters', 'talks']) this.run(`DELETE FROM ${t} WHERE talk_id = ?`, talkId)
+      return 'deleted'
+    })
+  }
+
   // ── glasses-app tokens (T9) ─────────────────────────────────────────────────
   issueAppToken(token: string, talkId: string, ttlMs: number) {
     const at = this.now()

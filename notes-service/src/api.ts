@@ -94,6 +94,21 @@ export function phoneApi(opts: ApiOptions) {
       },
     ],
     ['GET', /^\/talks\/([\w.:-]{1,64})$/, m => (talkOr404(m[1]), [200, talkOut(m[1])])],
+    // Delete a talk from the phone: the assistant forgets its material first, then everything kept for it goes.
+    [
+      'DELETE',
+      /^\/talks\/([\w.:-]{1,64})$/,
+      async m => {
+        talkOr404(m[1])
+        if (store.listSessions(m[1]).some(s => s.state === 'live')) throw new HttpFail(409, 'this talk is running: end it first')
+        if (store.speakerLink(m[1])) await opts.speaker?.unlinkFromPhone(m[1]).catch(() => false)
+        for (const s of store.listSources(m[1])) if (store.removeSource(s.source_id)) opts.prep.sourceChanged(s.source_id)
+        const r = store.deleteTalk(m[1])
+        if (r === 'live') throw new HttpFail(409, 'this talk is running: end it first')
+        log(`[api] talk ${m[1]} deleted`)
+        return [204, null]
+      },
+    ],
     // ── section 3 (P1): the talk list, material, prep, corrections, review ──
     ['GET', /^\/talks$/, () => [200, store.listTalks().map(t => ({ ...talkOut(t.talk_id), sources: store.listSources(t.talk_id).length }))]],
     [

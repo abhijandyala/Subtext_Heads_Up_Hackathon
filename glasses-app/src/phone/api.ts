@@ -101,6 +101,8 @@ export class PhoneApi {
 
   talks = () => this.call<Talk[]>('GET', '/talks')
   talk = (id: string) => this.call<Talk>('GET', `/talks/${encodeURIComponent(id)}`)
+  /** Deletes the talk and everything kept for it (409 while it runs). */
+  deleteTalk = (id: string) => this.call<null>('DELETE', `/talks/${encodeURIComponent(id)}`)
   sources = (id: string) => this.call<SourceSummary[]>('GET', `/talks/${encodeURIComponent(id)}/sources`)
   source = (id: string, sid: string) => this.call<SourceDetail>('GET', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}`)
   /** A new source, or a new revision when `source_id` is an existing one. */

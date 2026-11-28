@@ -118,4 +118,33 @@ describe('phone API', () => {
     expect((body.notes[0].log as Array<{ state: string }>).map(x => x.state)).toEqual(['received', 'delivered', 'received', 'delivered', 'shown'])
     expect((await call(r, 'GET', '/sessions/nope/notes')).status).toBe(404)
   })
+
+  it('deletes a talk and everything kept for it, but not while it runs', async () => {
+    const r = await running({ appToken: undefined })
+    const T = 'talk-del'
+    expect((await call(r, 'PUT', `/talks/${T}`, { title: 'To delete', presenters: [{ presenter_id: 'p-del', name: 'Del', wears_glasses: true }] })).status).toBe(200)
+    expect((await call(r, 'POST', `/talks/${T}/sources`, { name: 'Notes', format: 'text', units: [{ ref: 'para 1', kind: 'paragraph', text: 'Thirty customers.', readable: true }] })).status).toBe(201)
+    const inv = (await (await call(r, 'POST', `/talks/${T}/invites`, { recipient: 'p-del' })).json()) as { token: string }
+    r.tg.text(FRIEND, `/start ${inv.token}`)
+    await r.settle()
+    r.tg.press(FRIEND, r.tg.sent.at(-1)!.message_id, `join:${inv.token}`)
+    await r.settle()
+    const tok = (await (await call(r, 'POST', `/talks/${T}/app-token`)).json()) as { app_token: string }
+    const app = await fakeApp(r.svc.port, { talk_id: T, session_id: 's-del', app_token: tok.app_token })
+    await until('ready', () => app.got.some(m => m.type === 'relay_ready'))
+    r.tg.text(FRIEND, 'Slow down')
+    await r.settle()
+    await until('note', () => r.svc.store.listNotes('s-del').length === 1)
+
+    expect((await call(r, 'DELETE', `/talks/${T}`)).status).toBe(409) // running
+    app.send({ type: 'session_closed', session_id: 's-del' })
+    await until('ended', () => r.svc.store.getSession('s-del')?.state === 'ended')
+    expect((await call(r, 'DELETE', `/talks/${T}`)).status).toBe(204)
+    expect((await call(r, 'GET', `/talks/${T}`)).status).toBe(404)
+    expect((await call(r, 'GET', '/sessions/s-del/notes')).status).toBe(404)
+    expect(((await (await call(r, 'GET', '/talks')).json()) as Array<{ talk_id: string }>).map(t => t.talk_id)).toEqual(['talk-demo'])
+    expect((await call(r, 'DELETE', `/talks/${T}`)).status).toBe(404)
+    // The teammate can join another talk afterwards: their pairing went with it.
+    expect(r.svc.store.listNotes('s-del')).toEqual([])
+  })
 })
