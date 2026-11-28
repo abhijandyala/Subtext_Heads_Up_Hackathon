@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// F0: everything for the demo, one command.   npm run demo:up [-- --no-sim] [-- --offline]
+// F0: everything for the demo, one command.   npm run demo:up [-- --no-sim] [-- --offline] [-- --fresh]
 //   --offline: the offline Telegram even if notes-service/.env has a bot token
+//   --fresh:   a new, empty database (just the default talk) for recording. The old one is kept;
+//              without --fresh the next run goes back to it. Telegram links start over too.
 //   speech-service (:8787)  the assistant: listening, pauses, cues, review (keys optional)
 //   notes-service  (:8790)  talks, material, the phone's API, the Telegram bot
 //                           (no TELEGRAM_BOT_TOKEN? an offline Telegram, and `npm run note -- "…"`)
@@ -17,6 +19,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LOGS = join(ROOT, '.demo-logs')
 const NO_SIM = process.argv.includes('--no-sim')
 const FORCE_OFFLINE = process.argv.includes('--offline')
+const FRESH = process.argv.includes('--fresh')
+const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
 const OFFLINE_TOKEN = '123456789:offline-demo-token'
 const dir = name => join(ROOT, name)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -77,6 +81,9 @@ process.on('SIGTERM', () => (stopAll(), process.exit(0)))
 
 const status = {}
 try {
+  // A fresh database needs fresh services: the speech service would still remember the old talk.
+  if (FRESH && ((await get('http://localhost:8787/health')) || (await get('http://localhost:8790/health'))))
+    throw new Error('--fresh needs the speech service and notes-service stopped first (Ctrl+C where demo:up runs)')
   // 1. The speech service.
   if ((await get('http://localhost:8787/health'))?.json?.ok) status.speech = 'already running'
   else {
@@ -90,11 +97,12 @@ try {
   const envText = existsSync(join(dir('notes-service'), '.env')) ? readFileSync(join(dir('notes-service'), '.env'), 'utf8') : ''
   const realBot = !FORCE_OFFLINE && (/^\s*TELEGRAM_BOT_TOKEN\s*=\s*\S+/m.test(envText) || !!process.env.TELEGRAM_BOT_TOKEN)
   const notesEnv = realBot ? {} : { TELEGRAM_BOT_TOKEN: OFFLINE_TOKEN, TELEGRAM_API_ROOT: 'http://127.0.0.1:8795', NOTES_DB: 'data/offline.db' }
+  if (FRESH) notesEnv.NOTES_DB = `data/demo-${stamp}.db`
   let notes = await get('http://localhost:8790/health')
   if (notes?.json?.bot) status.notes = 'already running'
   else {
     if (!realBot) {
-      if (!(await get('http://127.0.0.1:8795/'))) start('offline-telegram', dir('notes-service'), 'npm', ['run', '-s', 'offline-telegram'], { NOTES_DB: 'data/offline.db' })
+      if (!(await get('http://127.0.0.1:8795/'))) start('offline-telegram', dir('notes-service'), 'npm', ['run', '-s', 'offline-telegram'], { NOTES_DB: notesEnv.NOTES_DB })
       await waitFor('the offline Telegram', async () => !!(await get('http://127.0.0.1:8795/')), 20_000)
     }
     start('notes-service', dir('notes-service'), 'npm', ['run', '-s', 'dev'], notesEnv)
@@ -129,6 +137,7 @@ try {
   say(`  speech-service   http://localhost:8787   ai: ${speech.ai} · stt: ${speech.stt}   (${status.speech})${keys}`)
   say(`  notes-service    http://localhost:8790   ${offline ? `Telegram: OFFLINE (${FORCE_OFFLINE ? '--offline' : 'no TELEGRAM_BOT_TOKEN'}). Send a teammate note: npm run note -- "Mention the clinic pilot"` : `Telegram: ${notes.json.bot}`}   (${status.notes})`)
   say(`  Vite             http://localhost:5173   (${status.vite})`)
+  if (FRESH) say(`  database         notes-service/${notesEnv.NOTES_DB}   (fresh: one empty talk; run without --fresh to go back)`)
   say(`  simulator        ${NO_SIM ? 'not started (--no-sim)' : status.sim}`)
   say('')
   say('Phone screens on this laptop (open in a browser; the page removes the token from the address bar):')

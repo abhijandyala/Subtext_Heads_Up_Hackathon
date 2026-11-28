@@ -71,7 +71,7 @@ async function check(step: string, expect: string, action: () => Promise<unknown
   await action()
   const s = await until(ok, ms)
   const pass = ok(s)
-  const line = (s.text.split('\n').map(l => l.trim()).filter(Boolean).find(l => !/^(Speaking Cues|laptop|assistant( \(simulated\))?|‹ .*)$/.test(l)) ?? '').slice(0, 90)
+  const line = (s.text.split('\n').map(l => l.trim()).filter(Boolean).find(l => !/^(Speaking Cues|Laptop ✓|AI ✓|AI \(simulated\)|‹ .*)$/.test(l)) ?? '').slice(0, 90)
   const refusal = pass ? '' : (s.text.split('\n').find(l => /couldn’t|can’t|isn’t connected/i.test(l)) ?? '').trim().slice(0, 120)
   steps.push({ step, expect, got: `${s.hash || '#/'} · “${line}”${refusal ? ` · says: “${refusal}”` : ''}`, pass, shot: name ? await shot(name) : undefined })
   if (!pass) {
@@ -90,7 +90,7 @@ try {
   await check('Open the talk', 'its Material tab', tap('Speaking cues · pitch'), s => /#\/talk\/talk-demo/.test(s.hash) && s.text.includes('Add material'), 4000)
   await check('Tap “sample deck”', 'the PDF read by pdf.js inside the WebView: 7 slides, one image only, one empty', tap('sample deck'), s => s.text.includes('7 slides: 5 with text, 1 image only, 1 empty'), 15000, 'sample-deck')
   await check('Back, then “sample script”', 'the script saved as paragraphs', async () => (await tap('‹ Material')(), await sleep(1200), await tap('sample script')()), s => /\/source\//.test(s.hash) && s.text.includes('Saved.') && s.text.includes('para 1') && s.text.includes('your notes'), 8000)
-  await check('“What the AI knows”', 'the outline from the (simulated) assistant', async () => (await tap('‹ Material')(), await sleep(1200), await tap('What the AI knows')()), s => /\d+ sections? · \d+ points?/.test(s.text), 15000, 'outline')
+  await check('“What AI knows”', 'the outline from the (simulated) assistant', async () => (await tap('‹ Material')(), await sleep(1200), await tap('What AI knows')()), s => /\d+ sections? · \d+ points?/.test(s.text), 15000, 'outline')
   await check('“Conflicts”', 'the 13 vs 30 conflict, unresolved', tap('Conflicts'), s => s.text.includes('unresolved') && s.text.includes('Use 30'), 6000, 'conflict')
   await check('Tap “Use 30”', 'a read-back before anything is saved', tap('Use 30'), s => /Use 30\b.*in this talk\?/s.test(s.text) && s.text.includes('Confirm'), 4000)
   await check('Tap “Confirm”', 'the decision, with its status', tap('Confirm'), s => s.text.includes('Using 30'), 8000, 'decided')

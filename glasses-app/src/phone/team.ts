@@ -50,7 +50,7 @@ function planCard(c: PrepContext): HTMLElement {
           oninput: (e: Event) => ((p.name = (e.target as HTMLInputElement).value), touch()),
           onchange: () => draw(), // the section pickers show the new name
         }),
-        h('label', { class: 'ph-inline' }, h('input', { type: 'radio', name: 'wearer', checked: p.presenter_id === wearer, onchange: () => ((wearer = p.presenter_id), touch(), draw()) }), 'glasses'),
+        h('label', { class: 'ph-inline' }, h('input', { type: 'radio', name: 'wearer', checked: p.presenter_id === wearer, onchange: () => ((wearer = p.presenter_id), touch(), draw()) }), 'wears glasses'),
         p.isNew && h('button', { class: 'ph-linkish', onclick: () => (people.splice(i, 1), touch(), draw()) }, 'Remove'),
       ),
     )
@@ -285,7 +285,7 @@ async function speakerTelegram(c: PrepContext): Promise<HTMLElement> {
     render(
       box,
       h('h2', null, 'Get conflicts in Telegram'),
-      h('p', { class: 'ph-muted ph-flat' }, 'Settle facts your sources disagree on (13 vs 30) from your own Telegram too. Only your linked account can change them; teammates never can.'),
+      h('p', { class: 'ph-muted ph-flat' }, `Settle facts your sources disagree on from your own Telegram too${c.prep.unresolved ? ` (${c.prep.unresolved} open now)` : ''}. Only your linked account can change them; teammates never can.`),
       h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => {
         try {
           const inv = await c.api.call<{ url: string; expires_at: string }>('POST', `${path}/speaker-invite`)

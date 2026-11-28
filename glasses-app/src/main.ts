@@ -118,10 +118,22 @@ function describe(m: AdhvikToAbhi): string {
 }
 
 // ---- phone dev panel -----------------------------------------------------------
-// Section 3: the phone screens. The dev panel stays, folded under "Developer".
+// Section 3: the phone screens. The dev panel stays, folded under "Developer", shown only with
+// `?dev=1` (remembered on this device; `?dev=0` hides it again) so the screen is clean on camera.
+const DEV_UI = (() => {
+  const p = params.get('dev')
+  try {
+    if (p === '1' || p === '0') localStorage.setItem('speaking-cues-dev', p)
+    return (p ?? localStorage.getItem('speaking-cues-dev')) === '1'
+  } catch {
+    return p === '1'
+  }
+})()
+document.getElementById('dev-wrap')!.hidden = !DEV_UI
 void mountPhone(document.getElementById('phone')!, {
   host: bridge,
   glassesTalkId: TALK_ID,
+  dev: DEV_UI,
   // `audio` is declared further down; until then nothing is running.
   session: {
     running: () => {

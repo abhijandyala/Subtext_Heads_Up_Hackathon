@@ -98,12 +98,20 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
     h(
       'section',
       { class: 'ph-card' },
-      h('p', null, h('strong', null, 'The glasses listen while the talk runs.'), ' Audio streams to the assistant service on your laptop and on to Deepgram to be transcribed. Neither saves the audio: Deepgram keeps it only while transcribing.'),
-      h('p', null, 'The words, as text, go to the AI service (OpenAI, or Claude if chosen) to follow your talk against your material. They aren’t used for training; the provider may keep them up to 30 days for abuse checks.'),
-      h('p', null, 'Your material (the text read from your sources, and your corrections) went to the same services when you added it, so they can prompt you.'),
-      h('p', null, h('strong', null, 'A transcript is made.'), ' Your laptop keeps it, and it’s here under Review after you press End. You can copy it or delete it there. It isn’t shared with anyone else unless you share it.'),
-      h('p', null, 'Teammates on Telegram see only the notes they send and what happened to them.'),
+      h('p', null, h('strong', null, 'The glasses listen.'), ' Deepgram turns the audio into text. Nobody saves the audio.'),
+      h('p', null, h('strong', null, 'The AI follows along.'), ' The text goes to OpenAI to match your talk to your material. It isn’t used for training.'),
+      h('p', null, h('strong', null, 'A transcript is made.'), ' Your laptop keeps it. After End, review, copy or delete it.'),
       h('p', { class: 'ph-muted' }, 'Tell the people you’re speaking with that a transcript is being made.'),
+      h(
+        'details',
+        { class: 'ph-more' },
+        h('summary', null, 'More about privacy'),
+        h('p', null, 'Audio streams to the assistant service on your laptop and on to Deepgram to be transcribed. Neither saves the audio: Deepgram keeps it only while transcribing.'),
+        h('p', null, 'The words, as text, go to the AI service (OpenAI, or Claude if chosen) to follow your talk against your material. They aren’t used for training; the provider may keep them up to 30 days for abuse checks.'),
+        h('p', null, 'Your material (the text read from your sources, and your corrections) went to the same services when you added it, so they can prompt you.'),
+        h('p', null, 'The transcript is here under Review after you press End. It isn’t shared with anyone else unless you share it.'),
+        h('p', null, 'Teammates on Telegram see only the notes they send and what happened to them.'),
+      ),
     ),
     h('div', { class: 'ph-row ph-start' }, start),
     msg,
@@ -120,7 +128,7 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
       main,
       h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'),
       h('h1', null, 'Live'),
-      h('div', { class: 'ph-card' }, h('p', { class: 'ph-flat' }, 'Not running. ', h('a', { href: `#/talk/${encodeURIComponent(c.glassesTalkId)}/outline` }, `Start “${talk?.title ?? c.glassesTalkId}”`), ' from its “What the AI knows” tab.')),
+      h('div', { class: 'ph-card' }, h('p', { class: 'ph-flat' }, 'Not running. ', h('a', { href: `#/talk/${encodeURIComponent(c.glassesTalkId)}/outline` }, `Start “${talk?.title ?? c.glassesTalkId}”`), ' from its “What AI knows” tab.')),
       pastTalks(sessions),
     )
     return
@@ -172,7 +180,7 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
       state(st.notes === 'open' || st.notes === 'off', st.notes === 'open' ? 'on' : st.notes === 'off' ? 'off' : st.notes),
     )
     ;(meter.firstChild as HTMLElement).style.width = `${Math.max(0, Math.min(100, ((st.levelDbfs + 60) / 60) * 100))}%`
-    render(lens, h('div', { class: 'ph-muted' }, 'On the lens now'), h('div', { class: 'ph-lens-cue' }, st.cue ?? '—'), h('div', { class: 'ph-lens-mate' }, st.mate ?? ''), st.lastNote && h('div', { class: 'ph-muted' }, `Last Telegram note: ${st.lastNote}`))
+    render(lens, h('div', { class: 'ph-muted' }, 'On the lens now'), st.cue ? h('div', { class: 'ph-lens-cue' }, st.cue) : h('div', { class: 'ph-lens-cue empty' }, 'Nothing yet: cues show at your pauses.'), h('div', { class: 'ph-lens-mate' }, st.mate ?? ''), st.lastNote && h('div', { class: 'ph-muted' }, `Last Telegram note: ${st.lastNote}`))
   }
   draw()
   const here = location.hash

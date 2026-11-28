@@ -17,7 +17,7 @@ npm run demo:up    # starts everything and opens Even's simulator
 ```
 **Then, in the simulator's phone screen** (or the phone link `demo:up` prints, in a browser):
 1. **Speaking cues · pitch** → **Material** → add the **sample deck** and the **sample script**.
-2. **What the AI knows:** the outline, with every point linked to its slide or paragraph.
+2. **What AI knows:** the outline, with every point linked to its slide or paragraph.
 3. **Conflicts:** the deck says 13 paying customers and the script says 30. Pick one.
 4. **Start** (after "Before you start"). Speak, using the sample deck's points, and pause about a second:
    cues appear on the lens.
@@ -96,6 +96,10 @@ npm run demo:up    # starts everything below and prints where it all is; Ctrl+C 
 | Even's simulator, with the glasses app set up like a phone, on this Mac's microphone | |
 
 It prints a link that opens the phone screens in a browser. Logs go to `.demo-logs/`. Use `--no-sim` to skip the simulator.
+
+Options:
+- `--fresh` starts on a new, empty database with just the default talk, which is good for recording. The old database is kept, and running without `--fresh` goes back to it. Telegram links start over.
+- Add `?dev=1` to the phone link to show the developer controls; they're hidden by default.
 
 **Keys are optional.** Each package's `.env.example` explains its keys; the `.env` files are git-ignored.
 

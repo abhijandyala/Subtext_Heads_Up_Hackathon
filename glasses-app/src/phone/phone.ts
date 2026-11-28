@@ -1,5 +1,5 @@
 // Section 3: the phone screens. P0 is the shell: setup, the talk list, a talk
-// with its tabs (Material · What the AI knows · Conflicts · Team), Live and
+// with its tabs (Material · What AI knows · Conflicts · Team), Live and
 // Review placeholders, and the WebView probe. Later cards fill the tabs in.
 // Routing is the URL hash, so Back works and nothing reloads the glasses page.
 import { ApiError, PhoneApi } from './api'
@@ -21,11 +21,13 @@ export interface PhoneOptions {
   glassesTalkId: string
   /** Start / End the glasses session and its live state (main.ts). */
   session?: SessionControl
+  /** Show developer links (`?dev=1`). Off for a clean screen on camera. */
+  dev?: boolean
 }
 
 const TABS = [
   ['material', 'Material'],
-  ['outline', 'What the AI knows'],
+  ['outline', 'What AI knows'], // short enough that all four tabs fit a phone
   ['conflicts', 'Conflicts'],
   ['team', 'Team'],
 ] as const
@@ -60,8 +62,8 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       h(
         'div',
         { class: 'ph-pills' },
-        !api ? pill('not set up', 'off') : !health ? pill('laptop offline', 'warn') : pill('laptop', 'ok'),
-        health && (health.assistant === 'connected' ? (health.assistant_simulated ? pill('assistant (simulated)', 'warn') : pill('assistant', 'ok')) : health.assistant === 'offline' ? pill('assistant offline', 'warn') : pill('no assistant', 'off')),
+        !api ? pill('Not set up', 'off') : !health ? pill('Laptop offline', 'warn') : pill('Laptop ✓', 'ok'),
+        health && (health.assistant === 'connected' ? (health.assistant_simulated ? pill('AI (simulated)', 'warn') : pill('AI ✓', 'ok')) : health.assistant === 'offline' ? pill('AI offline', 'warn') : pill('No AI', 'off')),
       ),
     )
   }
@@ -157,6 +159,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       main,
       noticeCard(),
       h('h1', null, 'Your talks'),
+      opts.session?.running() && h('a', { class: 'ph-card ph-row ph-link', href: '#/live' }, h('strong', null, 'A talk is running.'), h('span', null, 'Live ›')),
       talks.length
         ? h(
             'ul',
@@ -176,7 +179,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
             ),
           )
         : h('div', { class: 'ph-card' }, 'No talks yet.'),
-      h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')),
+      opts.dev ? h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')) : h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Past talks')),
     )
   }
 
@@ -299,8 +302,8 @@ function injectStyles() {
     .ph-muted { color: #9a9a9a; font-size: 13px; margin: 0; }
     .ph-preview { margin: 0; font-size: 13px; color: #cfcfcf; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
     .ph-back { color: #9a9a9a; text-decoration: none; font-size: 14px; }
-    .ph-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid #3a3a3a; }
-    .ph-tabs a { padding: 8px 10px; color: #9a9a9a; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; font-size: 14px; }
+    .ph-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid #3a3a3a; }
+    .ph-tabs a { flex: 1 0 auto; text-align: center; padding: 8px 6px; color: #9a9a9a; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; font-size: 14px; }
     .ph-tabs a.on { color: #e5e5e5; border-color: #4ade80; }
     .ph-badge { margin-left: 6px; background: #b45309; color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; }
     .ph-main a { color: #86efac; }
@@ -333,7 +336,7 @@ function injectStyles() {
     .ph-meter { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
     .ph-meter div { height: 100%; width: 0; background: #4ade80; transition: width 120ms linear; }
     .ph-lensbox { display: grid; gap: 2px; background: #0b130e; border: 1px solid #1f3a28; border-radius: 12px; padding: 10px 14px; color: #86efac; font-size: 14px; }
-    .ph-lens-cue { font-size: 17px; } .ph-lens-mate { color: #bbf7d0; }
+    .ph-lens-cue { font-size: 17px; } .ph-lens-cue.empty { font-size: 14px; color: #9a9a9a; } .ph-lens-mate { color: #bbf7d0; }
     .ph-main button.ph-wide { width: 100%; }
     .ph-items { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
     .ph-main a.ph-time, .ph-time { font-variant-numeric: tabular-nums; font-size: 12px; color: #86efac; background: #1f2b22; border-radius: 6px; padding: 1px 6px; text-decoration: none; margin-right: 4px; }
@@ -349,6 +352,7 @@ function injectStyles() {
     .ph-unit.image_only { border-color: #5a4a1f; }
     .ph-unit.empty { opacity: .75; }
     .ph-main details summary { cursor: pointer; }
+    .ph-more summary { color: #86efac; font-size: 13px; padding: 4px 0; } .ph-more p { color: #bdbdbd; font-size: 13px; }
     .ph-main .ph-row input { flex: 1; min-width: 0; }
     .ph-main select { font: inherit; border-radius: 8px; border: 1px solid #555; background: #333; color: #e5e5e5; padding: 8px 10px; }
     .ph-main label.ph-inline { display: flex; align-items: center; gap: 6px; color: #d6d6d6; font-size: 14px; }
