@@ -67,6 +67,11 @@ export interface TalkUpsert extends Base<'talk_upsert'> {
   team: Presenter[]
   /** The presenter whose glasses this app drives. */
   wearer_presenter_id: string
+  /**
+   * PROPOSED (section 3, P6): the speaker's own budgets for some outline sections, by title, in
+   * seconds. Only with `time_limit_s`. Sections without one share what's left.
+   */
+  section_budgets?: Array<{ title: string; seconds: number }>
 }
 
 /** Prep: a source was added or replaced. A new revision retires facts and cues

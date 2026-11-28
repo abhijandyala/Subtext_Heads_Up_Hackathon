@@ -85,6 +85,27 @@ describe('P1 talk store and prep relay', () => {
     expect((await call(r, 'PUT', '/talks/talk-1', { title: 'Pitch', wearer_presenter_id: 'nobody' })).status).toBe(400)
     expect((await call(r, 'PUT', '/talks/talk-1', { title: 'Pitch', time_limit_s: 5 })).status).toBe(400)
     expect(((await call(r, 'GET', '/talks')).json as unknown as unknown[]).length).toBe(1)
+
+    // P6: section budgets ride along with the time limit; no limit, no budgets.
+    const plan = { title: 'Pitch', time_limit_s: 180, section_budgets: [{ title: 'Ask', seconds: 30 }, { title: 'Customers', seconds: 60 }] }
+    expect((await call(r, 'PUT', '/talks/talk-1', plan)).status).toBe(200)
+    await until('budgets relayed', () => (prep.of('talk_upsert').at(-1)?.section_budgets as unknown[] | undefined)?.length === 2)
+    expect(prep.of('talk_upsert').at(-1)).toMatchObject({ time_limit_s: 180, section_budgets: plan.section_budgets, team: [{ sections: ['Problem', 'Ask'] }, { sections: ['Customers'] }] })
+    expect((await call(r, 'GET', '/talks/talk-1')).json).toMatchObject({ section_budgets: plan.section_budgets })
+    expect((await call(r, 'PUT', '/talks/talk-1', { ...plan, section_budgets: [{ title: 'Ask', seconds: 200 }] })).status).toBe(400) // more than the limit
+    expect((await call(r, 'PUT', '/talks/talk-1', { title: 'Pitch', time_limit_s: null, section_budgets: [{ title: 'Ask', seconds: 30 }] })).status).toBe(400)
+    expect((await call(r, 'PUT', '/talks/talk-1', { title: 'Pitch', time_limit_s: null })).status).toBe(200)
+    expect((await call(r, 'GET', '/talks/talk-1')).json).toMatchObject({ time_limit_s: null, section_budgets: [] })
+    await until('no limit relayed', () => prep.of('talk_upsert').at(-1)?.time_limit_s === undefined)
+    expect(prep.of('talk_upsert').at(-1)).not.toHaveProperty('section_budgets')
+  })
+
+  it('P6: a teammate invite comes with its QR code', async () => {
+    const { r } = await setup()
+    const inv = await call(r, 'POST', '/talks/talk-1/invites', { recipient: 'p1' })
+    expect(inv.status).toBe(201)
+    expect(inv.json!.qr_svg).toMatch(/^<svg[\s\S]*<\/svg>\s*$/)
+    expect(inv.json!.url).toMatch(/^https:\/\/t\.me\//)
   })
 
   it('stores a source and each new revision, and relays source_upsert with stable ids', async () => {

@@ -2,13 +2,14 @@
 // with its tabs (Material · What the AI knows · Conflicts · Team), Live and
 // Review placeholders, and the WebView probe. Later cards fill the tabs in.
 // Routing is the URL hash, so Back works and nothing reloads the glasses page.
-import { ApiError, PhoneApi, type Talk } from './api'
+import { ApiError, PhoneApi } from './api'
 import { acceptableService, acceptableToken, fromSetupLink, loadConnection, saveConnection, type Connection, type KeyValue } from './connection'
 import { h, render } from './dom'
 import { addSample, materialTab, pasteScreen, sourceScreen, type MaterialContext } from './material'
 import { beforeStartScreen, liveScreen, startTalk, type LiveContext, type SessionControl } from './live'
 import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContext } from './prep-screens'
-import { copyText, reviewScreen } from './review'
+import { reviewScreen } from './review'
+import { teamTab } from './team'
 
 export type { LiveStatus } from './live'
 import { automaticChecks, environment, type Check } from './probe'
@@ -207,86 +208,13 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     if (tab === 'material') await materialTab(body, ctx(talk.talk_id), flash)
     else if (tab === 'outline') outlineTab(body, pc)
     else if (tab === 'conflicts') conflictsTab(body, pc, conflictNotices)
-    else await teamTab(body, talk)
+    else await teamTab(body, pc)
     // While the assistant is working on something, look again shortly, unless the speaker is mid-edit.
     if ((tab === 'outline' || tab === 'conflicts') && waiting(prep))
       refreshTimer = setTimeout(() => {
         if (location.hash === here && !main.querySelector('.ph-editing')) void route()
         else if (location.hash === here) refreshTimer = setTimeout(() => pc.refresh(), 1500)
       }, 1500)
-  }
-
-  async function teamTab(body: HTMLElement, talk: Talk) {
-    render(
-      body,
-      await speakerTelegram(talk),
-      h(
-        'ul',
-        { class: 'ph-list' },
-        talk.presenters.map(p =>
-          h('li', { class: 'ph-card ph-row' }, h('strong', null, p.name), p.presenter_id === talk.wearer_presenter_id || (!talk.wearer_presenter_id && p.wears_glasses) ? h('span', { class: 'ph-pill ok' }, 'wears the glasses') : null),
-        ),
-      ),
-      h('p', { class: 'ph-muted' }, talk.time_limit_s ? `Time limit: ${Math.round(talk.time_limit_s / 60)} min` : 'No time limit: the glasses never say you’re late.'),
-    )
-  }
-
-  /** Section 4 (Q0): the speaker's own Telegram gets the prep conflicts, to settle there too. */
-  async function speakerTelegram(talk: Talk) {
-    const box = h('section', { class: 'ph-card ph-grid' })
-    const path = `/talks/${encodeURIComponent(talk.talk_id)}`
-    const draw = async () => {
-      let linked: { linked: boolean; name?: string }
-      try {
-        linked = await api!.call('GET', `${path}/speaker`)
-      } catch {
-        return render(box, h('p', { class: 'ph-muted' }, 'Conflicts in Telegram need a newer laptop service.'))
-      }
-      if (linked.linked) {
-        const msg = h('p', { class: 'ph-muted' })
-        return render(
-          box,
-          h('div', { class: 'ph-row' }, h('strong', null, 'Conflicts in Telegram'), h('span', { class: 'ph-pill ok' }, 'linked')),
-          h('p', null, `${linked.name}’s Telegram gets a card for each fact your sources disagree on, and can settle it there. Decisions there and here are the same record.`),
-          h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => {
-            try {
-              await api!.call('DELETE', `${path}/speaker`)
-              await draw()
-            } catch (err) {
-              msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t unlink.'
-            }
-          } }, 'Unlink')),
-          msg,
-        )
-      }
-      const msg = h('p', { class: 'ph-muted' })
-      render(
-        box,
-        h('strong', null, 'Get conflicts in Telegram'),
-        h('p', { class: 'ph-muted' }, 'Settle facts your sources disagree on (13 vs 30) from your own Telegram too. Only your linked account can change them; teammates never can.'),
-        h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: async () => {
-          try {
-            const inv = await api!.call<{ url: string; expires_at: string }>('POST', `${path}/speaker-invite`)
-            render(
-              box,
-              h('strong', null, 'Open this on the phone with your Telegram'),
-              h('a', { href: inv.url, target: '_blank', rel: 'noopener', class: 'ph-source' }, inv.url),
-              h('p', { class: 'ph-muted' }, 'Works once, for 15 minutes. Press Link in the chat that opens.'),
-              h('div', { class: 'ph-row ph-start' },
-                h('button', { onclick: async () => (msg.textContent = (await copyText(inv.url)) ? 'Copied.' : 'Couldn’t copy: press and hold the link instead.') }, 'Copy link'),
-                h('button', { onclick: () => void draw() }, 'Done'),
-              ),
-              msg,
-            )
-          } catch (err) {
-            msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t make a link.'
-          }
-        } }, 'Make a link')),
-        msg,
-      )
-    }
-    await draw()
-    return box
   }
 
   // ── WebView probe (P0) ─────────────────────────────────────────────────────
@@ -421,6 +349,12 @@ function injectStyles() {
     .ph-unit.empty { opacity: .75; }
     .ph-main details summary { cursor: pointer; }
     .ph-main .ph-row input { flex: 1; min-width: 0; }
+    .ph-main select { font: inherit; border-radius: 8px; border: 1px solid #555; background: #333; color: #e5e5e5; padding: 8px 10px; }
+    .ph-main label.ph-inline { display: flex; align-items: center; gap: 6px; color: #d6d6d6; font-size: 14px; }
+    .ph-main .ph-row input[type=radio], .ph-main .ph-row input[type=checkbox] { flex: none; }
+    .ph-main .ph-row input.ph-secs { flex: none; width: 5.5em; }
+    .ph-sec-title { flex: 1 1 40%; min-width: 0; font-size: 14px; }
+    .ph-qr { width: 200px; height: 200px; background: #fff; border-radius: 8px; padding: 8px; }
     .ph-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .ph-table td { border-top: 1px solid #3a3a3a; padding: 6px 4px; vertical-align: top; }
     .ph-res.yes { color: #86efac; } .ph-res.no { color: #fca5a5; } .ph-res.unknown { color: #9a9a9a; }

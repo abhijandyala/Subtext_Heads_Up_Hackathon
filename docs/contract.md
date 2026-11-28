@@ -195,7 +195,12 @@ fake gateway's stand-in is on `ws://localhost:8786/prep`.
    keep what the material says.
 5. **`simulated: true`** on `prep_result`, `conflicts` and `session_review` from a fake. The real service
    never sets it.
-6. **`session_review`** comes on the session socket. The app forwards it to notes-service
+6. **`talk_upsert.section_budgets`** (P6, Nov 28): `[{title, seconds}]`, sent only with `time_limit_s`.
+   - A section whose title matches gets that budget.
+   - The rest share what's left by material length.
+   - When team `sections` are exact outline titles (as the phone sends them), only exact titles assign
+     owners.
+7. **`session_review`** comes on the session socket. The app forwards it to notes-service
    (`PUT /sessions/:id/review`).
 
 ## 9. Changing the contract

@@ -7,6 +7,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Api } from 'grammy'
+import QRCode from 'qrcode'
 import { createInvite, inviteLink, INVITE_TTL_MS, removeTeammate } from './pairing.ts'
 import { prepView, type PrepLink } from './prep.ts'
 import { createSpeakerInvite, type SpeakerBot } from './speaker-bot.ts'
@@ -59,6 +60,18 @@ export function phoneApi(opts: ApiOptions) {
           const other = store.getPresenter(str(p.presenter_id, 'presenter_id', 64))
           if (other && other.talk_id !== m[1]) throw new HttpFail(409, `${other.presenter_id} already presents in ${other.talk_id}; presenter IDs are unique across talks`)
         }
+        // P6: budgets for named outline sections. The rest share what's left (the assistant fills them).
+        let budgets: Array<{ title: string; seconds: number }> | undefined
+        if (b.section_budgets !== undefined) {
+          if (!Array.isArray(b.section_budgets) || b.section_budgets.length > 50) bad('section_budgets must be a list of up to 50 {title, seconds}')
+          budgets = (b.section_budgets as Array<Record<string, unknown>>).map((x, i) => {
+            const seconds = Number(x?.seconds)
+            if (!Number.isInteger(seconds) || seconds < 5 || seconds > 3600) bad(`section_budgets[${i}].seconds must be whole seconds between 5 and 3600`)
+            return { title: str(x.title, `section_budgets[${i}].title`, 80), seconds }
+          })
+          if (budgets.length && timeLimit === null) bad('section budgets need a time limit')
+          if (timeLimit !== null && budgets.reduce((a, x) => a + x.seconds, 0) > timeLimit) bad('the section budgets add up to more than the time limit')
+        }
         const talk = store.tx(() => {
           const t = store.upsertTalk(m[1], title)
           for (const p of presenters as Array<Record<string, unknown>>) {
@@ -68,7 +81,7 @@ export function phoneApi(opts: ApiOptions) {
           const team = store.listPresenters(t.talk_id)
           const wearer = b.wearer_presenter_id === undefined ? (store.getTalk(t.talk_id)!.wearer_presenter_id ?? team.find(p => p.wears_glasses)?.presenter_id ?? null) : b.wearer_presenter_id === null ? null : str(b.wearer_presenter_id, 'wearer_presenter_id', 64)
           if (wearer !== null && !team.some(p => p.presenter_id === wearer)) throw new HttpFail(400, `${wearer} doesn't present in this talk`)
-          store.setTalkPlan(t.talk_id, { time_limit_s: timeLimit, wearer_presenter_id: wearer })
+          store.setTalkPlan(t.talk_id, { time_limit_s: timeLimit, wearer_presenter_id: wearer, section_budgets: budgets })
           return t
         })
         opts.prep.talkChanged(talk.talk_id)
@@ -206,7 +219,7 @@ export function phoneApi(opts: ApiOptions) {
     [
       'POST',
       /^\/talks\/([\w.:-]{1,64})\/invites$/,
-      (m, b) => {
+      async (m, b) => {
         talkOr404(m[1])
         const recipient = str(b.recipient, 'recipient', 64)
         const minutes = b.minutes === undefined ? INVITE_TTL_MS / 60_000 : Number(b.minutes)
@@ -218,7 +231,10 @@ export function phoneApi(opts: ApiOptions) {
           throw new HttpFail(400, err instanceof Error ? err.message : 'bad invite')
         }
         log(`[api] invite for ${m[1]} → ${recipient}`)
-        return [201, { url: inviteLink(opts.botUsername(), invite.token), token: invite.token, expires_at: new Date(invite.expires_at).toISOString() }]
+        const url = inviteLink(opts.botUsername(), invite.token)
+        // P6: the QR as SVG, so the phone needs no QR code of its own.
+        const qr_svg = await QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })
+        return [201, { url, token: invite.token, expires_at: new Date(invite.expires_at).toISOString(), qr_svg }]
       },
     ],
     // ── section 4 (Q0): link the speaker's own Telegram for prep conflicts ──

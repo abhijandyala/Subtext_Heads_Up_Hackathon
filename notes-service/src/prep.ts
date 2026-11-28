@@ -24,7 +24,8 @@ export function talkUpsert(store: Store, talkId: string): Msg | null {
   if (!talk) return null
   const team = store.listPresenters(talkId).map(p => ({ presenter_id: p.presenter_id, name: p.name, ...(p.sections?.length ? { sections: p.sections } : {}) }))
   const wearer = talk.wearer_presenter_id ?? store.listPresenters(talkId).find(p => p.wears_glasses)?.presenter_id ?? team[0]?.presenter_id ?? ''
-  const body = { talk_id: talkId, title: talk.title, ...(talk.time_limit_s ? { time_limit_s: talk.time_limit_s } : {}), team, wearer_presenter_id: wearer }
+  const budgets = talk.time_limit_s && talk.section_budgets.length ? { section_budgets: talk.section_budgets } : {}
+  const body = { talk_id: talkId, title: talk.title, ...(talk.time_limit_s ? { time_limit_s: talk.time_limit_s } : {}), ...budgets, team, wearer_presenter_id: wearer }
   return { v: 0, type: 'talk_upsert', msg_id: `tu-${talkId}-${short(JSON.stringify(body))}`, ...body }
 }
 

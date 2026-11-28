@@ -341,7 +341,7 @@ function buildSections(ordered: SourceUpsert[], tagged: Tagged[], talk: TalkUpse
     if (isCloseSection(s.title)) for (const p of s.points) p.priority = Math.max(p.priority, 3)
   })
   assignPresenters(kept, talk)
-  assignDurations(kept, talk?.time_limit_s)
+  assignDurations(kept, talk?.time_limit_s, talk?.section_budgets)
   return kept
 }
 
@@ -349,7 +349,16 @@ function assignPresenters(sections: Section[], talk?: TalkUpsert) {
   if (!talk) return
   const owners = talk.team.flatMap(p => (p.sections ?? []).map(name => ({ presenter_id: p.presenter_id, kw: keywords(name), name: name.toLowerCase() })))
   let previous = talk.wearer_presenter_id
+  // The phone (P6) names sections by their exact outline titles. When any name is an exact title,
+  // only exact titles count, so "The ask" can't pull in sections that merely mention asking.
+  const exactTitle = (s: Section) => owners.find(o => s.title.trim().toLowerCase() === o.name.trim())
+  const exactMode = sections.some(s => exactTitle(s))
   for (const s of sections) {
+    if (exactMode) {
+      s.presenter_id = exactTitle(s)?.presenter_id ?? previous
+      previous = s.presenter_id
+      continue
+    }
     const titleKw = keywords(s.title)
     let best: { id: string; score: number } | null = null
     for (const o of owners) {
@@ -362,17 +371,21 @@ function assignPresenters(sections: Section[], talk?: TalkUpsert) {
   }
 }
 
-function assignDurations(sections: Section[], limit?: number) {
+function assignDurations(sections: Section[], limit?: number, budgets: Array<{ title: string; seconds: number }> = []) {
   const words = sections.map(s => s.points.reduce((n, p) => n + p.summary.split(/\s+/).length, 0) + 8)
   if (!limit) {
     sections.forEach((s, i) => (s.est_duration_s = Math.round(words[i] / 2.5)))
     return
   }
+  // The speaker's own budgets win (by title); the other sections share what's left by length.
+  const norm = (t: string) => t.trim().toLowerCase()
+  const fixed = sections.map(s => budgets.find(b => norm(b.title) === norm(s.title))?.seconds)
   const last = sections.length - 1
-  const reserve = sections.length > 1 && isCloseSection(sections[last].title) ? Math.min(30, Math.round(limit * 0.15)) : 0
-  const rest = limit - reserve
-  const total = words.slice(0, reserve ? last : undefined).reduce((a, b) => a + b, 0) || 1
+  const reserve = sections.length > 1 && fixed[last] === undefined && isCloseSection(sections[last].title) ? Math.min(30, Math.round(limit * 0.15)) : 0
+  const rest = Math.max(0, limit - reserve - fixed.reduce<number>((a, x) => a + (x ?? 0), 0))
+  const share = sections.map((_, i) => fixed[i] === undefined && !(reserve && i === last))
+  const total = words.filter((_, i) => share[i]).reduce((a, b) => a + b, 0) || 1
   sections.forEach((s, i) => {
-    s.est_duration_s = reserve && i === last ? reserve : Math.max(5, Math.round((rest * words[i]) / total))
+    s.est_duration_s = fixed[i] ?? (reserve && i === last ? reserve : Math.max(5, Math.round((rest * words[i]) / total)))
   })
 }

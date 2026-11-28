@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 export interface Presenter { presenter_id: string; name: string; wears_glasses: boolean; sections?: string[] }
-export interface Talk { talk_id: string; title: string; created_at: string; time_limit_s: number | null; wearer_presenter_id: string | null; presenters: Presenter[]; sources?: number }
+export interface Talk { talk_id: string; title: string; created_at: string; time_limit_s: number | null; wearer_presenter_id: string | null; presenters: Presenter[]; sources?: number; section_budgets?: Array<{ title: string; seconds: number }> }
 export interface SourceSummary { source_id: string; name: string; format: string; revision: number; units: number; unreadable: number; preview: string; updated_at: string }
 export interface SourceUnit { ref: string; kind: 'slide' | 'page' | 'paragraph' | 'speaker_notes'; text: string; readable: boolean }
 export interface SourceDetail { source_id: string; name: string; format: string; revision: number; updated_at: string; units: SourceUnit[] }

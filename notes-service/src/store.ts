@@ -198,7 +198,9 @@ CREATE TABLE conflict_cards (
 );
 CREATE INDEX conflict_cards_by_talk ON conflict_cards(talk_id, conflict_id);
 `
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
+// Section 3 P6: the speaker's own section budgets (seconds), by outline section title.
+const SCHEMA_V5 = `ALTER TABLE talks ADD COLUMN section_budgets TEXT NOT NULL DEFAULT '[]';`
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
 export const TABLES = [
   'talks',
   'presenters',
@@ -222,7 +224,10 @@ export const TABLES = [
 ] as const
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
-export interface Talk { talk_id: string; title: string; created_at: number; time_limit_s: number | null; wearer_presenter_id: string | null }
+export interface SectionBudget { title: string; seconds: number }
+export interface Talk { talk_id: string; title: string; created_at: number; time_limit_s: number | null; wearer_presenter_id: string | null; section_budgets: SectionBudget[] }
+type TalkRow = Omit<Talk, 'section_budgets'> & { section_budgets: string }
+const talkOf = (r: TalkRow): Talk => ({ ...r, section_budgets: JSON.parse(r.section_budgets || '[]') as SectionBudget[] })
 export interface Presenter { presenter_id: string; talk_id: string; name: string; wears_glasses: boolean; sections?: string[] }
 
 // ── section 3: material, corrections and results ─────────────────────────────
@@ -387,14 +392,17 @@ export class Store {
     return this.getTalk(talkId)!
   }
   getTalk(talkId: string): Talk | undefined {
-    return this.one<Talk>('SELECT * FROM talks WHERE talk_id = ?', talkId)
+    const r = this.one<TalkRow>('SELECT * FROM talks WHERE talk_id = ?', talkId)
+    return r && talkOf(r)
   }
   /** Section 3: optional time limit and the wearer (must present in this talk). */
-  setTalkPlan(talkId: string, plan: { time_limit_s: number | null; wearer_presenter_id: string | null }) {
+  setTalkPlan(talkId: string, plan: { time_limit_s: number | null; wearer_presenter_id: string | null; section_budgets?: SectionBudget[] }) {
     this.run('UPDATE talks SET time_limit_s = ?, wearer_presenter_id = ? WHERE talk_id = ?', plan.time_limit_s, plan.wearer_presenter_id, talkId)
+    // No limit, no budgets (and no lateness).
+    if (plan.section_budgets !== undefined || plan.time_limit_s === null) this.run('UPDATE talks SET section_budgets = ? WHERE talk_id = ?', JSON.stringify(plan.time_limit_s === null ? [] : (plan.section_budgets ?? [])), talkId)
   }
   listTalks(): Talk[] {
-    return this.all<Talk>('SELECT * FROM talks ORDER BY created_at DESC, talk_id')
+    return this.all<TalkRow>('SELECT * FROM talks ORDER BY created_at DESC, talk_id').map(talkOf)
   }
   upsertPresenter(p: Presenter): Presenter {
     this.run(

@@ -44,7 +44,7 @@ first if time runs out.
 | P5 fix conflicting facts | ✓ done | `f7c7ac6`, `evidence/p45/` |
 | P7 before Start, live, End | ✓ done | `945a0fb`, `evidence/p78/` |
 | P8 review | ✓ done | `945a0fb`, `evidence/p78/` |
-| **P6 team, sections, time limit, invites** | **next: promoted to must-ship** | Timing cues ("20 s left · move to ask") need a time limit and section owners from the phone |
+| **P6 team, sections, time limit, invites** | ✓ Nov 28: `src/phone/team.ts`; evidence `evidence/p6/` | Timing cues ("20 s left · move to ask") need a time limit and section owners from the phone |
 | P9 Phone stage in `sim-test` | later | most of it exists in `npm run phone-shots` |
 | P10 demo clip | **merged into the final video** | `00-finish-line.md`, card F2 |
 | P11 judge setup from the repo | **moved** | `00-finish-line.md`, card F3 |
@@ -334,7 +334,23 @@ wins, and the speaker sees when it takes effect.
 - The status going Saved → Sent → In use.
 - Corrections listed with author and time.
 
-### P6 ★ · Team, sections, time limit and invites
+### ✓ P6 ★ · Team, sections, time limit and invites
+**Result (Nov 28):**
+- The Team tab sets presenters and who wears the glasses, an owner for each outline section, an optional
+  time limit, and per-section seconds. Saving sends one `talk_upsert`, with the new optional field
+  `section_budgets`.
+- The real speech service then re-timed the talk: "The ask" 30 s (as set), Adhvik's, and the rest shared
+  the remaining 150 s.
+- Exact section titles from the phone now beat the service's keyword guesses. That was a bug found here:
+  "The ask" pulled in sections that merely mentioned asking.
+- **Invites:** a QR and link from the service (`qr_svg`), with Copy, Share and Done. The page watches for
+  the teammate to join.
+- **Teammate list:** status, and a Remove button.
+- **Tests:** notes-service `prep.test.ts` (round trip, budget limits, QR) and speech-service `prep.test.ts`
+  (budgets, exact titles).
+- Pairing itself is T2's, unchanged. It wasn't re-run with real Telegram, because your account showed a
+  login alert.
+
 **Build**
 - **Team:** presenters (name, who wears the glasses), and sections assigned by drag or picker from the
   outline. The result is sent as `talk_upsert`.

@@ -69,6 +69,26 @@ describe('prep', () => {
     expect(store.prepared.basis.find(b => b.source_id === 'deck')!.revision).toBe(2)
   })
 
+  it("P6: the speaker's section budgets win; the other sections share what's left", () => {
+    const store = demo()
+    const talk = fixture.messages.find(m => m.type === 'talk_upsert') as Extract<PrepMessage, { type: 'talk_upsert' }>
+    store.apply({ ...talk, msg_id: 't-budget', time_limit_s: 180, section_budgets: [{ title: 'the ask', seconds: 40 }, { title: 'Problem', seconds: 20 }] })
+    const by = Object.fromEntries(store.prepared.sections.map(s => [s.title, s.est_duration_s]))
+    expect(by['The ask']).toBe(40)
+    expect(by['Problem']).toBe(20)
+    const total = store.prepared.sections.reduce((a, s) => a + s.est_duration_s, 0)
+    expect(Math.abs(total - 180)).toBeLessThanOrEqual(store.prepared.sections.length) // rounding
+  })
+
+  it('P6: exact section titles from the phone win over keyword guesses', () => {
+    const store = demo()
+    const talk = fixture.messages.find(m => m.type === 'talk_upsert') as Extract<PrepMessage, { type: 'talk_upsert' }>
+    const titles = store.prepared.sections.map(s => s.title)
+    // Adhvik owns only the first section, by its exact title; the rest follow the section before.
+    store.apply({ ...talk, msg_id: 't-exact', team: [{ presenter_id: 'p-abhi', name: 'Abhi', sections: [titles[2]] }, { presenter_id: 'p-adhvik', name: 'Adhvik', sections: [titles[0]] }] })
+    expect(store.prepared.sections.map(s => s.presenter_id)).toEqual(titles.map((_, i) => (i < 2 ? 'p-adhvik' : 'p-abhi')))
+  })
+
   it('emits contract-valid prep messages', () => {
     const p = demo().prepared
     expect(validateMessage(toPrepResult(p)).ok).toBe(true)
