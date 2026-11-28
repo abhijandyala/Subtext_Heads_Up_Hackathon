@@ -133,6 +133,9 @@ function readNegated(text: string, index: number): boolean {
   return NEGATION.test(clause.replace(/\bno more than\b|\bno less than\b/gi, ''))
 }
 
+/** A number right after one of these words names a place in the talk or its material, not a quantity. */
+const REFERENCE_BEFORE = /(?:\b(?:slides?|pages?|steps?|parts?|chapters?|sections?|lines?|items?|questions?|options?|rows?|tables?|figures?|versions?|phases?|stages?|levels?|number|no\.)|#)\s*$/i
+
 export function extractQuantities(input: string): Quantity[] {
   const text = wordsToDigits(input)
   const taken: Array<[number, number]> = []
@@ -176,6 +179,8 @@ export function extractQuantities(input: string): Quantity[] {
     const numEnd = start + m[1].length
     if (!free(start, numEnd)) continue
     if (/[\d$]/.test(text[start - 1] ?? '')) continue
+    // "slide two", "page 3", "step 4": a reference, not an amount ("slide two" once covered "two introductions").
+    if (REFERENCE_BEFORE.test(text.slice(Math.max(0, start - 16), start))) continue
     const per = readPer(text.slice(numEnd))
     // "30 paying customers": skip one adjective-like word when the next is a known countable noun
     let noun: string | undefined

@@ -70,7 +70,8 @@ export async function startServer(opts: ServerOptions) {
     let store = talks.get(id)
     if (!store) {
       const model: Extractor = src => extractSourceModel(src, log)
-      const extractor = !useAi ? undefined : opts.stateDir ? cachedExtractor(join(opts.stateDir, 'extractions'), `extract-v1 ${describeProvider()}`, model, log) : model
+      // v2: "slide two" is a reference, not a fact; a v1 cache could still hold one.
+      const extractor = !useAi ? undefined : opts.stateDir ? cachedExtractor(join(opts.stateDir, 'extractions'), `extract-v2 ${describeProvider()}`, model, log) : model
       store = new TalkStore(id, { extractor, log, stateDir: opts.stateDir })
       talks.set(id, store)
       let queued = false

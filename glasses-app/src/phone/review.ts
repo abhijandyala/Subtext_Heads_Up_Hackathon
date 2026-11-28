@@ -78,7 +78,7 @@ export async function reviewScreen(main: HTMLElement, c: ReviewContext, sessionI
       { class: 'ph-card' },
       h('h2', null, 'Pacing'),
       rv.review.pacing.length
-        ? h('table', { class: 'ph-table' }, h('tbody', null, rv.review.pacing.map(p => h('tr', null, h('td', null, p.title), h('td', null, p.planned_s ? `${clock(p.actual_s * 1000)} of ${clock(p.planned_s * 1000)}` : clock(p.actual_s * 1000)), h('td', { class: p.planned_s && p.actual_s > p.planned_s ? 'ph-res no' : 'ph-muted' }, p.planned_s ? (p.actual_s > p.planned_s ? 'over' : 'in time') : 'no plan')))))
+        ? h('table', { class: 'ph-table' }, h('tbody', null, rv.review.pacing.map(p => h('tr', null, h('td', null, p.title), h('td', null, p.planned_s ? `${clock(p.actual_s * 1000)} of ${clock(p.planned_s * 1000)}` : clock(p.actual_s * 1000)), h('td', { class: p.planned_s && p.actual_s > p.planned_s ? 'ph-res no' : 'ph-muted' }, p.actual_s === 0 ? 'not reached' : p.planned_s ? (p.actual_s > p.planned_s ? 'over' : 'in time') : 'no plan')))))
         : h('p', { class: 'ph-muted' }, 'No sections timed.'),
     ),
     items('Questions answered', rv.review.answered_questions, 'None.'),

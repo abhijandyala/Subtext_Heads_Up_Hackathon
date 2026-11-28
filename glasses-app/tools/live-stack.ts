@@ -57,6 +57,8 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
   const now = () => Date.now() - T0
   const records: Rec[] = []
   const lensReports: LensReport[] = []
+  /** The phone screen's text, each time the app reported it (`phone_report`). */
+  const phoneReports: Array<{ t: number; hash: string; text: string }> = []
   let appSocket: WebSocket | null = null
   let audioFrames = 0
   /** Every audio frame the app sent: when the proxy got it, its seq and its place on the session's audio clock. */
@@ -122,6 +124,7 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
           const msg = JSON.parse(String(data)) as Record<string, any>
           // The app stamps each report with when the lens was written (it holds them through an outage).
           if (msg.type === 'dev_lens') return void lensReports.push({ t: typeof msg.wall === 'number' ? msg.wall - T0 : now(), session_id: String(msg.session_id ?? ''), shown: msg.shown })
+          if (msg.type === 'dev_phone') return void phoneReports.push({ t: now(), hash: String(msg.hash ?? ''), text: String(msg.text ?? '') })
           if (String(msg.type).startsWith('dev_')) return
           records.push({ t: now(), dir: 'app→svc', msg })
         }
@@ -212,6 +215,23 @@ export async function startLiveStack(opts: { work: string; log: (l: string) => v
         }, 60_000)
         log(`simulator up (mic: ${opts.live ? mic : 'BlackHole ← the recording'})`)
         await sleep(1500)
+      },
+
+      phoneReports,
+      /** The phone screen inside the simulator: its route and text, fresh. */
+      async phoneScreen() {
+        const n = phoneReports.length
+        dev('phone_report')
+        await waitFor('the phone report', async () => phoneReports.length > n, 5000).catch(() => {})
+        return phoneReports.at(-1) ?? { t: now(), hash: '', text: '' }
+      },
+      /** Save a screenshot of the phone screen (the simulator's WebView). */
+      async phoneShot(file: string) {
+        writeFileSync(file, new Uint8Array(await (await fetch(`${SIM}/api/screenshot/webview`)).arrayBuffer()))
+      },
+      /** Save a screenshot of the glasses. */
+      async glassesShot(file: string) {
+        writeFileSync(file, new Uint8Array(await (await fetch(`${SIM}/api/screenshot/glasses`)).arrayBuffer()))
       },
 
       /** Start a session; returns its ID and when the service saw session_start. */

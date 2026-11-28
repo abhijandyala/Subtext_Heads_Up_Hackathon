@@ -185,7 +185,7 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
       state(st.notes === 'open' || st.notes === 'off', st.notes === 'open' ? 'on' : st.notes === 'off' ? 'off' : st.notes),
     )
     ;(meter.firstChild as HTMLElement).style.width = `${Math.max(0, Math.min(100, ((st.levelDbfs + 60) / 60) * 100))}%`
-    render(lens, h('div', { class: 'ph-muted' }, 'On the lens now'), st.cue ? h('div', { class: 'ph-lens-cue' }, st.cue) : h('div', { class: 'ph-lens-cue empty' }, 'Nothing yet: cues show at your pauses.'), h('div', { class: 'ph-lens-mate' }, st.mate ?? ''), st.lastNote && h('div', { class: 'ph-muted' }, `Last Telegram note: ${st.lastNote}`))
+    render(lens, h('div', { class: 'ph-muted' }, 'On the lens now'), st.cue ? h('div', { class: 'ph-lens-cue' }, st.cue) : h('div', { class: 'ph-lens-cue empty' }, 'Nothing yet: cues show at your pauses.'), h('div', { class: 'ph-lens-mate' }, st.mate ?? ''), st.lastNote && st.lastNote !== st.mate && h('div', { class: 'ph-muted' }, `Last Telegram note: ${st.lastNote}`))
   }
   draw()
   const here = location.hash

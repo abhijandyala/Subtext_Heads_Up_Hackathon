@@ -52,3 +52,13 @@ describe('utterance shape', () => {
     expect(keywords('Our first clients signed up')).toEqual(['first', 'customer', 'sign'])
   })
 })
+
+describe('references are not amounts', () => {
+  it('“slide two”, “page 3”, “step #4” give no quantity; real amounts nearby still do', () => {
+    expect(extractQuantities('then a judge asks about pricing on slide two')).toEqual([])
+    expect(extractQuantities('see page 3 and step #4')).toEqual([])
+    expect(extractQuantities('on slide 2 we show 30 paying customers').map(x => x.value)).toEqual([30])
+    expect(q('two introductions to schools')).toMatchObject({ kind: 'count', value: 2 })
+  })
+})
+
