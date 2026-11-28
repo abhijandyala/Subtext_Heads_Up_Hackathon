@@ -98,7 +98,7 @@ try {
 
   // 2. Material, by taps.
   await phoneStep(s, 'Home: the new talk and its steps', route('#/'), x => x.text.includes('Pitch to the judges') && x.text.includes('Add your slides and script'), 8000, 'home-new-talk')
-  await phoneStep(s, 'Open the talk → Material', tap('Pitch to the judges'), x => x.hash.includes(`/talk/${TALK}`) && x.text.includes('Add material'), 6000, 'material-empty')
+  await phoneStep(s, 'Open the talk → Material', tap('Pitch to the judges'), x => x.hash.includes(`/talk/${TALK}`) && /Add material/i.test(x.text), 6000, 'material-empty')
   await phoneStep(s, 'Tap “sample deck”: read in the phone', tap('sample deck'), x => x.text.includes('7 slides'), 20000, 'sample-deck')
   await phoneStep(s, '“‹ Material”, then “sample script”', async () => (s.dev('tap:‹ Material'), await sleep(1500), s.dev('tap:sample script')), x => x.text.includes('Saved.') && x.text.includes('para 1'), 10000, 'sample-script')
 
@@ -119,7 +119,7 @@ try {
 
   // 5. A teammate on Telegram.
   const mate = await s.pairTeammate(TALK, 'p-abhi-pres')
-  await phoneStep(s, 'Team: presenters, the time limit, the teammate', route(`#/talk/${TALK}/team`), x => x.text.includes('Who presents') && x.text.includes('Adhvik'), 8000, 'team')
+  await phoneStep(s, 'Team: presenters, the time limit, the teammate', route(`#/talk/${TALK}/team`), x => /Who presents/i.test(x.text) && x.text.includes('Adhvik'), 8000, 'team')
   await phoneStep(s, 'Home: ready to start', route('#/'), x => x.text.includes('Ready: start the talk'), 8000, 'home-ready')
 
   // 6. Start from the phone.
@@ -127,7 +127,7 @@ try {
   log(`track: ${track.length_s.toFixed(1)} s`)
   const before = new Set(s.records.filter(r => r.msg.type === 'session_start').map(r => String(r.msg.session_id)))
   await phoneStep(s, 'Before you start', route(`#/talk/${TALK}/before-start`), x => x.text.includes('Start now'), 8000, 'before-start')
-  await phoneStep(s, 'Tap “Start now”: Live', tap('Start now'), x => x.hash === '#/live' && x.text.includes('On the lens now'), 60000, 'live-start') // the simulator's mic can be slow to start
+  await phoneStep(s, 'Tap “Start now”: Live', tap('Start now'), x => x.hash === '#/live' && /On the lens now/i.test(x.text), 60000, 'live-start') // the simulator's mic can be slow to start
   const startRec = s.records.find(r => r.msg.type === 'session_start' && !before.has(String(r.msg.session_id)))
   if (!startRec) throw new Error('no session_start from the phone’s Start')
   const sid = String(startRec.msg.session_id)
@@ -159,7 +159,7 @@ try {
   // 8. End from the phone, and the review.
   await phoneStep(s, 'Tap “End”: asks again', tap('End'), x => x.text.includes('Tap again to end the talk'), 4000)
   await phoneStep(s, 'Tap again: the talk ends → Review', tap('Tap again to end the talk'), x => /#\/review\//.test(x.hash), 20000)
-  const reviewScr = await phoneStep(s, 'The review arrives', () => {}, x => x.text.includes('Transcript') && !x.text.includes('isn’t ready yet'), 40000, 'review')
+  const reviewScr = await phoneStep(s, 'The review arrives', () => {}, x => /Transcript/i.test(x.text) && !x.text.includes('isn’t ready yet'), 40000, 'review')
   writeFileSync(`${WORK}phone-review.txt`, reviewScr.text)
   await phoneStep(s, 'Home afterwards', route('#/'), x => x.text.includes('Pitch to the judges'), 8000, 'home-after')
 

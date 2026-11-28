@@ -87,26 +87,26 @@ let code = 1
 
 try {
   await check('Talks', 'the talk list, the phone set up from the link', route('#/'), s => s.text.includes('Your talks') && s.text.includes('Speaking cues · pitch'), 6000, 'talks')
-  await check('Open the talk', 'its Material tab', tap('Speaking cues · pitch'), s => /#\/talk\/talk-demo/.test(s.hash) && s.text.includes('Add material'), 4000)
+  await check('Open the talk', 'its Material tab', tap('Speaking cues · pitch'), s => /#\/talk\/talk-demo/.test(s.hash) && /Add material/i.test(s.text), 4000)
   await check('Tap “sample deck”', 'the PDF read by pdf.js inside the WebView: 7 slides, one image only, one empty', tap('sample deck'), s => s.text.includes('7 slides: 5 with text, 1 image only, 1 empty'), 15000, 'sample-deck')
-  await check('Back, then “sample script”', 'the script saved as paragraphs', async () => (await tap('‹ Material')(), await sleep(1200), await tap('sample script')()), s => /\/source\//.test(s.hash) && s.text.includes('Saved.') && s.text.includes('para 1') && s.text.includes('your notes'), 8000)
+  await check('Back, then “sample script”', 'the script saved as paragraphs', async () => (await tap('‹ Material')(), await sleep(1200), await tap('sample script')()), s => /\/source\//.test(s.hash) && s.text.includes('Saved.') && s.text.includes('para 1') && /your notes/i.test(s.text), 8000)
   await check('“What AI knows”', 'the outline from the (simulated) assistant', async () => (await tap('‹ Material')(), await sleep(1200), await tap('What AI knows')()), s => /\d+ points? in \d+ sections?/.test(s.text), 15000, 'outline')
   await check('“Conflicts”', 'the 13 vs 30 conflict, unresolved', tap('Conflicts'), s => /unresolved/i.test(s.text) && s.text.includes('Use 30'), 6000, 'conflict')
   await check('Tap “Use 30”', 'a read-back before anything is saved', tap('Use 30'), s => /Use 30\b.*in this talk\?/s.test(s.text) && s.text.includes('Confirm'), 4000)
   await check('Tap “Confirm”', 'the decision, with its status', tap('Confirm'), s => s.text.includes('Using 30'), 8000, 'decided')
-  await check('“Team”', 'who presents, timing, teammates, conflicts in Telegram', tap('Team'), s => s.text.includes('Who presents') && s.text.includes('Teammates on Telegram'), 6000, 'team')
+  await check('“Team”', 'who presents, timing, teammates, conflicts in Telegram', tap('Team'), s => /Who presents/i.test(s.text) && /Teammates on Telegram/i.test(s.text), 6000, 'team')
   const gwSessions = async () => ((await (await fetch(`${gw}/status`)).json()) as { sessions: Array<{ session_id: string; ended: boolean }> }).sessions
   const before = new Set((await gwSessions()).map(x => x.session_id))
   await check('Before you start → “Start now”', 'a session starts from the phone’s own button', async () => {
       await route('#/talk/talk-demo/before-start')()
       await until(x => x.text.includes('Start now'), 8000) // the screen is drawn before it's tapped
       await tap('Start now')()
-    }, s => s.hash === '#/live' && s.text.includes('On the lens now'), 30000, 'live') // the simulator's mic can take ~10 s to deliver audio
+    }, s => s.hash === '#/live' && /On the lens now/i.test(s.text), 30000, 'live') // the simulator's mic can take ~10 s to deliver audio
   const sid = (await gwSessions()).find(x => !before.has(x.session_id))?.session_id ?? ''
   steps.push({ step: 'The session is live on the gateway', expect: 'session_start from the phone’s Start', got: sid || 'none', pass: !!sid })
   await sleep(3000)
   await check('Tap “End”', 'it asks for a second tap (no accidental End)', tap('End'), s => s.text.includes('Tap again to end the talk'), 3000)
-  await check('Tap it again', 'the talk ends and the review opens', tap('Tap again to end the talk'), s => /#\/review\//.test(s.hash) && /Transcript|isn’t ready yet/.test(s.text), 20000, 'review')
+  await check('Tap it again', 'the talk ends and the review opens', tap('Tap again to end the talk'), s => /#\/review\//.test(s.hash) && /Transcript|isn’t ready yet/i.test(s.text), 20000, 'review')
   const ok = steps.every(x => x.pass)
   writeFileSync(
     `${OUT}README.md`,

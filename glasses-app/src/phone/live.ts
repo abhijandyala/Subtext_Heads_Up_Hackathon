@@ -3,6 +3,7 @@
 // ends it and shows its state twice a second. Nothing here touches the lens.
 import type { PhoneApi, SessionSummary, Talk } from './api'
 import { h, render } from './dom'
+import { lensPreview, typeIn } from './look'
 
 export interface LiveStatus {
   running: boolean
@@ -80,7 +81,7 @@ export async function startTalk(c: LiveContext, talkId: string): Promise<string 
 /** What is recorded and where it goes: shown before the first Start of each talk. */
 export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk) {
   const msg = h('p', { class: 'ph-warn-text', role: 'status' })
-  const start = h('button', { class: 'primary ph-big' }, 'Start now')
+  const start = h('button', { class: 'primary ph-big ph-wide' }, 'Start now')
   start.addEventListener('click', async () => {
     start.disabled = true
     // Starting waits for the glasses' microphone, which can take several seconds: say so.
@@ -100,6 +101,7 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
     main,
     h('a', { href: `#/talk/${encodeURIComponent(talk.talk_id)}/outline`, class: 'ph-back' }, '‹ Back'),
     h('h1', null, 'Before you start'),
+    lensPreview({ label: talk.title, cue: 'Ready when you are', status: 'Listening starts when you press Start' }, { size: 'compact', type: true }),
     h(
       'section',
       { class: 'ph-card' },
@@ -118,7 +120,7 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
         h('p', null, 'Teammates on Telegram see only the notes they send and what happened to them.'),
       ),
     ),
-    c.noGlasses ? h('div', { class: 'ph-card ph-error' }, h('p', { class: 'ph-flat' }, NO_GLASSES_TEXT)) : h('div', { class: 'ph-row ph-start' }, start),
+    c.noGlasses ? h('div', { class: 'ph-card ph-error' }, h('p', { class: 'ph-flat' }, NO_GLASSES_TEXT)) : h('div', { class: 'ph-grid' }, start),
     msg,
   )
 }
@@ -143,7 +145,14 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
   const problem = h('div', { class: 'ph-problem', role: 'alert' })
   const rows = h('dl', { class: 'ph-dl' })
   const meter = h('div', { class: 'ph-meter' }, h('div'))
-  const lens = h('div', { class: 'ph-lensbox' })
+  // The lens, as the glasses show it: a new cue types itself in, like on the G2.
+  const lensCue = h('div', { class: 'lens-cue' })
+  const lensMate = h('div', { class: 'lens-mate' })
+  const lensStatus = h('div', { class: 'lens-status' })
+  const lensNote = h('div', { class: 'lens-caption' })
+  const lens = h('div', { class: 'lens hero' }, h('div', { class: 'lens-glass' }, h('div', { class: 'lens-label' }, 'On the lens now'), lensCue, lensMate, lensStatus), lensNote)
+  let shownCue: string | null | undefined
+  let stopTyping = () => {}
   let endArmed = false
   const end = h('button', { class: 'danger ph-big ph-wide' }, 'End')
   end.addEventListener('click', async () => {
@@ -185,7 +194,15 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
       state(st.notes === 'open' || st.notes === 'off', st.notes === 'open' ? 'on' : st.notes === 'off' ? 'off' : st.notes),
     )
     ;(meter.firstChild as HTMLElement).style.width = `${Math.max(0, Math.min(100, ((st.levelDbfs + 60) / 60) * 100))}%`
-    render(lens, h('div', { class: 'ph-muted' }, 'On the lens now'), st.cue ? h('div', { class: 'ph-lens-cue' }, st.cue) : h('div', { class: 'ph-lens-cue empty' }, 'Nothing yet: cues show at your pauses.'), h('div', { class: 'ph-lens-mate' }, st.mate ?? ''), st.lastNote && st.lastNote !== st.mate && h('div', { class: 'ph-muted' }, `Last Telegram note: ${st.lastNote}`))
+    if (st.cue !== shownCue) {
+      shownCue = st.cue
+      stopTyping()
+      stopTyping = st.cue ? typeIn(lensCue, st.cue) : (lensCue.textContent = '', () => {})
+    }
+    lensStatus.textContent = st.cue ? 'Listening' : 'Nothing yet: cues show at your pauses.'
+    lensMate.textContent = st.mate ?? ''
+    lensNote.textContent = st.lastNote && st.lastNote !== st.mate ? `Last note · ${st.lastNote}` : ''
+    lensNote.hidden = !lensNote.textContent
   }
   draw()
   const here = location.hash
