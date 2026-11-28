@@ -1,0 +1,17 @@
+{
+  "name": "integration-check",
+  "description": "The early integration check from both briefs: speak, pause, see one cue; say 'two days' and see it clear; a Telegram note sent during speech shows at the next pause and clears when said. Includes a tap and a double tap.",
+  "talk": "../demo-talk.json",
+  "lines": [
+    {"at": 0.5, "dur": 2.5, "text": "We signed our first customer in"},
+    {"at": 5.0, "dur": 1.0, "text": "two days."},
+    {"at": 6.4, "dur": 2.0, "text": "and they renewed for a full year"},
+    {"at": 10.0, "dur": 2.0, "text": "We're also running a pilot with two clinics"}
+  ],
+  "events": [
+    {"at": 4.3, "tap": "dismiss"},
+    {"at": 4.6, "tap": "recall"},
+    {"at": 6.8, "note": {"id": "tg-881", "from": "Adhvik", "text": "Mention the pilot"}}
+  ],
+  "end_at": 14
+}

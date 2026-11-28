@@ -1,0 +1,1068 @@
+// One live session: audio in, pause/transcript/cue events out.
+//
+// The cue for the next pause is always prepared while the person is still
+// speaking, so nothing waits on a network call between the pause and the lens
+// (PRD p.10). Coverage is decided by deterministic matching; the optional
+// model matcher (OpenAI or Claude) can only add coverage for known IDs.
+import type {
+  AbhiToAdhvik,
+  AdhvikToAbhi,
+  CueKind,
+  DecodedAudioFrame,
+  SessionReview,
+  SessionStart,
+  SourceRef,
+  SpeakerLabel,
+} from '../contract'
+import { CONTRACT_VERSION, samplesIn, samplesToMs, validateMessage } from '../contract'
+import { msgId } from '../ids'
+import { allPoints, usableDetails, type Detail, type Point, type Prepared, type Section } from '../prep/model'
+import type { TalkStore } from '../prep/talk-store'
+import { buildReview } from '../review/review'
+import {
+  asksForValue,
+  extractQuantities,
+  impliedKeywords,
+  isDeferral,
+  isQuestion,
+  isUnfinished,
+  keywords,
+  overlap,
+  quantitiesContradict,
+  quantitiesEquivalent,
+  titleCase,
+  type Quantity,
+} from '../text/normalize'
+import { DEFAULT_PAUSE, EnergyVad, PauseDetector, type PauseEvent, type PauseOptions, type VadOptions } from './pause'
+import type { ServiceState, Transcriber, TranscriptEvent } from './transcriber'
+
+// ---------------------------------------------------------------------------
+// State records (also read by the review builder)
+// ---------------------------------------------------------------------------
+
+export interface Utt {
+  id: string
+  text: string
+  final: boolean
+  start_ms: number
+  end_ms: number
+  speaker: SpeakerLabel
+  turn_id: number
+  question: boolean
+  /** Spoken while answering a question: does not move the talk forward. */
+  answer_window: boolean
+  /** Text acted on at a pause before the recognizer finalized it. */
+  settled_text?: string
+}
+
+export interface Question {
+  id: string
+  utterance_id: string
+  text: string
+  kw: string[]
+  turn_id: number
+  asked_ms: number
+  speaker: SpeakerLabel
+  point_ids: string[]
+  answered?: { utterance_id: string; at_ms: number }
+  deferred?: { utterance_id: string; at_ms: number }
+}
+
+export interface Hit {
+  utterance_id: string
+  at_ms: number
+  speaker: SpeakerLabel
+  via: 'match' | 'semantic'
+}
+
+export interface Contradiction {
+  id: string
+  point_id: string
+  detail_id: string
+  said: string
+  utterance_id: string
+  at_ms: number
+  turn_id: number
+}
+
+export interface CueRecord {
+  cue_id: string
+  key: string
+  kind: CueKind
+  label: string
+  text: string
+  sources: SourceRef[]
+  turn_id: number
+  priority: number
+  slot: 'main' | 'status'
+  target: { point_id?: string; detail_id?: string; question_id?: string; contradiction_id?: string; section_id?: string }
+  created_ms: number
+  shown_pause?: string
+  shown_ms?: number
+  dismissed_pause?: string
+  cleared?: { reason: 'spoken' | 'stale' | 'superseded' | 'expired'; at_ms: number; utterance_id?: string }
+}
+
+interface Desired {
+  key: string
+  kind: CueKind
+  label: string
+  text: string
+  sources: SourceRef[]
+  priority: number
+  target: CueRecord['target']
+}
+
+interface Note {
+  note_id: string
+  revision: number
+  text: string
+  kw: string[]
+  sender: string
+  spoken?: string
+}
+
+export interface SemanticInput {
+  utterance: Utt
+  context: Utt[]
+  points: Point[]
+  openQuestions: Question[]
+}
+export interface SemanticResult {
+  covered_point_ids: string[]
+  covered_detail_ids: string[]
+  /** For a question utterance: which points it asks about. */
+  question_point_ids: string[]
+}
+export type SemanticMatcher = (input: SemanticInput) => Promise<SemanticResult | null>
+
+export interface SessionDeps {
+  start: SessionStart
+  store: TalkStore
+  transcriber: Transcriber
+  send: (m: AdhvikToAbhi) => void
+  log?: (line: string) => void
+  semantic?: SemanticMatcher | null
+  pause?: PauseOptions
+  vad?: VadOptions
+}
+
+const COOLDOWN_MS = 30_000
+const CONTEXT_MS = 8_000
+
+// ---------------------------------------------------------------------------
+
+export class LiveSession {
+  readonly session_id: string
+  readonly talk_id: string
+  turn = 1
+  audioMs = 0
+  ended = false
+
+  // talk
+  private prepared!: Prepared
+  private points: Point[] = []
+  private pointById = new Map<string, Point>()
+  private detailById = new Map<string, { point: Point; detail: Detail }>()
+  private sectionById = new Map<string, Section>()
+  private core = new Map<string, string[]>()
+  private unsubscribe: () => void
+
+  // audio
+  private vad: EnergyVad
+  private pause: PauseDetector
+  private expectedMs: number | null = null
+  private hints: Array<{ at: number; dur: number; role: 'unknown' | 'self' | 'other' }> = []
+  private broken = false
+
+  // talk state
+  readonly utts = new Map<string, Utt>()
+  readonly order: string[] = []
+  readonly questions: Question[] = []
+  readonly pointHits = new Map<string, Hit>()
+  readonly detailHits = new Map<string, Hit>()
+  readonly contradictions: Contradiction[] = []
+  readonly gaps: Array<{ from_ms: number; to_ms: number; reason: string }> = []
+  readonly cues: CueRecord[] = []
+  readonly pauses: Array<{ pause_id: string; start_ms: number; end_ms?: number; turn_id: number }> = []
+  readonly log: string[] = []
+  private turnKind: 'talk' | 'question' = 'talk'
+  private answerWindow = false
+  private interrupted: { section: number } | null = null
+  private resumeSection: number | null = null
+  currentSection = 0
+  private main: CueRecord | null = null
+  private status: CueRecord | null = null
+  private currentPause: string | null = null
+  private cooldown = new Map<string, number>()
+  private offered = new Set<string>()
+  private notes = new Map<string, Note>()
+  private cueN = 0
+  private pauseN = 0
+  private review: SessionReview | null = null
+  private ending: Promise<SessionReview> | null = null
+  private semanticPending = new Set<Promise<void>>()
+  readonly sectionTimes = new Map<string, { first_ms: number; last_ms: number }>()
+
+  constructor(private deps: SessionDeps) {
+    this.session_id = deps.start.session_id
+    this.talk_id = deps.start.talk_id
+    this.vad = new EnergyVad(deps.vad)
+    this.pause = new PauseDetector(deps.pause ?? DEFAULT_PAUSE)
+    this.usePrepared(deps.store.prepared)
+    this.unsubscribe = deps.store.onChange(p => {
+      this.usePrepared(p)
+      this.note(`[prep] outline v${p.version} applied live`)
+      this.plan()
+    })
+    deps.transcriber.onEvent = e => this.onTranscript(e)
+    deps.transcriber.onStatus = (state, reason) => this.onServiceStatus(state, reason)
+  }
+
+  async start() {
+    try {
+      await this.deps.transcriber.start()
+    } catch (err) {
+      this.onServiceStatus('degraded', `transcription unavailable: ${String(err)}`)
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Inputs
+  // -------------------------------------------------------------------------
+
+  handleMessage(msg: AbhiToAdhvik) {
+    switch (msg.type) {
+      case 'capture_gap':
+        return this.onGap(msg.from_ms, msg.to_ms, msg.reason)
+      case 'capture_status':
+        if (msg.state === 'broken' && !this.broken) {
+          this.broken = true
+          this.onGap(msg.at_ms, msg.at_ms, msg.reason ?? 'mic_broken')
+        } else if (msg.state !== 'broken') this.broken = false
+        return
+      case 'ui_feedback':
+        return this.onUiFeedback(msg.cue_id, msg.action)
+      case 'teammate_note': {
+        const cur = this.notes.get(msg.note_id)
+        if (cur && cur.revision >= msg.revision) return
+        this.notes.set(msg.note_id, { note_id: msg.note_id, revision: msg.revision, text: msg.text, kw: keywords(msg.text), sender: msg.sender.name })
+        this.note(`[note] ${msg.sender.name}: "${msg.text}" (rev ${msg.revision})`)
+        return
+      }
+      case 'teammate_note_withdrawn':
+        this.notes.delete(msg.note_id)
+        return
+      case 'session_end':
+        void this.end()
+        return
+    }
+  }
+
+  handleAudio(f: DecodedAudioFrame) {
+    if (this.ended) return
+    const atMs = samplesToMs(f.sampleOffset)
+    const durMs = samplesToMs(samplesIn(f.pcm))
+    if (this.expectedMs !== null && atMs < this.expectedMs - 1) return // duplicate or reordered frame
+    if (this.expectedMs !== null && atMs > this.expectedMs + 50) this.onGap(this.expectedMs, atMs, 'frame_jump')
+    this.broken = false
+    this.expectedMs = atMs + durMs
+    this.audioMs = this.expectedMs
+    this.hints.push({ at: atMs, dur: durMs, role: f.speakerRole })
+    if (this.hints.length > 3000) this.hints.splice(0, 1000)
+    const flags = this.vad.classify(f.pcm)
+    const sub = durMs / Math.max(1, flags.length)
+    flags.forEach((speech, i) => {
+      for (const ev of this.pause.feed(atMs + i * sub, sub, speech)) this.onPauseEvent(ev)
+    })
+    this.deps.transcriber.push(f.pcm, atMs)
+  }
+
+  // -------------------------------------------------------------------------
+  // Audio faults and pauses
+  // -------------------------------------------------------------------------
+
+  private onGap(from: number, to: number, reason: string) {
+    const known = this.gaps.find(g => from < g.to_ms + 50 && to > g.from_ms - 50)
+    if (known) {
+      known.from_ms = Math.min(known.from_ms, from)
+      known.to_ms = Math.max(known.to_ms, to)
+      return
+    }
+    this.gaps.push({ from_ms: from, to_ms: to, reason })
+    this.note(`[audio] gap ${from}–${to} ms (${reason}); not a pause`)
+    for (const ev of this.pause.gap(from)) this.onPauseEvent(ev)
+    this.deps.transcriber.gap(from)
+  }
+
+  private onPauseEvent(ev: PauseEvent) {
+    if (ev.type === 'speech_start') return
+    if (ev.type === 'pause_end') {
+      if (!this.currentPause) return
+      const p = this.pauses.find(x => x.pause_id === this.currentPause)
+      if (p) p.end_ms = ev.atMs
+      this.emit({ v: CONTRACT_VERSION, type: 'pause_end', msg_id: msgId(), session_id: this.session_id, pause_id: this.currentPause, at_ms: Math.round(ev.atMs) })
+      this.currentPause = null
+      return
+    }
+    // A pause closes an answer: the next words resume the interrupted section.
+    if (this.answerWindow) {
+      this.answerWindow = false
+      if (this.interrupted && this.sectionHasOpenPoints(this.interrupted.section)) this.resumeSection = this.interrupted.section
+      this.interrupted = null
+    }
+    // A second of silence means the words so far are stable: act on them now, and ask the
+    // recognizer to finalize instead of waiting for its own endpointing.
+    this.deps.transcriber.flush?.()
+    this.settleLatest()
+    const pause_id = `pz-${++this.pauseN}`
+    this.currentPause = pause_id
+    this.pauses.push({ pause_id, start_ms: ev.atMs, turn_id: this.turn })
+    this.expireContradictions(ev.atMs)
+    this.plan(pause_id)
+    this.emit({ v: CONTRACT_VERSION, type: 'pause_start', msg_id: msgId(), session_id: this.session_id, pause_id, at_ms: Math.round(ev.atMs), turn_id: this.turn })
+    for (const cue of [this.main, this.status]) {
+      if (!cue || cue.cleared) continue
+      if (cue.slot === 'main' && cue.turn_id !== this.turn) continue
+      if (!cue.shown_pause) {
+        cue.shown_pause = pause_id
+        cue.shown_ms = ev.atMs
+        this.note(`[lens] ${cue.label} / ${cue.text}`)
+      }
+      this.offered.add(cue.key)
+    }
+  }
+
+  private onServiceStatus(state: ServiceState, reason?: string) {
+    this.note(`[service] ${state}${reason ? `: ${reason}` : ''}`)
+    if (this.ended) return
+    this.emit({ v: CONTRACT_VERSION, type: 'service_status', msg_id: msgId(), session_id: this.session_id, state, reason })
+  }
+
+  private onUiFeedback(cue_id: string, action: 'dismiss' | 'recall') {
+    const cue = this.cues.find(c => c.cue_id === cue_id)
+    if (!cue) return
+    if (action === 'dismiss') {
+      cue.dismissed_pause = this.currentPause ?? 'none'
+      this.cooldown.set(cue.key, this.audioMs + COOLDOWN_MS)
+    } else {
+      cue.dismissed_pause = undefined
+      this.cooldown.delete(cue.key)
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Transcript, turns, coverage
+  // -------------------------------------------------------------------------
+
+  private onTranscript(e: TranscriptEvent) {
+    let u = this.utts.get(e.utterance_id)
+    if (u?.final && u.text === e.text) return // replayed final: no double counting
+    const isNew = !u
+    if (!u) {
+      u = { id: e.utterance_id, text: e.text, final: false, start_ms: e.start_ms, end_ms: e.end_ms, speaker: 'uncertain', turn_id: this.turn, question: false, answer_window: false }
+      this.utts.set(u.id, u)
+      this.order.push(u.id)
+    }
+    const wasFinal = u.final
+    u.text = e.text
+    u.start_ms = e.start_ms
+    u.end_ms = e.end_ms
+    u.final = e.final
+    u.speaker = e.speaker ?? this.speakerFor(e.start_ms, e.end_ms)
+    if (e.final && !wasFinal && u.settled_text === undefined) this.assignTurn(u)
+    else if (isNew) u.turn_id = this.turn
+
+    this.emit({
+      v: CONTRACT_VERSION,
+      type: 'transcript_update',
+      msg_id: msgId(),
+      session_id: this.session_id,
+      utterance_id: u.id,
+      text: u.text,
+      final: u.final,
+      start_ms: Math.round(u.start_ms),
+      end_ms: Math.round(u.end_ms),
+      speaker: u.speaker,
+      turn_id: u.turn_id,
+    })
+    if (e.final && !wasFinal) {
+      if (u.settled_text !== undefined && u.settled_text === u.text) return // already acted on at the pause
+      this.note(`[heard] ${fmtMs(u.start_ms)} ${u.speaker}${u.question ? ' (question)' : ''}: "${u.text}"`)
+      this.processFinal(u)
+      // Plan on settled text only (partials would make the held cue churn), and before
+      // any model call starts: the cue never waits on AI.
+      this.plan()
+      this.requestSemantic(u)
+    }
+  }
+
+  /** At a pause: treat the newest unfinalized utterance as settled (coverage is idempotent). */
+  private settleLatest() {
+    const last = this.order.length ? this.utts.get(this.order[this.order.length - 1])! : null
+    if (!last || last.final || last.settled_text !== undefined || !last.text.trim()) return
+    last.settled_text = last.text
+    this.assignTurn(last)
+    this.note(`[heard] ${fmtMs(last.start_ms)} ${last.speaker}${last.question ? ' (question)' : ''}: "${last.text}" (settled at pause)`)
+    this.processFinal(last)
+  }
+
+  private speakerFor(from: number, to: number): SpeakerLabel {
+    let self = 0
+    let other = 0
+    for (const h of this.hints) {
+      if (h.at + h.dur < from || h.at > to) continue
+      if (h.role === 'self') self += 1
+      else if (h.role === 'other') other += 1
+    }
+    if (self > other * 2) return 'wearer'
+    if (other > self * 2) return 'other'
+    return 'uncertain'
+  }
+
+  /** Turns change when a question starts and again when someone answers or resumes. */
+  private assignTurn(u: Utt) {
+    u.question = isQuestion(u.text)
+    if (u.question) {
+      if (this.turnKind !== 'question') {
+        this.turn += 1
+        this.turnKind = 'question'
+        if (!this.answerWindow) this.interrupted = { section: this.currentSection }
+        this.resumeSection = null
+      }
+    } else if (this.turnKind === 'question') {
+      this.turn += 1
+      this.turnKind = 'talk'
+      this.answerWindow = true
+    }
+    u.turn_id = this.turn
+    u.answer_window = !u.question && this.answerWindow
+  }
+
+  private context(u: Utt): Utt[] {
+    return this.order
+      .map(id => this.utts.get(id)!)
+      .filter(x => x.final && x.id !== u.id && !x.question && x.end_ms <= u.start_ms + 50 && u.start_ms - x.end_ms <= CONTEXT_MS)
+      .slice(-2)
+  }
+
+  private processFinal(u: Utt) {
+    if (u.question) {
+      this.openQuestion(u)
+      return
+    }
+    const ctx = this.context(u)
+    const kw = keywords(u.text)
+    const kwCtx = [...new Set([...kw, ...ctx.flatMap(c => keywords(c.text))])]
+    const quantities = extractQuantities(u.text)
+    const said = quantities.filter(q => !q.negated)
+
+    if (isDeferral(u.text)) {
+      for (const q of this.questions) {
+        if (q.answered || q.deferred || q.turn_id < this.turn - 1) continue
+        q.deferred = { utterance_id: u.id, at_ms: u.end_ms }
+        this.note(`[question] deferred: "${q.text}"`)
+      }
+    }
+
+    // Where the talk is: a section counts as started once its topic is being discussed,
+    // even before any of its points is complete (an interruption can land mid-section).
+    if (!u.answer_window) {
+      let best: { order: number; score: number } | null = null
+      for (const sec of this.prepared.sections) {
+        if (sec.order < this.currentSection) continue
+        const score = overlap(sec.keywords, kw)
+        if (score >= 2 && (!best || score > best.score)) best = { order: sec.order, score }
+      }
+      if (best) this.currentSection = best.order
+    }
+
+    const coveredNow = new Set<string>()
+    for (const p of this.points) {
+      const topical = overlap(p.keywords, kwCtx)
+      for (const d of usableDetails(p)) {
+        if (!d.quantity) continue
+        const match = said.find(q => quantitiesEquivalent(q, d.quantity!))
+        if (match && (topical >= 1 || this.uniqueValue(d.quantity))) {
+          if (this.hitDetail(d, p, u, 'match')) coveredNow.add(p.point_id)
+          continue
+        }
+        const wrong = said.find(q => quantitiesContradict(q, d.quantity!))
+        if (wrong && overlap(p.keywords, kw) >= 1 && !said.some(q => quantitiesEquivalent(q, d.quantity!))) this.recordContradiction(p, d, wrong, u)
+      }
+      const core = this.core.get(p.point_id) ?? []
+      const need = core.length >= 2 ? Math.max(2, Math.ceil(core.length * 0.4)) : 1
+      if (overlap(core, kw) >= need || coveredNow.has(p.point_id)) this.hitPoint(p, u, 'match')
+    }
+
+    // Answers: covering what the question asked about, or a direct reply right after it.
+    for (const q of this.questions) {
+      if (q.answered || (q.deferred && q.deferred.utterance_id === u.id)) continue
+      const coversAsked = q.point_ids.some(id => this.pointHits.get(id)?.utterance_id === u.id || [...this.detailHits.entries()].some(([did, h]) => h.utterance_id === u.id && this.detailById.get(did)?.point.point_id === id))
+      const directReply = u.turn_id === q.turn_id + 1 && overlap(q.kw, kw) >= 1 && !isDeferral(u.text)
+      const contradicted = this.contradictions.some(c => c.utterance_id === u.id && q.point_ids.includes(c.point_id))
+      if (coversAsked || directReply || contradicted) {
+        q.answered = { utterance_id: u.id, at_ms: u.end_ms }
+        q.deferred = undefined
+        this.note(`[question] answered: "${q.text}"`)
+      }
+    }
+
+    // Teammate notes: cleared when their substance is said.
+    for (const n of this.notes.values()) {
+      if (n.spoken || n.kw.length === 0) continue
+      const need = Math.max(1, Math.ceil(n.kw.length * 0.6))
+      if (overlap(n.kw, kw) >= need) {
+        n.spoken = u.id
+        this.emit({ v: CONTRACT_VERSION, type: 'note_spoken', msg_id: msgId(), session_id: this.session_id, note_id: n.note_id, evidence_utterance_id: u.id })
+        this.note(`[note] spoken: "${n.text}"`)
+      }
+    }
+    this.checkClears(u)
+  }
+
+  /** "two days" alone can only mean one fact. Bare numbers never qualify. */
+  private uniqueValue(q: Quantity): boolean {
+    if (q.kind === 'number' || q.kind === 'count') return false
+    let n = 0
+    for (const { detail } of this.detailById.values()) if (detail.quantity && quantitiesEquivalent(q, detail.quantity) && usable(detail)) n += 1
+    return n === 1
+  }
+
+  private hitDetail(d: Detail, p: Point, u: Utt, via: Hit['via']): boolean {
+    if (this.detailHits.has(d.detail_id)) return false
+    this.detailHits.set(d.detail_id, { utterance_id: u.id, at_ms: u.end_ms, speaker: u.speaker, via })
+    this.note(`[covered] ${p.label} · ${d.text} (${u.speaker})`)
+    return true
+  }
+
+  private hitPoint(p: Point, u: Utt, via: Hit['via']) {
+    const s = this.sectionById.get(p.section_id)!
+    const t = this.sectionTimes.get(s.section_id)
+    if (t) t.last_ms = Math.max(t.last_ms, u.end_ms)
+    else this.sectionTimes.set(s.section_id, { first_ms: u.start_ms, last_ms: u.end_ms })
+    if (!u.answer_window) {
+      this.currentSection = Math.max(this.currentSection, s.order)
+      if (this.resumeSection !== null && (s.order !== this.resumeSection ? s.order > this.resumeSection : !this.sectionHasOpenPoints(s.order))) this.resumeSection = null
+    }
+    if (this.pointHits.has(p.point_id)) return
+    this.pointHits.set(p.point_id, { utterance_id: u.id, at_ms: u.end_ms, speaker: u.speaker, via })
+    this.note(`[covered] ${s.title} · ${p.label} (${u.speaker})`)
+  }
+
+  private recordContradiction(p: Point, d: Detail, said: Quantity, u: Utt) {
+    if (this.contradictions.some(c => c.detail_id === d.detail_id && c.utterance_id === u.id)) return
+    this.contradictions.push({ id: `cx-${this.contradictions.length + 1}`, point_id: p.point_id, detail_id: d.detail_id, said: said.raw, utterance_id: u.id, at_ms: u.end_ms, turn_id: u.turn_id })
+    this.note(`[check] said "${said.raw}", ${d.source.ref} says ${d.text}`)
+  }
+
+  private openQuestion(u: Utt) {
+    if (this.questions.some(q => q.utterance_id === u.id)) return
+    const kw = keywords(u.text)
+    const scored = this.points
+      .map(p => ({ p, score: overlap(p.keywords, kw) + (usableDetails(p).length ? 0.1 : 0) }))
+      .filter(x => x.score >= 1)
+      .sort((a, b) => b.score - a.score || a.p.order - b.p.order)
+    const top = scored[0]?.score
+    const q: Question = {
+      id: `q-${this.questions.length + 1}`,
+      utterance_id: u.id,
+      text: u.text,
+      kw,
+      turn_id: u.turn_id,
+      asked_ms: u.end_ms,
+      speaker: u.speaker,
+      point_ids: scored.filter(x => x.score === top).slice(0, 2).map(x => x.p.point_id),
+    }
+    this.questions.push(q)
+    this.note(`[question] "${u.text}" → ${q.point_ids.map(id => this.pointById.get(id)?.label).join(', ') || 'nothing in materials'}`)
+  }
+
+  private expireContradictions(nowMs: number) {
+    for (const c of this.contradictions) if (nowMs - c.at_ms > 30_000) this.offered.add(`check:${c.id}`)
+  }
+
+  // -------------------------------------------------------------------------
+  // Optional semantic matching (OpenAI or Claude). Can only add coverage for known IDs.
+  // -------------------------------------------------------------------------
+
+  private requestSemantic(u: Utt) {
+    const matcher = this.deps.semantic
+    if (!matcher) return
+    const openQuestions = this.questions.filter(q => !q.answered)
+    const job = matcher({ utterance: u, context: this.context(u), points: this.points, openQuestions })
+      .then(res => {
+        if (!res) return
+        let changed = false
+        if (u.question) {
+          const q = this.questions.find(x => x.utterance_id === u.id)
+          const ids = res.question_point_ids.filter(id => this.pointById.has(id))
+          // Only when the fast matcher found nothing: never swap an answer that is already good.
+          if (q && ids.length && q.point_ids.length === 0) {
+            q.point_ids = ids.slice(0, 2)
+            changed = true
+          }
+        } else {
+          for (const id of res.covered_detail_ids) {
+            const hit = this.detailById.get(id)
+            if (hit && usable(hit.detail) && this.hitDetail(hit.detail, hit.point, u, 'semantic')) changed = true
+          }
+          for (const id of res.covered_point_ids) {
+            const p = this.pointById.get(id)
+            if (p && !this.pointHits.has(id)) {
+              this.hitPoint(p, u, 'semantic')
+              changed = true
+            }
+          }
+          for (const q of this.questions) {
+            if (q.answered || q.deferred) continue
+            if (q.point_ids.some(id => res.covered_point_ids.includes(id))) {
+              q.answered = { utterance_id: u.id, at_ms: u.end_ms }
+              changed = true
+            }
+          }
+        }
+        if (changed && !this.ended) {
+          this.checkClears(u)
+          this.plan()
+        }
+      })
+      .catch(err => this.note(`[semantic] ${String(err)}`))
+    const tracked = job.finally(() => this.semanticPending.delete(tracked))
+    this.semanticPending.add(tracked)
+  }
+
+  // -------------------------------------------------------------------------
+  // Cue choice
+  // -------------------------------------------------------------------------
+
+  private wearer(): string {
+    return this.prepared.wearer_presenter_id ?? 'wearer'
+  }
+
+  private isWearerSection(s: Section | undefined): boolean {
+    return !!s && (!s.presenter_id || !this.prepared.wearer_presenter_id || s.presenter_id === this.prepared.wearer_presenter_id)
+  }
+
+  private sectionHasOpenPoints(order: number): boolean {
+    const s = this.prepared.sections[order]
+    return !!s && s.points.some(p => !this.pointDone(p))
+  }
+
+  private pointDone(p: Point): boolean {
+    return this.pointHits.has(p.point_id) && usableDetails(p).every(d => !d.quantity || this.detailHits.has(d.detail_id))
+  }
+
+  private label(prefix: string | null, src: SourceRef | undefined): string {
+    if (!src) return prefix ?? ''
+    const fmt = this.prepared.source_formats[src.source_id]
+    const name = src.source_id === 'correction' ? 'CORRECTED' : fmt === 'pdf' || fmt === 'pptx' ? 'DECK' : fmt === 'docx' ? 'DOC' : 'NOTES'
+    return `${prefix ?? name} · ${src.ref.toUpperCase()}`
+  }
+
+  private sourceName(src: SourceRef): string {
+    const fmt = this.prepared.source_formats[src.source_id]
+    return src.source_id === 'correction' ? 'Corrected' : fmt === 'pdf' || fmt === 'pptx' ? 'Deck' : fmt === 'docx' ? 'Doc' : 'Notes'
+  }
+
+  private cool(key: string): boolean {
+    const until = this.cooldown.get(key)
+    return until !== undefined && until > this.audioMs
+  }
+
+  private desiredMain(): Desired | null {
+    const lastUtt = this.order.length ? this.utts.get(this.order[this.order.length - 1])! : null
+    const candidates: Array<Desired | null> = [
+      this.contradictionCue(),
+      this.answerCue(),
+      this.finishCue(lastUtt),
+      this.resumeCue(),
+      this.precisionCue(),
+      this.skippedCue(),
+      this.nextCue(lastUtt),
+    ]
+    return candidates.find(c => c && !this.cool(c.key)) ?? null
+  }
+
+  private contradictionCue(): Desired | null {
+    for (const c of [...this.contradictions].reverse()) {
+      if (c.turn_id < this.turn - 1 || this.offered.has(`check:${c.id}`)) continue
+      const hit = this.detailById.get(c.detail_id)
+      if (!hit || !usable(hit.detail)) continue
+      const resolved = this.detailHits.get(c.detail_id)
+      if (resolved && resolved.at_ms >= c.at_ms) continue
+      return {
+        key: `check:${c.id}`,
+        kind: 'contradiction',
+        label: this.label('CHECK', hit.detail.source),
+        text: `${this.sourceName(hit.detail.source)} says · ${hit.detail.text}`,
+        sources: [hit.detail.source],
+        priority: 9,
+        target: { contradiction_id: c.id, detail_id: c.detail_id, point_id: c.point_id },
+      }
+    }
+    return null
+  }
+
+  private answerText(p: Point, askedKw: string[] = []): string {
+    // The figure the question is about goes first ("Is anyone paying?" → the price).
+    const rel = (d: Detail) => (d.quantity ? overlap(impliedKeywords(d.quantity), askedKw) : 0)
+    const ds = [...usableDetails(p)].sort((a, b) => rel(b) - rel(a))
+    const open = ds.filter(d => !this.detailHits.has(d.detail_id))
+    const pick = (open.length ? open : ds).slice(0, 2).map(d => d.text)
+    return pick.length ? `${p.label} · ${pick.join(' · ')}` : p.label
+  }
+
+  private answerCue(): Desired | null {
+    const q = [...this.questions].reverse().find(x => !x.answered && !x.deferred && x.turn_id === this.turn)
+    if (!q) return null
+    const p = q.point_ids.map(id => this.pointById.get(id)).find(Boolean)
+    if (p) {
+      return { key: `answer:${q.id}`, kind: 'answer', label: this.label('ANSWER', p.sources[0]), text: this.answerText(p, q.kw), sources: p.sources.slice(0, 1), priority: 8, target: { question_id: q.id } }
+    }
+    if (asksForValue(q.text) && q.kw.length) {
+      const subject = titleCase(q.kw[q.kw.length - 1])
+      return { key: `answer:${q.id}`, kind: 'answer', label: 'ANSWER', text: `${subject} · no figure in materials`, sources: [], priority: 8, target: { question_id: q.id } }
+    }
+    return null
+  }
+
+  private finishCue(last: Utt | null): Desired | null {
+    if (!last || last.question || last.speaker === 'other' || !isUnfinished(last.text)) return null
+    if (this.audioMs - last.end_ms > 4000) return null
+    const kw = [...new Set([...keywords(last.text), ...this.context(last).flatMap(c => keywords(c.text))])]
+    const hint = /\b(in|within|after|took|takes)\s*\.?$/i.test(last.text.trim()) ? 'duration' : /\b(at|for|charge[sd]?|pay|pays|price|costs?)\s*\.?$/i.test(last.text.trim()) ? 'money' : null
+    const scored = this.points
+      .filter(p => this.isWearerSection(this.sectionById.get(p.section_id)))
+      .map(p => ({ p, open: usableDetails(p).filter(d => d.quantity && !this.detailHits.has(d.detail_id)), score: overlap(p.keywords, kw) }))
+      .filter(x => x.score >= 1)
+      .sort((a, b) => b.score - a.score || Math.abs(this.sectionById.get(a.p.section_id)!.order - this.currentSection) - Math.abs(this.sectionById.get(b.p.section_id)!.order - this.currentSection))
+    if (!scored.length) return null
+    const best = scored[0]
+    const tied = scored.filter(x => x.score === best.score && x.open.length && x.p !== best.p)
+    if (tied.length && best.open.length) {
+      // Two plausible milestones: show the labels, never guess a number.
+      const labels = [best.p.label, tied[0].p.label]
+      return { key: `finish:ambiguous:${labels.join('|')}`, kind: 'finish', label: this.label(null, best.p.sources[0]), text: labels.join(' / '), sources: [best.p.sources[0], tied[0].p.sources[0]], priority: 7, target: { point_id: best.p.point_id } }
+    }
+    const d = (hint && best.open.find(x => x.quantity!.kind === hint)) || best.open[0]
+    if (!d) return null
+    return { key: `detail:${d.detail_id}`, kind: 'finish', label: this.label(null, d.source), text: `${best.p.label} · ${d.text}`, sources: [d.source], priority: 7, target: { point_id: best.p.point_id, detail_id: d.detail_id } }
+  }
+
+  private precisionCue(): Desired | null {
+    for (const [pid, hit] of this.pointHits) {
+      if (this.audioMs - hit.at_ms > 30_000) continue
+      if (this.utts.get(hit.utterance_id)?.answer_window) continue // an answer to a question: don't nag
+      const p = this.pointById.get(pid)
+      if (!p) continue
+      const d = usableDetails(p).find(x => x.quantity && !this.detailHits.has(x.detail_id))
+      if (!d || this.offered.has(`detail:${d.detail_id}`)) continue
+      return { key: `detail:${d.detail_id}`, kind: 'recover', label: this.label(null, d.source), text: `${p.label} · ${d.text}`, sources: [d.source], priority: 6, target: { point_id: p.point_id, detail_id: d.detail_id } }
+    }
+    return null
+  }
+
+  private firstOpen(s: Section): Point | undefined {
+    return s.points.find(p => !this.pointHits.has(p.point_id))
+  }
+
+  private resumeCue(): Desired | null {
+    if (this.resumeSection === null || this.turnKind === 'question') return null
+    const s = this.prepared.sections[this.resumeSection]
+    const p = s && this.firstOpen(s)
+    if (!s || !p || !this.isWearerSection(s)) return null
+    return { key: `resume:${p.point_id}`, kind: 'next', label: this.label('BACK TO', p.sources[0]), text: joinTitle(s.title, p.label), sources: p.sources.slice(0, 1), priority: 5, target: { point_id: p.point_id } }
+  }
+
+  private skippedCue(): Desired | null {
+    for (const s of this.prepared.sections) {
+      if (s.order >= this.currentSection || !this.isWearerSection(s)) continue
+      if (this.resumeSection === s.order) continue
+      for (const p of s.points) {
+        if (this.pointHits.has(p.point_id) || p.priority < 3 || this.offered.has(`skipped:${p.point_id}`)) continue
+        return { key: `skipped:${p.point_id}`, kind: 'recover', label: this.label('SKIPPED', p.sources[0]), text: joinTitle(s.title, p.label), sources: p.sources.slice(0, 1), priority: 5, target: { point_id: p.point_id } }
+      }
+    }
+    return null
+  }
+
+  private nextCue(last: Utt | null): Desired | null {
+    if (last && !last.final && isUnfinished(last.text)) return null
+    if (this.turnKind === 'question') return null
+    for (const s of this.prepared.sections.slice(this.currentSection)) {
+      const p = this.firstOpen(s)
+      if (!p) continue
+      if (!this.isWearerSection(s)) return null // a teammate's section is next: keep the main line clear
+      const deferred = this.questions.find(q => q.deferred && !q.answered && q.point_ids.includes(p.point_id))
+      if (deferred) {
+        return { key: `deferred:${deferred.id}`, kind: 'answer', label: this.label('YOUR ANSWER', p.sources[0]), text: this.answerText(p, deferred.kw), sources: p.sources.slice(0, 1), priority: 6, target: { point_id: p.point_id, question_id: deferred.id } }
+      }
+      const kind: CueKind = 'next'
+      return { key: `next:${p.point_id}`, kind, label: this.label('NEXT', p.sources[0]), text: joinTitle(s.title, p.label), sources: p.sources.slice(0, 1), priority: 4, target: { point_id: p.point_id } }
+    }
+    return null
+  }
+
+  private desiredStatus(): Desired | null {
+    const sections = this.prepared.sections
+    const cur = sections[this.currentSection]
+    const limit = this.prepared.time_limit_s
+    if (limit && cur) {
+      const elapsed = this.audioMs / 1000
+      const remaining = limit - elapsed
+      const plannedEnd = sections.slice(0, this.currentSection + 1).reduce((n, s) => n + s.est_duration_s, 0)
+      const close = sections.length > 1 ? sections[sections.length - 1] : undefined
+      const closeOpen = close && close.order > this.currentSection && close.points.some(p => !this.pointHits.has(p.point_id))
+      const closeReserve = close?.est_duration_s ?? 0
+      const late = elapsed > plannedEnd + 5
+      const tight = closeOpen && remaining <= closeReserve + 10
+      if ((late || tight) && sections.some(s => s.order > this.currentSection)) {
+        const target = tight || !closeOpen ? (closeOpen ? close! : sections[this.currentSection + 1]) : sections.slice(this.currentSection + 1).find(s => s.points.some(p => !this.pointHits.has(p.point_id)) && s.points.some(p => p.priority >= 3)) ?? close!
+        const bucket = remaining <= 0 ? 0 : remaining > 60 ? Math.floor(remaining / 10) * 10 : Math.floor(remaining / 5) * 5
+        const where = target.title.replace(/^the\s+/i, '').toLowerCase()
+        const text = bucket <= 0 ? `Time up · ${where}` : `${bucket} s left · move to ${where}`
+        return { key: `timing:${target.section_id}`, kind: 'timing', label: 'TIME', text, sources: [], priority: 3, target: { section_id: target.section_id } }
+      }
+    }
+    const next = sections[this.currentSection + 1]
+    if (cur && next && !this.isWearerSection(cur) && this.isWearerSection(next) && this.prepared.wearer_presenter_id) {
+      const done = cur.points.filter(p => this.pointHits.has(p.point_id)).length
+      if (done >= Math.ceil(cur.points.length / 2) && !next.points.some(p => this.pointHits.has(p.point_id))) {
+        return { key: `handoff:${next.section_id}`, kind: 'handoff', label: 'HANDOFF', text: `You're next · ${next.title.toLowerCase()}`, sources: [], priority: 3, target: { section_id: next.section_id } }
+      }
+    }
+    return null
+  }
+
+  /** Recompute and send the minimal show/update/clear set. `atPause` is the pause about to open. */
+  private plan(atPause?: string) {
+    if (this.ended) return
+    this.validateActive()
+    this.applyMain(this.desiredMain(), atPause)
+    this.applyStatus(this.desiredStatus())
+  }
+
+  private applyMain(want: Desired | null, atPause?: string) {
+    const cur = this.main
+    if (cur && cur.dismissed_pause && cur.dismissed_pause === this.currentPause && !atPause) return // wearer hid it this pause
+    if (!want) {
+      if (cur && !cur.shown_pause) this.clear(cur, 'superseded')
+      return
+    }
+    if (cur && cur.key === want.key) {
+      if (cur.turn_id !== this.turn) {
+        if (!cur.shown_pause || atPause) {
+          this.clear(cur, 'superseded')
+          this.show(want, 'main', atPause ? undefined : (this.currentPause ?? undefined))
+        }
+        return
+      }
+      if (cur.text !== want.text || JSON.stringify(cur.sources) !== JSON.stringify(want.sources)) this.update(cur, want)
+      return
+    }
+    // A cue on the lens stays through unrelated speech; swap only at a pause.
+    if (cur && cur.shown_pause && !atPause) return
+    if (cur) this.clear(cur, 'superseded')
+    // Swapped as a pause opens: send it held (pause_start follows at once). A pause_id is only
+    // attached when the cue arrives inside a pause that is already open (contract §6.1).
+    this.show(want, 'main', atPause ? undefined : (this.currentPause ?? undefined))
+  }
+
+  private applyStatus(want: Desired | null) {
+    const cur = this.status
+    if (!want) {
+      if (cur) this.clear(cur, cur.kind === 'timing' ? 'expired' : 'superseded')
+      return
+    }
+    if (cur && cur.key === want.key) {
+      if (cur.text !== want.text) this.update(cur, want)
+      return
+    }
+    if (cur) this.clear(cur, 'superseded')
+    this.show(want, 'status')
+  }
+
+  /** Drop or refresh cues whose evidence changed (source revision, correction, removal). */
+  private validateActive() {
+    for (const cue of [this.main, this.status]) {
+      if (!cue || cue.cleared) continue
+      const stale = cue.sources.some(src => src.source_id !== 'correction' && !this.prepared.basis.some(b => b.source_id === src.source_id && b.revision === src.revision))
+      const gone = (cue.target.detail_id && !(this.detailById.get(cue.target.detail_id) && usable(this.detailById.get(cue.target.detail_id)!.detail))) || (cue.target.point_id && !this.pointById.has(cue.target.point_id))
+      if (gone) this.clear(cue, 'stale')
+      else if (stale) {
+        // Same target, newer evidence: refresh in place so a double tap shows the updated value.
+        const p = cue.target.point_id ? this.pointById.get(cue.target.point_id) : undefined
+        const d = cue.target.detail_id ? this.detailById.get(cue.target.detail_id)?.detail : undefined
+        const src = d?.source ?? p?.sources[0]
+        if (src) this.update(cue, { ...cue, sources: [src], label: cue.label.replace(/·.*$/, `· ${src.ref.toUpperCase()}`), text: d && p ? `${p.label} · ${d.text}` : cue.text })
+        else this.clear(cue, 'stale')
+      }
+    }
+  }
+
+  /** Clear cues whose substance was just said. */
+  private checkClears(u: Utt) {
+    for (const cue of [this.main, this.status]) {
+      if (!cue || cue.cleared) continue
+      const t = cue.target
+      let done: Hit | undefined
+      if (t.contradiction_id) {
+        const c = this.contradictions.find(x => x.id === t.contradiction_id)
+        const hit = t.detail_id ? this.detailHits.get(t.detail_id) : undefined
+        if (c && hit && hit.at_ms >= c.at_ms) done = hit
+      } else if (t.question_id && cue.kind === 'answer' && !t.point_id) {
+        const q = this.questions.find(x => x.id === t.question_id)
+        if (q?.answered && this.contradictions.some(c => c.utterance_id === q.answered!.utterance_id)) {
+          this.clear(cue, 'superseded') // answered with a different figure: a check cue follows
+          continue
+        }
+        if (q?.answered) done = { utterance_id: q.answered.utterance_id, at_ms: q.answered.at_ms, speaker: u.speaker, via: 'match' }
+        else if (q?.deferred) {
+          this.clear(cue, 'stale')
+          continue
+        }
+      } else if (t.detail_id) done = this.detailHits.get(t.detail_id)
+      else if (t.point_id) done = this.pointHits.get(t.point_id)
+      else if (t.section_id && cue.kind === 'handoff') {
+        const s = this.sectionById.get(t.section_id)
+        const any = s?.points.map(p => this.pointHits.get(p.point_id)).find(Boolean)
+        if (any) done = any
+      }
+      if (done && done.at_ms >= cue.created_ms - 50) this.clear(cue, 'spoken', done.utterance_id)
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Output
+  // -------------------------------------------------------------------------
+
+  private show(want: Desired, slot: 'main' | 'status', pause_id?: string) {
+    const cue: CueRecord = { ...want, cue_id: `c-${++this.cueN}`, turn_id: this.turn, slot, created_ms: this.audioMs }
+    this.cues.push(cue)
+    if (slot === 'main') this.main = cue
+    else this.status = cue
+    this.emit({
+      v: CONTRACT_VERSION,
+      type: 'cue_show',
+      msg_id: msgId(),
+      session_id: this.session_id,
+      cue_id: cue.cue_id,
+      kind: cue.kind,
+      label: cue.label,
+      text: cue.text,
+      sources: cue.sources,
+      turn_id: cue.turn_id,
+      ...(pause_id ? { pause_id } : {}),
+      recipient_presenter_id: this.wearer(),
+      priority: cue.priority,
+    })
+    this.note(`[cue] ${cue.cue_id} ${cue.kind} "${cue.text}" (${cue.label})${pause_id ? ` for ${pause_id}` : ' held for next pause'}`)
+  }
+
+  private update(cue: CueRecord, want: Pick<Desired, 'label' | 'text' | 'sources'>) {
+    cue.label = want.label
+    cue.text = want.text
+    cue.sources = want.sources
+    this.emit({
+      v: CONTRACT_VERSION,
+      type: 'cue_update',
+      msg_id: msgId(),
+      session_id: this.session_id,
+      cue_id: cue.cue_id,
+      kind: cue.kind,
+      label: cue.label,
+      text: cue.text,
+      sources: cue.sources,
+      turn_id: cue.turn_id,
+      recipient_presenter_id: this.wearer(),
+      priority: cue.priority,
+    })
+    this.note(`[cue] ${cue.cue_id} updated "${cue.text}"`)
+  }
+
+  private clear(cue: CueRecord, reason: NonNullable<CueRecord['cleared']>['reason'], utterance_id?: string) {
+    if (cue.cleared) return
+    cue.cleared = { reason, at_ms: this.audioMs, utterance_id }
+    if (this.main === cue) this.main = null
+    if (this.status === cue) this.status = null
+    this.emit({
+      v: CONTRACT_VERSION,
+      type: 'cue_clear',
+      msg_id: msgId(),
+      session_id: this.session_id,
+      cue_id: cue.cue_id,
+      reason,
+      ...(utterance_id ? { evidence_utterance_id: utterance_id } : {}),
+    })
+    this.note(`[cue] ${cue.cue_id} cleared: ${reason}`)
+  }
+
+  private emit(m: AdhvikToAbhi) {
+    const check = validateMessage(m)
+    if (!check.ok) {
+      this.note(`[contract] refusing to send invalid ${m.type}: ${check.error}`)
+      return
+    }
+    this.deps.send(m)
+  }
+
+  private note(line: string) {
+    const stamped = `${fmtMs(this.audioMs)} ${line}`
+    this.log.push(stamped)
+    this.deps.log?.(stamped)
+  }
+
+  // -------------------------------------------------------------------------
+  // Prep changes and the end of the session
+  // -------------------------------------------------------------------------
+
+  private usePrepared(p: Prepared) {
+    this.prepared = p
+    this.points = allPoints(p)
+    this.pointById = new Map(this.points.map(pt => [pt.point_id, pt]))
+    this.detailById = new Map(this.points.flatMap(pt => pt.details.map(d => [d.detail_id, { point: pt, detail: d }] as const)))
+    this.sectionById = new Map(p.sections.map(s => [s.section_id, s]))
+    this.core = new Map(this.points.map(pt => [pt.point_id, keywords(`${pt.label} ${pt.summary}`)]))
+    if (this.currentSection >= p.sections.length) this.currentSection = Math.max(0, p.sections.length - 1)
+  }
+
+  /** Idempotent: a second End returns the same review (same msg_id, so the app dedupes it). */
+  end(): Promise<SessionReview> {
+    if (this.ending) {
+      if (this.review) this.deps.send(this.review)
+      return this.ending
+    }
+    this.ending = (async () => {
+      await this.deps.transcriber.finish().catch(() => {})
+      await Promise.race([Promise.all([...this.semanticPending]), new Promise(r => setTimeout(r, 4000))])
+      this.ended = true
+      this.unsubscribe()
+      this.note('[session] ended')
+      this.review = buildReview(this, this.prepared)
+      this.emit(this.review)
+      return this.review
+    })()
+    return this.ending
+  }
+
+  // Read-only accessors for the review builder
+  get cueHistory() {
+    return this.cues
+  }
+  get questionList() {
+    return this.questions
+  }
+}
+
+const usable = (d: Detail) => d.status === 'approved' || d.status === 'corrected'
+const joinTitle = (title: string, label: string) => {
+  if (title.toLowerCase() === label.toLowerCase()) return title
+  const soft = /^[A-Z][a-z]/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label
+  return `${title} · ${soft}`
+}
+
+export function fmtMs(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}.${String(Math.floor((ms % 1000) / 100))}`
+}

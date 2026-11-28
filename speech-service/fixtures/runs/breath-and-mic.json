@@ -1,0 +1,13 @@
+{
+  "name": "breath-and-mic",
+  "description": "PRD p.10 test timeline: speech, 0.8 s of quiet, speech, 1.2 s of quiet → exactly one pause. Then the mic drops for 2.5 s: a fault, never a pause.",
+  "talk": "../demo-talk.json",
+  "lines": [
+    {"at": 0.5, "dur": 2.0, "text": "Speakers lose their place"},
+    {"at": 3.3, "dur": 1.7, "text": "when a question changes the order"},
+    {"at": 6.2, "dur": 1.8, "text": "The glasses listen during the talk"},
+    {"at": 13.0, "dur": 1.5, "text": "and show a short reminder"}
+  ],
+  "gaps": [{"from": 8.5, "to": 11.0}],
+  "end_at": 17
+}
