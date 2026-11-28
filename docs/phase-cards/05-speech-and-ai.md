@@ -159,7 +159,17 @@ Notes:
 **Done when:** the check passes from a recording, unattended, with frames saved, and once live with
 your voice.
 
-### S3 ★ · The interruption experiment, recorded (PRD p.25)
+### S3 ★ · The interruption experiment, recorded (PRD p.25) · ✓ done Nov 28
+**Result:** `npm run runs-check` passes all 10 checks, twice in a row, through the simulator and the
+real speech service (`evidence/s3/README.md`).
+- **A:** the answer clears as spoken, then BACK TO the workflow, and the price never returns.
+- **B:** the answer is withdrawn on "I'll come back to that", and returns as YOUR ANSWER at the pause
+  after the Telegram sentence. At that same pause, A shows "Clinic introductions".
+- **C:** "30 per year" is kept as said, and the check "Deck says · $30/month" shows, then clears on
+  "thirty dollars a month".
+- **Voices:** macOS Samantha (speaker) and Daniel (judge).
+- `tools/live-stack.ts` is now shared with `live-check`.
+
 **Goal:** the acceptance test that separates this from a scrolling script.
 
 **Build**

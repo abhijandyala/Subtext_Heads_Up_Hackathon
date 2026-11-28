@@ -1,22 +1,17 @@
-{"t":-4612,"cue":" ","mate":null,"status":null}
-{"t":-4612,"cue":" ","mate":null,"status":null}
-{"t":-4612,"cue":" ","mate":" ","status":null}
-{"t":-4612,"cue":" ","mate":" ","status":"Connecting"}
-{"t":-4612,"cue":" ","mate":" ","status":"Ready"}
-{"t":306,"cue":" ","mate":" ","status":"Listening"}
-{"t":7503,"cue":"The problem · scripts mismatch","mate":" ","status":"Listening"}
-{"t":7503,"cue":"The problem · scripts mismatch","mate":" ","status":"Listening"}
-{"t":15886,"cue":" ","mate":" ","status":"Listening"}
-{"t":15886,"cue":"First customer · 48 hours","mate":" ","status":"Listening"}
-{"t":15887,"cue":"First customer · 48 hours","mate":" ","status":"Listening"}
-{"t":21458,"cue":" ","mate":" ","status":"Listening"}
-{"t":21459,"cue":" ","mate":" ","status":"Listening"}
-{"t":21902,"cue":"Traction · paying customers","mate":" ","status":"Listening"}
-{"t":21903,"cue":"Traction · paying customers","mate":" ","status":"Listening"}
-{"t":21904,"cue":"Traction · paying customers","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
-{"t":28877,"cue":" ","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
-{"t":28878,"cue":"Traction · school pilot","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
-{"t":31822,"cue":" ","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
-{"t":31823,"cue":" ","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
-{"t":31824,"cue":" ","mate":" ","status":"Listening"}
-{"t":31824,"cue":" ","mate":" ","status":"Ended · review on phone"}
+{"t":237,"cue":" ","mate":" ","status":"Listening"}
+{"t":7471,"cue":"The problem · scripts mismatch","mate":" ","status":"Listening"}
+{"t":7471,"cue":"The problem · scripts mismatch","mate":" ","status":"Listening"}
+{"t":15856,"cue":" ","mate":" ","status":"Listening"}
+{"t":15857,"cue":"First customer · 48 hours","mate":" ","status":"Listening"}
+{"t":15858,"cue":"First customer · 48 hours","mate":" ","status":"Listening"}
+{"t":21510,"cue":" ","mate":" ","status":"Listening"}
+{"t":21511,"cue":" ","mate":" ","status":"Listening"}
+{"t":21872,"cue":"Traction · paying customers","mate":" ","status":"Listening"}
+{"t":21872,"cue":"Traction · paying customers","mate":" ","status":"Listening"}
+{"t":21873,"cue":"Traction · paying customers","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
+{"t":28848,"cue":" ","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
+{"t":28848,"cue":"Traction · school pilot","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
+{"t":31792,"cue":" ","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
+{"t":31793,"cue":" ","mate":"Adhvik · Mention the clinic pilot","status":"Listening"}
+{"t":31794,"cue":" ","mate":" ","status":"Listening"}
+{"t":31795,"cue":" ","mate":" ","status":"Ended · review on phone"}

@@ -1,0 +1,276 @@
+{
+  "v": 0,
+  "type": "session_review",
+  "msg_id": "svc-vvdn-70",
+  "session_id": "s-mx02xb4u-zbce",
+  "transcript": [
+    {
+      "utterance_id": "u-1",
+      "start_ms": 2907,
+      "end_ms": 6397,
+      "speaker": "uncertain",
+      "text": "Speakers lose their place when a quest changes the order of the talk."
+    },
+    {
+      "utterance_id": "u-2",
+      "start_ms": 7927,
+      "end_ms": 11127,
+      "speaker": "uncertain",
+      "text": "Here is how it works. The glasses listen during the talk."
+    },
+    {
+      "utterance_id": "u-3",
+      "start_ms": 11677,
+      "end_ms": 12717,
+      "speaker": "uncertain",
+      "text": "Is anyone paying?"
+    },
+    {
+      "utterance_id": "u-4",
+      "start_ms": 14647,
+      "end_ms": 17207,
+      "speaker": "uncertain",
+      "text": "Our first customer pays $30 a month."
+    },
+    {
+      "utterance_id": "u-5",
+      "start_ms": 18887,
+      "end_ms": 22887,
+      "speaker": "uncertain",
+      "text": "The glasses listen and show a short reminder after one second of silence."
+    },
+    {
+      "utterance_id": "u-6",
+      "start_ms": 24787,
+      "end_ms": 27027,
+      "speaker": "uncertain",
+      "text": "And a teammate can add a note from telegram."
+    },
+    {
+      "utterance_id": "u-7",
+      "start_ms": 28887,
+      "end_ms": 30807,
+      "speaker": "uncertain",
+      "text": "We now have 30 paying customers."
+    },
+    {
+      "utterance_id": "u-8",
+      "start_ms": 32947,
+      "end_ms": 35987,
+      "speaker": "uncertain",
+      "text": "Our ask is to introductions to clinic networks."
+    }
+  ],
+  "gaps": [],
+  "review": {
+    "strengths": [
+      {
+        "text": "Recovered \"How it works\" 1 s after the cue, at 00:08.",
+        "at_ms": 7927,
+        "utterance_ids": [
+          "u-2"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "How it works: The glasses listen during the talk and show a short reminder after one second of silence."
+          }
+        ]
+      },
+      {
+        "text": "Recovered \"First customer · $30/month · 48 hours\" 1 s after the cue, at 00:15.",
+        "at_ms": 14647,
+        "utterance_ids": [
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "First customer within 48 hours at $30 per month."
+          }
+        ]
+      },
+      {
+        "text": "You gave first customer · $30/month at 00:17.",
+        "at_ms": 17207,
+        "utterance_ids": [
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "$30 per month"
+          }
+        ]
+      },
+      {
+        "text": "After \"Is anyone paying?\" you were back on your talk in 2 s.",
+        "at_ms": 18887,
+        "utterance_ids": [
+          "u-4",
+          "u-5"
+        ],
+        "sources": []
+      },
+      {
+        "text": "You gave how it works · 1 second at 00:23.",
+        "at_ms": 22887,
+        "utterance_ids": [
+          "u-5"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "one second of silence"
+          }
+        ]
+      },
+      {
+        "text": "Recovered \"How it works · teammate notes\" 7 s after the cue, at 00:25.",
+        "at_ms": 24787,
+        "utterance_ids": [
+          "u-6"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "A teammate can add a note from Telegram."
+          }
+        ]
+      },
+      {
+        "text": "You gave paying customers · 30 customers at 00:31.",
+        "at_ms": 30807,
+        "utterance_ids": [
+          "u-7"
+        ],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 1",
+            "excerpt": "30 paying customers this month"
+          }
+        ]
+      },
+      {
+        "text": "Recovered \"Clinic introductions\" 5 s after the cue, at 00:33.",
+        "at_ms": 32947,
+        "utterance_ids": [
+          "u-8"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 5",
+            "excerpt": "The ask: Two introductions to clinic networks."
+          }
+        ]
+      }
+    ],
+    "pacing": [
+      {
+        "section_id": "sec-deck-slide-1",
+        "title": "Losing place",
+        "planned_s": 30,
+        "actual_s": 3.5
+      },
+      {
+        "section_id": "sec-deck-slide-2",
+        "title": "How it works",
+        "planned_s": 53,
+        "actual_s": 19.1
+      },
+      {
+        "section_id": "sec-deck-slide-3",
+        "title": "First customer",
+        "planned_s": 55,
+        "actual_s": 16.2
+      },
+      {
+        "section_id": "sec-deck-slide-5",
+        "title": "Clinic introductions",
+        "planned_s": 42,
+        "actual_s": 3
+      }
+    ],
+    "answered_questions": [
+      {
+        "text": "\"Is anyone paying?\" answered at 00:17.",
+        "at_ms": 12717,
+        "utterance_ids": [
+          "u-3",
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "First customer within 48 hours at $30 per month."
+          },
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 1",
+            "excerpt": "We now have 30 paying customers this month."
+          }
+        ]
+      }
+    ],
+    "open_questions": [],
+    "missed_points": [
+      {
+        "text": "First customer: 48 hours was not said.",
+        "utterance_ids": [
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "within 48 hours"
+          }
+        ]
+      },
+      {
+        "text": "Clinic introductions: 2 introductions was not said.",
+        "utterance_ids": [
+          "u-8"
+        ],
+        "sources": [
+          {
+            "source_id": "deck",
+            "revision": 1,
+            "ref": "slide 5",
+            "excerpt": "Two introductions to clinic networks"
+          }
+        ]
+      },
+      {
+        "text": "Clinic introductions · Clinic pilot was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "script",
+            "revision": 1,
+            "ref": "para 2",
+            "excerpt": "We are also running a pilot with two clinics."
+          }
+        ]
+      }
+    ]
+  }
+}

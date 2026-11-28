@@ -1,0 +1,90 @@
+{
+  "simulated": false,
+  "sections": [
+    {
+      "title": "Losing place",
+      "presenter_id": "p-abhi",
+      "est_duration_s": 30,
+      "points": [
+        {
+          "summary": "Losing place · Speakers lose their place when questions change the talk order.",
+          "details": [],
+          "source": "slide 1"
+        }
+      ]
+    },
+    {
+      "title": "How it works",
+      "presenter_id": "p-abhi",
+      "est_duration_s": 53,
+      "points": [
+        {
+          "summary": "How it works · The glasses listen during the talk and show a short reminder after one second of silence.",
+          "details": [
+            "1 second"
+          ],
+          "source": "slide 2"
+        },
+        {
+          "summary": "Teammate notes · A teammate can add a note from Telegram.",
+          "details": [],
+          "source": "slide 2"
+        }
+      ]
+    },
+    {
+      "title": "First customer",
+      "presenter_id": "p-abhi",
+      "est_duration_s": 55,
+      "points": [
+        {
+          "summary": "First customer · The first customer arrived within 48 hours at $30 per month.",
+          "details": [
+            "48 hours",
+            "$30/month"
+          ],
+          "source": "slide 3"
+        },
+        {
+          "summary": "Paying customers · There are 30 paying customers this month.",
+          "details": [],
+          "source": "slide 3"
+        },
+        {
+          "summary": "Paying customers · We have 30 paying customers this month.",
+          "details": [
+            "30 customers"
+          ],
+          "source": "para 1"
+        }
+      ]
+    },
+    {
+      "title": "Clinic introductions",
+      "presenter_id": "p-abhi",
+      "est_duration_s": 42,
+      "points": [
+        {
+          "summary": "Clinic introductions · The ask is for two introductions to clinic networks.",
+          "details": [
+            "2 introductions"
+          ],
+          "source": "slide 5"
+        },
+        {
+          "summary": "Clinic pilot · We are running a pilot with two clinics.",
+          "details": [
+            "2 clinics"
+          ],
+          "source": "para 2"
+        }
+      ]
+    }
+  ],
+  "corrections": [
+    {
+      "target": "conflict:cf-paying-customers-this-month-number",
+      "status": "in_use"
+    }
+  ]
+}

@@ -34,7 +34,8 @@
     "demo:telegram:compose": "python3 tools/demo/compose-telegram.py tools/demo/out-telegram/ ../evidence/t13/",
     "phone-shots": "tsx tools/phone-shots.ts",
     "phone-sandbox": "tsx tools/phone-sandbox.ts",
-    "live-check": "tsx tools/live-check.ts"
+    "live-check": "tsx tools/live-check.ts",
+    "runs-check": "tsx tools/runs-check.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

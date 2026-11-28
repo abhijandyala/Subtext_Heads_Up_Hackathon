@@ -5,3 +5,4 @@ tools/fake-gateway/out
 .env*
 !.env.example
 tools/live-check-out
+tools/runs-check-out

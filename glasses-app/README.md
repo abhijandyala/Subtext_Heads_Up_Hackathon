@@ -32,7 +32,11 @@ recording proxy (:8788) sits between the app and the speech service. The check:
 4. a Telegram note sent during speech shows at the next pause
 
 It saves lens frames, every contract message with its time, the transcript and the review, and exits
-non-zero on a failure. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
+non-zero on a failure.
+
+`npm run runs-check [-- a b c]` (S3) plays the PRD's runs A, B and C the same way, with two voices
+(the speaker and the judge). It checks each run, writes the A/B/C comparison to `evidence/s3/`, and
+takes about 4 minutes. Both checks share `tools/live-stack.ts`. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
 service on :8787 are untouched.
 
 ### Fake gateway (the simulated stand-in for the speech service)
