@@ -171,12 +171,27 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     render(
       main,
       noticeCard(),
-      h('div', { class: 'ph-row' }, h('h1', null, 'Your talks'), h('button', { onclick: () => go('#/new') }, '+ New talk')),
+      h('div', { class: 'ph-row' }, h('h1', null, talks.length ? 'Your talks' : 'Welcome'), talks.length > 0 && h('button', { onclick: () => go('#/new') }, '+ New talk')),
       opts.session?.running() && h('a', { class: 'ph-card ph-row ph-link', href: '#/live' }, h('strong', null, 'A talk is running.'), h('span', null, 'Live ›')),
       talks.length
         ? h('ul', { class: 'ph-list' }, talks.map((t, i) => h('li', null, talkCard(t, preps[i]))))
-        : h('div', { class: 'ph-card' }, 'No talks yet. Tap “+ New talk” to make one.'),
-      opts.dev ? h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')) : h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Past talks')),
+        : h(
+            'section',
+            { class: 'ph-card ph-talk' },
+            h('p', { class: 'ph-flat' }, 'When you pause mid-talk, your glasses show a few words from your own slides and script, to get you going again.'),
+            h(
+              'ol',
+              { class: 'ph-steps' },
+              [
+                ['Make a talk', 'Its name, and who wears the glasses'],
+                ['Add your slides and script', 'A deck, Word file or text, from this phone'],
+                ['Check what AI knows', 'Every point links back to its slide or paragraph'],
+                ['Start, and speak', 'Pause about a second and a cue appears'],
+              ].map(([label, detail], i) => h('li', { class: `ph-step${i === 0 ? ' next' : ''}` }, h('span', { class: 'ph-step-n', 'aria-hidden': 'true' }, String(i + 1)), h('div', { class: 'ph-step-text' }, h('span', null, label), h('span', { class: 'ph-muted' }, detail)))),
+            ),
+            h('button', { class: 'primary ph-wide', onclick: () => go('#/new') }, 'Create your first talk'),
+          ),
+      opts.dev ? h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')) : talks.length > 0 && h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Past talks')),
     )
   }
 
@@ -405,6 +420,7 @@ function injectStyles() {
     .ph-step { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; padding: 6px 0; }
     .ph-step a { display: grid; gap: 1px; text-decoration: none; color: #e5e5e5 !important; font-size: 15px; }
     .ph-step .ph-muted { font-size: 12px; }
+    .ph-step-text { display: grid; gap: 1px; font-size: 15px; color: #e5e5e5; }
     .ph-step-n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: #3a3a3a; color: #bbb; }
     .ph-step.done .ph-step-n { background: #16351f; color: #86efac; }
     .ph-step.done a > span:first-child { color: #bdbdbd; }

@@ -70,6 +70,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ownerToken: env.NOTES_OWNER_TOKEN?.trim() || undefined,
     corsOrigins: env.NOTES_CORS_ORIGINS ? env.NOTES_CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean) : undefined,
     expireMinutes: env.NOTES_EXPIRE_MIN ? Number(env.NOTES_EXPIRE_MIN) : undefined,
+    // NOTES_SEED_DEMO=0: no demo talk, as someone opening the app for the first time sees it.
+    seedDemo: env.NOTES_SEED_DEMO?.trim() === '0' ? false : undefined,
     prepUrl: env.NOTES_PREP_URL?.trim() === 'off' ? undefined : env.NOTES_PREP_URL?.trim() || 'ws://localhost:8787/prep',
     notion: env.NOTION_TOKEN?.trim() && env.NOTION_PARENT_PAGE_ID?.trim() ? { token: env.NOTION_TOKEN.trim(), parentPageId: notionPageId(env.NOTION_PARENT_PAGE_ID), apiRoot: env.NOTION_API_ROOT?.trim() || undefined } : undefined,
   }

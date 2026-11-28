@@ -100,6 +100,7 @@ It prints a link that opens the phone screens in a browser. Logs go to `.demo-lo
 
 Options:
 - `--fresh` starts on a new, empty database with just the default talk, which is good for recording. The old database is kept, and running without `--fresh` goes back to it. Telegram links start over.
+- `--blank` is like `--fresh` but with no talks at all: the app as someone opening it for the first time (a welcome, then **Create your first talk**).
 - Add `?dev=1` to the phone link to show the developer controls; they're hidden by default.
 
 **Keys are optional.** Each package's `.env.example` explains its keys; the `.env` files are git-ignored.

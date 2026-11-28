@@ -3,6 +3,7 @@
 //   --offline: the offline Telegram even if notes-service/.env has a bot token
 //   --fresh:   a new, empty database (just the default talk) for recording. The old one is kept;
 //              without --fresh the next run goes back to it. Telegram links start over too.
+//   --blank:   like --fresh, but with no talks at all: the app as someone opening it the first time.
 //   speech-service (:8787)  the assistant: listening, pauses, cues, review (keys optional)
 //   notes-service  (:8790)  talks, material, the phone's API, the Telegram bot
 //                           (no TELEGRAM_BOT_TOKEN? an offline Telegram, and `npm run note -- "…"`)
@@ -19,7 +20,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LOGS = join(ROOT, '.demo-logs')
 const NO_SIM = process.argv.includes('--no-sim')
 const FORCE_OFFLINE = process.argv.includes('--offline')
-const FRESH = process.argv.includes('--fresh')
+const BLANK = process.argv.includes('--blank')
+const FRESH = BLANK || process.argv.includes('--fresh')
 const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')
 const OFFLINE_TOKEN = '123456789:offline-demo-token'
 const dir = name => join(ROOT, name)
@@ -98,6 +100,7 @@ try {
   const realBot = !FORCE_OFFLINE && (/^\s*TELEGRAM_BOT_TOKEN\s*=\s*\S+/m.test(envText) || !!process.env.TELEGRAM_BOT_TOKEN)
   const notesEnv = realBot ? {} : { TELEGRAM_BOT_TOKEN: OFFLINE_TOKEN, TELEGRAM_API_ROOT: 'http://127.0.0.1:8795', NOTES_DB: 'data/offline.db' }
   if (FRESH) notesEnv.NOTES_DB = `data/demo-${stamp}.db`
+  if (BLANK) notesEnv.NOTES_SEED_DEMO = '0'
   let notes = await get('http://localhost:8790/health')
   if (notes?.json?.bot) status.notes = 'already running'
   else {
@@ -137,7 +140,7 @@ try {
   say(`  speech-service   http://localhost:8787   ai: ${speech.ai} · stt: ${speech.stt}   (${status.speech})${keys}`)
   say(`  notes-service    http://localhost:8790   ${offline ? `Telegram: OFFLINE (${FORCE_OFFLINE ? '--offline' : 'no TELEGRAM_BOT_TOKEN'}). Send a teammate note: npm run note -- "Mention the clinic pilot"` : `Telegram: ${notes.json.bot}`}   (${status.notes})`)
   say(`  Vite             http://localhost:5173   (${status.vite})`)
-  if (FRESH) say(`  database         notes-service/${notesEnv.NOTES_DB}   (fresh: one empty talk; run without --fresh to go back)`)
+  if (FRESH) say(`  database         notes-service/${notesEnv.NOTES_DB}   (${BLANK ? 'blank: no talks yet' : 'fresh: one empty talk'}; run without --${BLANK ? 'blank' : 'fresh'} to go back)`)
   say(`  simulator        ${NO_SIM ? 'not started (--no-sim)' : status.sim}`)
   say('')
   say('Phone screens on this laptop (open in a browser; the page removes the token from the address bar):')
