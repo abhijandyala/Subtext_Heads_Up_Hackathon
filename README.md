@@ -121,7 +121,7 @@ Details and failure runs: [`evidence/s6/`](evidence/s6/README.md).
 
 | What | To | Why | How long they keep it |
 |---|---|---|---|
-| Live audio from the glasses mic | **Deepgram** (streaming speech-to-text) | the transcript | Every request sends `mip_opt_out=true`: "retained only for the duration necessary to process the request", and not used for model improvement ([Deepgram](https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program)). `DEEPGRAM_MIP_OPT_OUT=false` turns that off. |
+| Live audio from the glasses mic, and a spoken correction's few seconds (P13) | **Deepgram** (speech-to-text) | the transcript; the value you said | Every request sends `mip_opt_out=true`: "retained only for the duration necessary to process the request", and not used for model improvement ([Deepgram](https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program)). `DEEPGRAM_MIP_OPT_OUT=false` turns that off. |
 | Transcript lines; your material's text and the outline | **OpenAI** (default) | following the talk; reading the material | Calls use `store: false`, and API data isn't used for training. OpenAI keeps abuse-monitoring logs for up to 30 days ([OpenAI](https://developers.openai.com/api/docs/guides/your-data)). |
 | The same, if `AI_PROVIDER=anthropic` | **Anthropic** | the same | API inputs and outputs are deleted within 30 days, and aren't used for training without permission ([Anthropic](https://platform.claude.com/docs/en/build-with-claude/api-and-data-retention)). |
 | Teammates' notes and the bot's replies | **Telegram** | they are Telegram messages | Telegram's own terms. The speaker's conflict cards go there too (section 4). |

@@ -49,7 +49,8 @@ first if time runs out.
 | P10 demo clip | **merged into the final video** | `00-finish-line.md`, card F2 |
 | P11 judge setup from the repo | **moved** | `00-finish-line.md`, card F3 |
 | P3 PowerPoint, Word, image-only pages | ✓ Nov 28: `src/phone/office.ts`, `office.test.ts` | |
-| P8b, P12, P13 | cut unless time is left | |
+| P13 spoken correction | ✓ Nov 28: `src/phone/voice.ts`, speech-service `src/voice.ts`; `evidence/p13/` | |
+| P8b, P12 | cut unless time is left | |
 
 **What changed on Nov 27:** Adhvik handed his half (speech and AI) to Abhi.
 - His `speech-service/` is on branch `adhvik`. It answers this section's prep link unchanged.
@@ -477,7 +478,23 @@ only if Adhvik agrees. Coverage changes come back from him.
 - The speaker presses it; nothing is automatic.
 - Needs a Notion workspace and integration (your call).
 
-### P13 · Spoken correction
+### ✓ P13 · Spoken correction (done Nov 28)
+**Result:**
+- On a conflict card, **Say it** records up to 6 s. Where the WebView can't record, you pick a
+  recording instead.
+- notes-service sends the clip, with the conflict's options, to the speech service's
+  `/v0/voice-correction`. Deepgram (pre-recorded, `mip_opt_out`) hears it, and code matches it:
+  - a value that's an option → use it
+  - another value → your value
+  - "don't use it" → exclude
+- The phone reads it back ("You said “Use 30”. Use 30 customers for …?"), and only Confirm saves it,
+  through `/corrections`.
+- Real Deepgram on three macOS-spoken clips: "Use 30." → option 2, "Make it 31 customers." → your
+  value, "Don't use it." → exclude, in 0.2–1.3 s.
+- Phone read-back: `evidence/p13/phone-readback.jpg`. The clip was fed through the file fallback:
+  there's no human voice in this browser.
+- Tests in speech-service and notes-service. The audio is never stored or logged.
+
 Correct a conflict by voice, with a read-back (PRD p.8). It needs Adhvik's recognition and a contract
 message, so it comes after his service is connected.
 

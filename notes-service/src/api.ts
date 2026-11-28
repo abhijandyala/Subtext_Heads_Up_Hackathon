@@ -31,6 +31,8 @@ export interface ApiOptions {
   prep: PrepLink
   /** Section 4: the speaker's Telegram link and conflict cards. */
   speaker?: SpeakerBot
+  /** P13: the speech service's HTTP address (from NOTES_PREP_URL), for spoken corrections. */
+  speechHttp?: string | null
 }
 
 class HttpFail extends Error {
@@ -237,6 +239,31 @@ export function phoneApi(opts: ApiOptions) {
         return [201, { url, token: invite.token, expires_at: new Date(invite.expires_at).toISOString(), qr_svg }]
       },
     ],
+    // ── P13: a spoken correction. The clip goes to the speech service to be heard and matched to the
+    // conflict's options; nothing is saved: the phone reads the proposal back, and Confirm saves it
+    // through /corrections like any decision. The audio isn't kept or logged.
+    [
+      'POST',
+      /^\/talks\/([\w.:-]{1,64})\/conflicts\/([\w.:-]{1,80})\/voice$/,
+      async (m, b) => {
+        talkOr404(m[1])
+        const k = (prepView(store, m[1], opts.prep.state).conflicts as Array<Record<string, any>>).find(c => String(c.conflict_id) === m[2])
+        if (!k) throw new HttpFail(404, 'unknown conflict (or the material changed): refresh')
+        if (!opts.speechHttp) throw new HttpFail(503, 'no speech service is set up (NOTES_PREP_URL)')
+        const audio = str(b.audio_base64, 'audio_base64', 4 * 1024 * 1024)
+        const res = await fetch(`${opts.speechHttp}/v0/voice-correction`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ audio_base64: audio, mime: typeof b.mime === 'string' ? b.mime.slice(0, 60) : '', options: (k.options as Array<{ value: string }>).map(o => o.value) }),
+          signal: AbortSignal.timeout(20_000),
+        }).catch(() => null)
+        if (!res) throw new HttpFail(502, 'the speech service didn’t answer')
+        const out = (await res.json().catch(() => ({}))) as { transcript?: string; proposal?: unknown; error?: string }
+        if (!res.ok) throw new HttpFail(res.status === 503 ? 503 : 502, out.error ?? `speech service ${res.status}`)
+        log(`[api] spoken correction for ${m[1]} conflict ${m[2]}: ${(out.transcript ?? '').length} chars heard`)
+        return [200, { heard: out.transcript ?? '', proposal: out.proposal ?? null, version: k.version }]
+      },
+    ],
     // ── section 4 (Q0): link the speaker's own Telegram for prep conflicts ──
     [
       'POST',
@@ -388,7 +415,7 @@ export function phoneApi(opts: ApiOptions) {
       if (!bearerOk(req.headers.authorization, opts.ownerToken)) throw new HttpFail(401, 'missing or bad owner token')
       const route = matching.find(([method]) => method === req.method)
       if (!route) throw new HttpFail(405, 'method not allowed')
-      const big = /\/sources$|\/review$|^\/probe$/.test(path)
+      const big = /\/sources$|\/review$|^\/probe$|\/voice$/.test(path)
       const body = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' ? await readBody(req, big ? MAX_BIG_BODY : MAX_BODY) : {}
       const [status, out] = await route[2](path.match(route[1])!, body)
       send(status, out)

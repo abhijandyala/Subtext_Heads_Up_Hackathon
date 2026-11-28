@@ -12,6 +12,7 @@ import { LiveSession } from './live/session'
 import { modelSemanticMatcher } from './live/semantic'
 import { DeepgramTranscriber, type ServiceState, type Transcriber } from './live/transcriber'
 import { extractSourceModel } from './prep/extract-model'
+import { interpretCorrection, transcribeClip } from './voice'
 import { cachedExtractor, TalkStore, toConflicts, toPrepResult, type Extractor, type PrepMessage } from './prep/talk-store'
 
 const PREP_TYPES = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed'])
@@ -34,6 +35,8 @@ export interface ServerOptions {
   stateDir?: string
   /** How long an ended session stays in memory (tests). Default 10 minutes. */
   forgetMs?: number
+  /** P13 (tests): stand-in for Deepgram's pre-recorded transcription. */
+  transcribeClip?: typeof transcribeClip
 }
 
 /** Used when no speech-to-text key is configured: pauses and section cues still work. */
@@ -224,6 +227,32 @@ export async function startServer(opts: ServerOptions) {
           return json(200, [...touched].flatMap(id => prepMessages(id)))
         } catch (err) {
           return json(400, { error: String(err) })
+        }
+      })
+      return
+    }
+    // P13: a spoken correction. {audio_base64, mime, options: ["13 customers", "30 customers"]}
+    // → {transcript, proposal}. Nothing is kept; the phone reads it back before anything is saved.
+    if (req.method === 'POST' && url.pathname === '/v0/voice-correction') {
+      const chunks: Buffer[] = []
+      let size = 0
+      req.on('data', (c: Buffer) => {
+        size += c.length
+        if (size <= 3_000_000) chunks.push(c)
+      })
+      req.on('end', async () => {
+        if (size > 3_000_000) return json(413, { error: 'that recording is too long: say just the value' })
+        const key = process.env.DEEPGRAM_API_KEY ?? (opts.transcribeClip ? 'test' : undefined)
+        if (!key) return json(503, { error: 'voice needs DEEPGRAM_API_KEY in speech-service/.env' })
+        try {
+          const b = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { audio_base64?: string; mime?: string; options?: unknown }
+          const options = Array.isArray(b.options) ? b.options.map(String).slice(0, 20) : []
+          if (!b.audio_base64 || !options.length) return json(400, { error: 'give audio_base64 and the conflict’s options' })
+          const transcript = await (opts.transcribeClip ?? transcribeClip)(new Uint8Array(Buffer.from(b.audio_base64, 'base64')), String(b.mime ?? ''), key)
+          log(`[voice] correction clip: ${transcript.length} chars heard`)
+          return json(200, { transcript, proposal: interpretCorrection(transcript, options) })
+        } catch (err) {
+          return json(502, { error: `couldn’t transcribe it (${err instanceof Error ? err.message : String(err)})` })
         }
       })
       return
