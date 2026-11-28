@@ -33,6 +33,30 @@ first if time runs out.
 
 ---
 
+## Status (Nov 27, 11 p.m. ET)
+
+| Card | State | Where |
+|---|---|---|
+| P0 phone shell, setup link, WebView check | ✓ done | `f1cc279`, `evidence/p0/` |
+| P1 talk store and prep relay | ✓ done | `f1cc279` |
+| P2 paste text and PDF upload | ✓ done | `957cf78`, `evidence/p2/` |
+| P4 What the AI knows, quick start | ✓ done | `f7c7ac6`, `evidence/p45/` |
+| P5 fix conflicting facts | ✓ done | `f7c7ac6`, `evidence/p45/` |
+| P7 before Start, live, End | ✓ done | `945a0fb`, `evidence/p78/` |
+| P8 review | ✓ done | `945a0fb`, `evidence/p78/` |
+| **P6 team, sections, time limit, invites** | **next: promoted to must-ship** | Timing cues ("20 s left · move to ask") need a time limit and section owners from the phone |
+| P9 Phone stage in `sim-test` | later | most of it exists in `npm run phone-shots` |
+| P10 demo clip | **merged into the final video** | `00-finish-line.md`, card F2 |
+| P11 judge setup from the repo | **moved** | `00-finish-line.md`, card F3 |
+| P3, P8b, P12, P13 | cut unless time is left | |
+
+**What changed on Nov 27:** Adhvik handed his half (speech and AI) to Abhi.
+- His `speech-service/` is on branch `adhvik`. It answers this section's prep link unchanged.
+- I checked this by relaying the sample deck and script through it: 8 sections and the 13-vs-30 conflict came back.
+- The rest of his half is planned in `05-speech-and-ai.md`, and section 4 (Telegram prep conflicts) in
+  `04-telegram-prep.md`.
+- The order across everything is in `00-finish-line.md`.
+
 ## What the PRD and the brief require (read this first)
 
 | Requirement | Source | Card |
@@ -138,7 +162,7 @@ P3, P6's budgets, P8b and the stretch cards are first to go.
 
 ## A · Foundation
 
-### P0 ★ · Phone shell, setup and the WebView check
+### ✓ P0 ★ · Phone shell, setup and the WebView check
 **Goal:** Real phone screens replace the dev panel, in the simulator, a phone browser and (if available)
 the Even app.
 
@@ -163,7 +187,7 @@ the Even app.
 - The probe report is saved, including the Even app on a real phone if one is available.
 - Otherwise the report says "not run on a phone".
 
-### P1 ★ · Talk store and the prep relay
+### ✓ P1 ★ · Talk store and the prep relay
 **Goal:** Talks, sources and decisions survive restarts, and reach Adhvik's service in the contract's
 shape.
 
@@ -202,7 +226,7 @@ shape.
 
 ## B · Material
 
-### P2 ★ · Paste text and PDF upload, with what was read
+### ✓ P2 ★ · Paste text and PDF upload, with what was read
 **Goal:** The brief's first milestone: a PDF deck plus pasted text, each showing exactly what was read.
 
 **Build**
@@ -256,7 +280,7 @@ image-only page can be filled by pasting.
 
 ## C · Prepare
 
-### P4 ★ · "What the AI knows" and quick start
+### ✓ P4 ★ · "What the AI knows" and quick start
 **Goal:** The speaker can see, and trust or fix, what the live cues will draw on.
 
 **Build**
@@ -282,7 +306,7 @@ image-only page can be filled by pasting.
 - Deleting a point removes it after the next result.
 - Start works with the conflict unresolved, and the explanation is shown.
 
-### P5 ★ · Fix conflicting facts
+### ✓ P5 ★ · Fix conflicting facts
 **Goal:** PRD p.8's screen. A correction that both the phone and the bot can make, the latest one
 wins, and the speaker sees when it takes effect.
 
@@ -310,7 +334,7 @@ wins, and the speaker sees when it takes effect.
 - The status going Saved → Sent → In use.
 - Corrections listed with author and time.
 
-### P6 · Team, sections, time limit and invites
+### P6 ★ · Team, sections, time limit and invites
 **Build**
 - **Team:** presenters (name, who wears the glasses), and sections assigned by drag or picker from the
   outline. The result is sent as `talk_upsert`.
@@ -330,7 +354,7 @@ wins, and the speaker sees when it takes effect.
 
 ## D · Live
 
-### P7 ★ · Before Start, Start, live status and End
+### ✓ P7 ★ · Before Start, Start, live status and End
 **Build**
 - **Before Start (once per talk, then a link):** what is sent where.
   - Audio goes to the assistant service for transcription.
@@ -355,7 +379,7 @@ wins, and the speaker sees when it takes effect.
 
 ## E · Review
 
-### P8 ★ · Review after End
+### ✓ P8 ★ · Review after End
 **Build**
 - **Overview**, from `session_review`:
   - strengths
@@ -399,7 +423,7 @@ only if Adhvik agrees. Coverage changes come back from him.
 
 **Done when** sim-test passes unattended with the Phone stage, and its README links the screenshots.
 
-### P10 ★ · Section 3 demo clip (≤ 60 s)
+### P10 · Section 3 demo clip (→ merged into F2, the final video)
 - The PRD's phone beats with the synthetic deck:
   1. The disputed number on the phone (slide 3 says 13, script ¶6 says 30) → corrected once.
   2. Status "In use".
@@ -409,7 +433,7 @@ only if Adhvik agrees. Coverage changes come back from him.
 
 **Done when** `evidence/p10/demo.mp4` exists and the README links it.
 
-### P11 · A judge can set it up from the repo
+### P11 · A judge can set it up from the repo (→ moved to F3)
 - **README quick start:** install → `npm run dev` (service) → `npm run dev` (app) → simulator → open the
   phone screen → load the fixture deck.
 - One script, `npm run demo:setup`, seeds the fixture talk.
