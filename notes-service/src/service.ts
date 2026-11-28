@@ -16,6 +16,7 @@ import { Poller, type PollState } from './poller.ts'
 import { NotesRelay, RELAY_PATH } from './relay.ts'
 import { Store, type Note } from './store.ts'
 import { PrepLink, type AssistantState } from './prep.ts'
+import { SpeakerBot } from './speaker-bot.ts'
 
 export interface Service {
   bot: Bot
@@ -25,6 +26,8 @@ export interface Service {
   cards: CardUpdater
   /** Section 3: the link to Adhvik's prep endpoint. */
   prep: PrepLink
+  /** Section 4: the speaker's conflict cards in Telegram. */
+  speaker: SpeakerBot
   /** Expire notes that waited too long (T8); runs on a timer, callable from tests. */
   expireStale(now?: number): number
   /** The speaker's phone presents this on the HTTP API (never logged). */
@@ -75,6 +78,7 @@ export async function startService(
   let cardsForCleanup: CardUpdater | undefined
   let sweepForCleanup: ReturnType<typeof setInterval> | undefined
   let prepForCleanup: PrepLink | undefined
+  let speakerForCleanup: SpeakerBot | undefined
   try {
     store = new Store(config.dbPath)
     const db = store
@@ -97,7 +101,21 @@ export async function startService(
         cards?.update(note.note_id) // anything that happened while it was being sent
       },
     }
-    const bot = createBot(config.token, config.apiRoot, store, log, hooks)
+    // Section 4: the speaker's conflict cards share the correction record with the phone.
+    const prepLink = new PrepLink(config.prepUrl ?? null, db, log)
+    prepForCleanup = prepLink
+    let botRef: Bot | null = null
+    const speaker = new SpeakerBot({
+      store: db,
+      api: { sendMessage: (...a) => botRef!.api.sendMessage(...a), editMessageText: (...a) => botRef!.api.editMessageText(...a) },
+      prep: prepLink,
+      log,
+      everyMs: config.cardEveryMs,
+    })
+    speakerForCleanup = speaker
+    prepLink.onChange = talkId => void speaker.sync(talkId)
+    const bot = createBot(config.token, config.apiRoot, store, log, hooks, speaker.composer())
+    botRef = bot
     cards = new CardUpdater(bot.api, store, {
       log,
       expireMinutes,
@@ -179,11 +197,10 @@ export async function startService(
       assistant_simulated: prepLink.state === 'connected' ? prepLink.simulated : null,
       error: poller.lastError,
     })
-    const prepLink = new PrepLink(config.prepUrl ?? null, db, log)
-    prepForCleanup = prepLink
     prepLink.start()
     const handleApi = phoneApi({
       prep: prepLink,
+      speaker,
       store: db,
       api: bot.api,
       ownerToken,
@@ -224,6 +241,7 @@ export async function startService(
       relay: notesRelay,
       cards: cardUpdater,
       prep: prepLink,
+      speaker,
       expireStale,
       ownerToken,
       port,
@@ -231,6 +249,7 @@ export async function startService(
       async stop() {
         clearInterval(sweep)
         cardUpdater.stop()
+        speaker.stop()
         prepLink.stop()
         await poller.stop()
         await notesRelay.close()
@@ -242,6 +261,7 @@ export async function startService(
   } catch (err) {
     clearInterval(sweepForCleanup)
     cardsForCleanup?.stop()
+    speakerForCleanup?.stop()
     prepForCleanup?.stop()
     await relayForCleanup?.close()
     server?.close()

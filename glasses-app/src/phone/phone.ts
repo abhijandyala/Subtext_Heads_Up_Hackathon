@@ -8,7 +8,7 @@ import { h, render } from './dom'
 import { addSample, materialTab, pasteScreen, sourceScreen, type MaterialContext } from './material'
 import { beforeStartScreen, liveScreen, startTalk, type LiveContext, type SessionControl } from './live'
 import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContext } from './prep-screens'
-import { reviewScreen } from './review'
+import { copyText, reviewScreen } from './review'
 
 export type { LiveStatus } from './live'
 import { automaticChecks, environment, type Check } from './probe'
@@ -207,7 +207,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     if (tab === 'material') await materialTab(body, ctx(talk.talk_id), flash)
     else if (tab === 'outline') outlineTab(body, pc)
     else if (tab === 'conflicts') conflictsTab(body, pc, conflictNotices)
-    else teamTab(body, talk)
+    else await teamTab(body, talk)
     // While the assistant is working on something, look again shortly, unless the speaker is mid-edit.
     if ((tab === 'outline' || tab === 'conflicts') && waiting(prep))
       refreshTimer = setTimeout(() => {
@@ -216,9 +216,10 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       }, 1500)
   }
 
-  function teamTab(body: HTMLElement, talk: Talk) {
+  async function teamTab(body: HTMLElement, talk: Talk) {
     render(
       body,
+      await speakerTelegram(talk),
       h(
         'ul',
         { class: 'ph-list' },
@@ -228,6 +229,64 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       ),
       h('p', { class: 'ph-muted' }, talk.time_limit_s ? `Time limit: ${Math.round(talk.time_limit_s / 60)} min` : 'No time limit: the glasses never say you’re late.'),
     )
+  }
+
+  /** Section 4 (Q0): the speaker's own Telegram gets the prep conflicts, to settle there too. */
+  async function speakerTelegram(talk: Talk) {
+    const box = h('section', { class: 'ph-card ph-grid' })
+    const path = `/talks/${encodeURIComponent(talk.talk_id)}`
+    const draw = async () => {
+      let linked: { linked: boolean; name?: string }
+      try {
+        linked = await api!.call('GET', `${path}/speaker`)
+      } catch {
+        return render(box, h('p', { class: 'ph-muted' }, 'Conflicts in Telegram need a newer laptop service.'))
+      }
+      if (linked.linked) {
+        const msg = h('p', { class: 'ph-muted' })
+        return render(
+          box,
+          h('div', { class: 'ph-row' }, h('strong', null, 'Conflicts in Telegram'), h('span', { class: 'ph-pill ok' }, 'linked')),
+          h('p', null, `${linked.name}’s Telegram gets a card for each fact your sources disagree on, and can settle it there. Decisions there and here are the same record.`),
+          h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => {
+            try {
+              await api!.call('DELETE', `${path}/speaker`)
+              await draw()
+            } catch (err) {
+              msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t unlink.'
+            }
+          } }, 'Unlink')),
+          msg,
+        )
+      }
+      const msg = h('p', { class: 'ph-muted' })
+      render(
+        box,
+        h('strong', null, 'Get conflicts in Telegram'),
+        h('p', { class: 'ph-muted' }, 'Settle facts your sources disagree on (13 vs 30) from your own Telegram too. Only your linked account can change them; teammates never can.'),
+        h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: async () => {
+          try {
+            const inv = await api!.call<{ url: string; expires_at: string }>('POST', `${path}/speaker-invite`)
+            render(
+              box,
+              h('strong', null, 'Open this on the phone with your Telegram'),
+              h('a', { href: inv.url, target: '_blank', rel: 'noopener', class: 'ph-source' }, inv.url),
+              h('p', { class: 'ph-muted' }, 'Works once, for 15 minutes. Press Link in the chat that opens.'),
+              h('div', { class: 'ph-row ph-start' },
+                h('button', { onclick: async () => (msg.textContent = (await copyText(inv.url)) ? 'Copied.' : 'Couldn’t copy: press and hold the link instead.') }, 'Copy link'),
+                h('button', { onclick: () => void draw() }, 'Done'),
+              ),
+              msg,
+            )
+          } catch (err) {
+            msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t make a link.'
+          }
+        } }, 'Make a link')),
+        msg,
+      )
+    }
+    await draw()
+    return box
   }
 
   // ── WebView probe (P0) ─────────────────────────────────────────────────────

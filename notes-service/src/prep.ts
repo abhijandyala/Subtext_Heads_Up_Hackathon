@@ -123,6 +123,8 @@ export function prepView(store: Store, talkId: string, assistant: AssistantState
   })
   return {
     assistant,
+    /** The conflicts list is about the current material (so a conflict missing from it is really gone). */
+    conflicts_current: !!conflicts,
     /** Material exists but no result about its current version has arrived yet. */
     pending: basis.length > 0 && !prep,
     simulated: !!(prep?.simulated || conflicts?.simulated),
@@ -179,7 +181,11 @@ export class PrepLink {
   }
   correctionAdded(c: Correction) {
     if (this.send(correctionConfirmed(c))) this.store.markCorrectionSent(c.correction_id)
+    this.onChange?.(c.talk_id)
   }
+
+  /** Something the speaker sees changed for this talk (a result, a decision's status). Section 4's cards follow it. */
+  onChange?: (talkId: string) => void
 
   /** Whether the connected assistant is the simulated stand-in (null until it has sent a result). */
   simulated: boolean | null = null
@@ -204,6 +210,7 @@ export class PrepLink {
           ws.send(JSON.stringify(m))
           if (m.type === 'correction_confirmed') this.store.markCorrectionSent(String(m.correction_id))
         }
+        this.onChange?.(t.talk_id)
       }
     })
     ws.on('message', data => this.receive(data.toString()))
@@ -233,6 +240,7 @@ export class PrepLink {
     if (m.type === 'prep_result' || m.type === 'conflicts') {
       const why = acceptResult(this.store, m)
       this.log(why ? `[prep] ${m.type} for ${String(m.talk_id)} dropped: ${why}` : `[prep] ${m.type} for ${String(m.talk_id)} stored`)
+      if (!why) this.onChange?.(String(m.talk_id))
     } else if (m.type === 'session_review') {
       const sid = String(m.session_id ?? '')
       if (!this.store.getSession(sid)) return this.log(`[prep] review for unknown session ${sid} dropped`)

@@ -268,6 +268,47 @@ laptop. The link holds the phone token, and the page removes it from the address
 Until section 3 creates talks, the service seeds **`talk-demo` "Speaking cues · pitch"** with Abhi
 (`p-abhi`, wearing the G2) and Adhvik (`p-adhvik`). That's the glasses app's default talk.
 
+### The speaker's conflict cards (section 4, Q0–Q4: `src/speaker-bot.ts`)
+The speaker's own Telegram can settle the facts their sources disagree on, such as "13 vs 30
+paying customers". These are the same decisions as on the phone's Conflicts tab: one versioned record.
+
+**Linking the speaker's Telegram (Q0):**
+- The phone's Team tab has **Make a link**. It calls `POST /talks/:id/speaker-invite` and gets a
+  `t.me/<bot>?start=spk_…` link that works once, for 15 minutes.
+- The bot explains what it will send and offers **Link** / **Not me**. Link makes that account the talk's
+  speaker. There is one speaker per talk, and it's kept separate from teammate pairings (one account
+  can be both).
+- To unlink: `GET` and `DELETE /talks/:id/speaker` on the phone, or `/stop` in the chat.
+
+**Cards (Q1):**
+- One card per unresolved conflict, sent once. It shows both values with their source and excerpt,
+  and buttons **Use 13 · Use 30 · Other value · Don't use**.
+- `/conflicts` lists what's open and sends fresh cards. The old card says "Moved".
+- When the sources agree after a material change, the card says so and loses its buttons.
+
+**Deciding (Q2):**
+- A button press shows a read-back: "Use 30 for “paying customers this month” in this talk? (from
+  Script · para 6)", with **Confirm** and **Back**.
+- **Other value** opens a force-reply prompt. The reply is read back, then confirmed.
+- The decision is saved with `via: telegram`, authored by the linked presenter. It goes to the
+  assistant like a phone decision.
+
+**One record (Q3):**
+- A decision anywhere edits the card, which then shows its status as it moves: **Saved → Sent → In
+  use** (from `applied_corrections`). Edits are coalesced: at most one per card per second.
+- A press on a card showing an older version is refused, with "This changed on your phone a moment
+  ago". The card then shows the latest decision with **Change**, and nothing is overwritten (PRD p.8).
+  A double-pressed Confirm saves once.
+
+**Who may change facts (Q4):**
+- Only the linked speaker. A teammate, an unlinked account, or a forged `cf:` callback gets "Only the
+  speaker can change facts", and nothing is saved.
+- `tests/security.test.ts` checks that only `api.ts` (owner token) and `speaker-bot.ts` call
+  `addCorrection`, and that no teammate module imports either.
+- Logs keep IDs and lengths, never values.
+
+Tests: `tests/speaker.test.ts`, on the fake Telegram.
+
 ### What the bot does today
 - `/start` with no link: says how to get invited, or shows the pairing if there is one. With a link:
   see Pairing above.
@@ -275,6 +316,7 @@ Until section 3 creates talks, the service seeds **`talk-demo` "Speaking cues ·
   deleting a message does nothing, because Telegram doesn't tell bots about deletions.
 - `/status`: the talk, the recipient and the name on the lens. The note list arrives in T6.
 - `/withdraw`: see T7.
+- `/conflicts`, `/stop`: for a linked speaker (section 4, above). Anyone else gets "unknown command".
 - A message from someone unpaired: "You're not paired with a talk yet".
 - A message from a paired teammate: a note during a live session, otherwise "hasn't started yet" or
   "has ended" (T3).

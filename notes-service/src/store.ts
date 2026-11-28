@@ -161,7 +161,44 @@ CREATE TABLE reviews (
   at          INTEGER NOT NULL
 );
 `
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
+// Section 4: the speaker's Telegram. Speaker links are separate from teammate
+// pairings (one account may be both). One active speaker per talk. A conflict
+// card is one bot message per conflict; buttons carry its short numeric handle.
+const SCHEMA_V4 = `
+CREATE TABLE speaker_invites (
+  token         TEXT PRIMARY KEY,
+  talk_id       TEXT NOT NULL REFERENCES talks(talk_id),
+  presenter_id  TEXT NOT NULL,
+  created_at    INTEGER NOT NULL,
+  expires_at    INTEGER NOT NULL,
+  used_at       INTEGER,
+  used_by       INTEGER,
+  revoked_at    INTEGER
+);
+CREATE TABLE speaker_links (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  talk_id           TEXT NOT NULL REFERENCES talks(talk_id),
+  presenter_id      TEXT NOT NULL,
+  telegram_user_id  INTEGER NOT NULL,
+  chat_id           INTEGER NOT NULL,
+  name              TEXT NOT NULL,
+  linked_at         INTEGER NOT NULL,
+  revoked_at        INTEGER,
+  revoked_reason    TEXT
+);
+CREATE UNIQUE INDEX one_speaker_per_talk ON speaker_links(talk_id) WHERE revoked_at IS NULL;
+CREATE TABLE conflict_cards (
+  handle       INTEGER PRIMARY KEY AUTOINCREMENT,
+  talk_id      TEXT NOT NULL REFERENCES talks(talk_id),
+  conflict_id  TEXT NOT NULL,
+  chat_id      INTEGER NOT NULL,
+  message_id   INTEGER,
+  created_at   INTEGER NOT NULL,
+  closed_at    INTEGER
+);
+CREATE INDEX conflict_cards_by_talk ON conflict_cards(talk_id, conflict_id);
+`
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
 export const TABLES = [
   'talks',
   'presenters',
@@ -179,6 +216,9 @@ export const TABLES = [
   'corrections',
   'prep_inbox',
   'reviews',
+  'speaker_invites',
+  'speaker_links',
+  'conflict_cards',
 ] as const
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
@@ -209,6 +249,9 @@ export interface Correction {
   at: number
   sent_at: number | null
 }
+export interface SpeakerInvite { token: string; talk_id: string; presenter_id: string; created_at: number; expires_at: number; used_at: number | null; used_by: number | null; revoked_at: number | null }
+export interface SpeakerLink { id: number; talk_id: string; presenter_id: string; telegram_user_id: number; chat_id: number; name: string; linked_at: number; revoked_at: number | null; revoked_reason: string | null }
+export interface ConflictCard { handle: number; talk_id: string; conflict_id: string; chat_id: number; message_id: number | null; created_at: number; closed_at: number | null }
 export interface Inbox { body: Record<string, unknown>; simulated: boolean; at: number }
 export interface Invite {
   token: string
@@ -707,6 +750,73 @@ export class Store {
   }
   markCorrectionSent(correctionId: string) {
     this.run('UPDATE corrections SET sent_at = ? WHERE correction_id = ? AND sent_at IS NULL', this.now(), correctionId)
+  }
+
+  // ── section 4: the speaker's Telegram (Q0, Q1) ───────────────────────────────
+  insertSpeakerInvite(i: Omit<SpeakerInvite, 'used_at' | 'used_by' | 'revoked_at'>) {
+    this.run('INSERT INTO speaker_invites (token, talk_id, presenter_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', i.token, i.talk_id, i.presenter_id, i.created_at, i.expires_at)
+  }
+  getSpeakerInvite(token: string): SpeakerInvite | undefined {
+    return this.one<SpeakerInvite>('SELECT * FROM speaker_invites WHERE token = ?', token)
+  }
+  /** Earlier unused speaker links for this talk stop working when a new one is made. */
+  revokeSpeakerInvites(talkId: string) {
+    this.run('UPDATE speaker_invites SET revoked_at = ? WHERE talk_id = ? AND used_at IS NULL AND revoked_at IS NULL', this.now(), talkId)
+  }
+  /** Use the invite and link this account as the talk's speaker (replacing any other). */
+  linkSpeaker(token: string, who: { telegram_user_id: number; chat_id: number; name: string }): SpeakerLink | undefined {
+    return this.tx(() => {
+      const inv = this.getSpeakerInvite(token)
+      if (!inv || inv.used_at !== null || inv.revoked_at !== null || this.now() >= inv.expires_at) return undefined
+      this.run('UPDATE speaker_invites SET used_at = ?, used_by = ? WHERE token = ?', this.now(), who.telegram_user_id, token)
+      this.run("UPDATE speaker_links SET revoked_at = ?, revoked_reason = 'replaced' WHERE talk_id = ? AND revoked_at IS NULL", this.now(), inv.talk_id)
+      this.run(
+        'INSERT INTO speaker_links (talk_id, presenter_id, telegram_user_id, chat_id, name, linked_at) VALUES (?, ?, ?, ?, ?, ?)',
+        inv.talk_id,
+        inv.presenter_id,
+        who.telegram_user_id,
+        who.chat_id,
+        who.name,
+        this.now(),
+      )
+      return this.speakerLink(inv.talk_id)
+    })
+  }
+  speakerLink(talkId: string): SpeakerLink | undefined {
+    return this.one<SpeakerLink>('SELECT * FROM speaker_links WHERE talk_id = ? AND revoked_at IS NULL', talkId)
+  }
+  speakerLinksOf(telegramUserId: number): SpeakerLink[] {
+    return this.all<SpeakerLink>('SELECT * FROM speaker_links WHERE telegram_user_id = ? AND revoked_at IS NULL ORDER BY linked_at', telegramUserId)
+  }
+  unlinkSpeaker(talkId: string, reason: 'phone' | 'stop' | 'blocked'): SpeakerLink | undefined {
+    const link = this.speakerLink(talkId)
+    if (!link) return undefined
+    this.run('UPDATE speaker_links SET revoked_at = ?, revoked_reason = ? WHERE id = ?', this.now(), reason, link.id)
+    return link
+  }
+  /** Claims the card slot for a conflict in a chat (so two syncs never send two cards). */
+  claimConflictCard(talkId: string, conflictId: string, chatId: number): ConflictCard | undefined {
+    return this.tx(() => {
+      if (this.conflictCard(talkId, conflictId, chatId)) return undefined
+      const r = this.run('INSERT INTO conflict_cards (talk_id, conflict_id, chat_id, created_at) VALUES (?, ?, ?, ?)', talkId, conflictId, chatId, this.now())
+      return this.getConflictCard(Number(r.lastInsertRowid))
+    })
+  }
+  /** The open card for a conflict in a chat (the newest, if /conflicts re-sent it). */
+  conflictCard(talkId: string, conflictId: string, chatId: number): ConflictCard | undefined {
+    return this.one<ConflictCard>('SELECT * FROM conflict_cards WHERE talk_id = ? AND conflict_id = ? AND chat_id = ? AND closed_at IS NULL ORDER BY handle DESC LIMIT 1', talkId, conflictId, chatId)
+  }
+  getConflictCard(handle: number): ConflictCard | undefined {
+    return this.one<ConflictCard>('SELECT * FROM conflict_cards WHERE handle = ?', handle)
+  }
+  openConflictCards(talkId: string): ConflictCard[] {
+    return this.all<ConflictCard>('SELECT * FROM conflict_cards WHERE talk_id = ? AND closed_at IS NULL ORDER BY handle', talkId)
+  }
+  setConflictCardMessage(handle: number, messageId: number) {
+    this.run('UPDATE conflict_cards SET message_id = ? WHERE handle = ?', messageId, handle)
+  }
+  closeConflictCard(handle: number) {
+    this.run('UPDATE conflict_cards SET closed_at = ? WHERE handle = ? AND closed_at IS NULL', this.now(), handle)
   }
 
   // ── section 3: what Adhvik's service returned (P1) ──────────────────────────

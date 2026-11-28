@@ -128,6 +128,19 @@ export class FakeTelegram {
     return { update_id, ...update }
   }
 
+  /** A callback query with any data from `from`, as if from a message in their own chat (a forged button press). */
+  forge(from: FakeUser, data: string, messageId = 1) {
+    return this.push({
+      callback_query: {
+        id: String(this.nextCallbackId++),
+        from: { ...from, is_bot: false },
+        chat_instance: `ci-${from.id}`,
+        data,
+        message: { message_id: messageId, date: Math.floor(Date.now() / 1000), chat: { id: from.id, type: 'private', first_name: from.first_name }, from: { ...this.bot }, text: '' },
+      },
+    })
+  }
+
   /** The user blocks the bot (Telegram sends my_chat_member with status "kicked"). */
   block(from: FakeUser) {
     return this.push({

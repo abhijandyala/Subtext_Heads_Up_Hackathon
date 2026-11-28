@@ -56,6 +56,14 @@ assistant ── conflicts ──► notes-service ──► speaker's Telegram:
 
 ---
 
+**Status, Nov 28:**
+- **Q0–Q4 are built and pass on the fake Telegram** (`notes-service/tests/speaker.test.ts`, 9 tests,
+  plus the boundary test).
+- The phone's Team tab has the speaker link.
+- The test talk `talk-q3` on the dev bot got its 13 vs 30 conflict from the real speech service.
+- **Real Telegram check: paused.** Telegram Web showed a new-login security notice on your account
+  (Chrome on macOS, Naaldwijk, Netherlands), and that's yours to confirm first. The rest is Q5.
+
 ### Q0 ★ · Link the speaker's Telegram
 - The phone's Team tab (P6) gets **"Get conflicts in Telegram"**. It shows a single-use link
   (`/start s_<token>`, 15 minutes), the same way as teammate invites.

@@ -1,7 +1,7 @@
 // The bot's update handling. Every update is claimed in SQLite first, so a
 // replayed update (redelivery after a crash, a lost offset) does nothing.
 // T2: pairing through invite links. Note intake (T3) and the status card (T6) plug in here.
-import { Bot, GrammyError, InlineKeyboard, type Context } from 'grammy'
+import { Bot, GrammyError, InlineKeyboard, type Composer, type Context } from 'grammy'
 import { autoRetry } from '@grammyjs/auto-retry'
 import { copy } from './copy.ts'
 import { checkInvite, cleanName, declineInvite, joinWithInvite } from './pairing.ts'
@@ -27,7 +27,11 @@ const NO_HOOKS: BotHooks = { onNote: () => {}, onChange: () => {}, card: () => (
 export const ALLOWED_UPDATES = ['message', 'edited_message', 'callback_query', 'my_chat_member'] as const
 const TOKEN = '([A-Za-z0-9_-]{1,64})'
 
-export function createBot(token: string, apiRoot: string, store: Store, log: (line: string) => void, hooks: BotHooks = NO_HOOKS): Bot {
+/**
+ * `speaker`: section 4's handlers for the speaker's own account (src/speaker-bot.ts), installed
+ * ahead of the teammate handlers. This file never imports them: no teammate path reaches facts.
+ */
+export function createBot(token: string, apiRoot: string, store: Store, log: (line: string) => void, hooks: BotHooks = NO_HOOKS, speaker?: Composer<Context>): Bot {
   const bot = new Bot(token, { client: { apiRoot } })
   // 429s are retried after `retry_after` (Telegram didn't act on them). A 5xx
   // or a network error may have gone through, so it is never retried blind:
@@ -41,6 +45,7 @@ export function createBot(token: string, apiRoot: string, store: Store, log: (li
     }
     await next()
   })
+  if (speaker) bot.use(speaker)
 
   // A block or unblock in a private chat. Blocking ends the pairing (the phone shows it).
   bot.on('my_chat_member', ctx => {

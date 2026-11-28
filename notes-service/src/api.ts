@@ -9,6 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Api } from 'grammy'
 import { createInvite, inviteLink, INVITE_TTL_MS, removeTeammate } from './pairing.ts'
 import { prepView, type PrepLink } from './prep.ts'
+import { createSpeakerInvite, type SpeakerBot } from './speaker-bot.ts'
 import { SOURCE_FORMATS, UNIT_KINDS, type Resolution, type SourceFormat, type SourceUnit, type Store, type UnitKind } from './store.ts'
 
 export const APP_TOKEN_TTL_MS = 12 * 60 * 60 * 1000
@@ -27,6 +28,8 @@ export interface ApiOptions {
   log: (line: string) => void
   /** Section 3: relays prep to Adhvik's service (P1). */
   prep: PrepLink
+  /** Section 4: the speaker's Telegram link and conflict cards. */
+  speaker?: SpeakerBot
 }
 
 class HttpFail extends Error {
@@ -216,6 +219,41 @@ export function phoneApi(opts: ApiOptions) {
         }
         log(`[api] invite for ${m[1]} → ${recipient}`)
         return [201, { url: inviteLink(opts.botUsername(), invite.token), token: invite.token, expires_at: new Date(invite.expires_at).toISOString() }]
+      },
+    ],
+    // ── section 4 (Q0): link the speaker's own Telegram for prep conflicts ──
+    [
+      'POST',
+      /^\/talks\/([\w.:-]{1,64})\/speaker-invite$/,
+      m => {
+        talkOr404(m[1])
+        let invite
+        try {
+          invite = createSpeakerInvite(store, m[1])
+        } catch (err) {
+          throw new HttpFail(400, err instanceof Error ? err.message : 'bad speaker link')
+        }
+        log(`[api] speaker link for ${m[1]}`)
+        return [201, { url: inviteLink(opts.botUsername(), invite.token), expires_at: new Date(invite.expires_at).toISOString() }]
+      },
+    ],
+    [
+      'GET',
+      /^\/talks\/([\w.:-]{1,64})\/speaker$/,
+      m => {
+        talkOr404(m[1])
+        const l = store.speakerLink(m[1])
+        return [200, l ? { linked: true, name: l.name, presenter_id: l.presenter_id, linked_at: iso(l.linked_at) } : { linked: false }]
+      },
+    ],
+    [
+      'DELETE',
+      /^\/talks\/([\w.:-]{1,64})\/speaker$/,
+      async m => {
+        talkOr404(m[1])
+        if (!(await opts.speaker?.unlinkFromPhone(m[1]))) throw new HttpFail(404, 'no speaker is linked for this talk')
+        log(`[api] speaker unlinked from ${m[1]}`)
+        return [204, null]
       },
     ],
     [

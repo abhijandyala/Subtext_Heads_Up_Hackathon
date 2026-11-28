@@ -121,8 +121,12 @@ describe('T9 names and the fact boundary', () => {
       }
     }
     for (const f of ['bot.ts', 'relay.ts', 'pairing.ts', 'cards.ts', 'copy.ts', 'poller.ts']) {
-      expect(readFileSync(dir + f, 'utf8'), `${f} must not reach the prep path`).not.toMatch(/from '\.\/(prep|api)\.ts'/)
+      expect(readFileSync(dir + f, 'utf8'), `${f} must not reach the prep path`).not.toMatch(/from '\.\/(prep|api|speaker-bot)\.ts'/)
     }
+    // Section 4 (Q4): a correction is written only by the owner-token phone API and by the
+    // speaker's own bot handlers (which check the linked speaker). Nothing else calls it.
+    const writers = files.filter(f => readFileSync(dir + f, 'utf8').includes('addCorrection('))
+    expect(writers.sort()).toEqual(['api.ts', 'speaker-bot.ts', 'store.ts'])
     expect(readFileSync(dir + 'prep.ts', 'utf8')).not.toMatch(/'cue_(show|update|clear)'/)
   })
 

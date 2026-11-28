@@ -169,7 +169,7 @@ function actions(c: ReviewContext, sessionId: string, rv: SessionReview | null, 
 }
 
 /** The clipboard API, then the older copy command that more WebViews allow. */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
     return true

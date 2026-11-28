@@ -6,6 +6,8 @@ export const COMMANDS = [
   { command: 'status', description: 'Which talk your notes go to' },
   { command: 'withdraw', description: 'Take back a note (reply to it)' },
   { command: 'help', description: 'How notes reach the presenter' },
+  { command: 'conflicts', description: 'Speakers: facts to settle before the talk' },
+  { command: 'stop', description: 'Speakers: stop getting conflict cards' },
 ] as const
 
 /** Shown on the bot's profile before anyone presses Start (setMyDescription, up to 512 chars). */
