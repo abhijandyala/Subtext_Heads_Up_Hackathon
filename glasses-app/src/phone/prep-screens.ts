@@ -7,6 +7,7 @@
 import { ApiError, type Correction, type PhoneApi, type PrepView, type SourceRefView, type SourceSummary, type Talk } from './api'
 import { h, render } from './dom'
 import { canRecord, recordClip, toBase64 } from './voice'
+import { notionButton } from './review'
 
 export interface PrepContext {
   api: PhoneApi
@@ -333,9 +334,12 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
     draw('view')
     return box
   }
+  const notionMsg = h('p', { class: 'ph-muted', role: 'status' })
   render(
     body,
     h('p', { class: 'ph-muted' }, 'These facts disagree across your sources. Newer isn’t always right, so you choose. Unresolved facts aren’t used for live prompts.'),
     h('ul', { class: 'ph-list' }, p.conflicts.map(card)),
+    h('div', { class: 'ph-row ph-start' }, notionButton(c.api, `/talks/${encodeURIComponent(c.talk.talk_id)}/notion/facts`, 'Save decided facts to Notion', notionMsg)),
+    notionMsg,
   )
 }

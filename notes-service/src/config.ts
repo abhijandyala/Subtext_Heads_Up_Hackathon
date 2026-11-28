@@ -1,6 +1,7 @@
 // T0: settings come from the environment (.env for the dev bot, .env.demo for
 // the demo bot). The token never leaves this process: not in logs, not in the
 // glasses app, not in git.
+import { notionPageId } from './notion.ts'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -37,6 +38,8 @@ export interface Config {
    * NOTES_PREP_URL=off disables it.
    */
   prepUrl?: string
+  /** P12: Save to Notion (NOTION_TOKEN + NOTION_PARENT_PAGE_ID; NOTION_API_ROOT for tests). Off when unset. */
+  notion?: { token: string; parentPageId: string; apiRoot?: string }
 }
 
 /** A Telegram bot token: `<bot id>:<35-ish chars>`. */
@@ -68,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     corsOrigins: env.NOTES_CORS_ORIGINS ? env.NOTES_CORS_ORIGINS.split(',').map(o => o.trim()).filter(Boolean) : undefined,
     expireMinutes: env.NOTES_EXPIRE_MIN ? Number(env.NOTES_EXPIRE_MIN) : undefined,
     prepUrl: env.NOTES_PREP_URL?.trim() === 'off' ? undefined : env.NOTES_PREP_URL?.trim() || 'ws://localhost:8787/prep',
+    notion: env.NOTION_TOKEN?.trim() && env.NOTION_PARENT_PAGE_ID?.trim() ? { token: env.NOTION_TOKEN.trim(), parentPageId: notionPageId(env.NOTION_PARENT_PAGE_ID), apiRoot: env.NOTION_API_ROOT?.trim() || undefined } : undefined,
   }
 }
 

@@ -50,7 +50,8 @@ first if time runs out.
 | P11 judge setup from the repo | **moved** | `00-finish-line.md`, card F3 |
 | P3 PowerPoint, Word, image-only pages | ✓ Nov 28: `src/phone/office.ts`, `office.test.ts` | |
 | P13 spoken correction | ✓ Nov 28: `src/phone/voice.ts`, speech-service `src/voice.ts`; `evidence/p13/` | |
-| P8b, P12 | cut unless time is left | |
+| P12 Save to Notion | ✓ Nov 28: notes-service `src/notion.ts`; tested against a fake Notion API | needs your integration to try for real |
+| P8b | cut | |
 
 **What changed on Nov 27:** Adhvik handed his half (speech and AI) to Abhi.
 - His `speech-service/` is on branch `adhvik`. It answers this section's prep link unchanged.
@@ -472,7 +473,24 @@ only if Adhvik agrees. Coverage changes come back from him.
 
 ## Stretch (only if the ★ path is done)
 
-### P12 · Save to Notion
+### ✓ P12 · Save to Notion (built Nov 28; not yet tried on a real workspace)
+**Result:**
+- **Save debrief to Notion** on Review, and **Save decided facts to Notion** on Conflicts.
+- Each shows only when notes-service has `NOTION_TOKEN` and `NOTION_PARENT_PAGE_ID`, and does nothing
+  until pressed.
+- It uses Notion API 2026-03-11:
+  - `POST /v1/pages` under the shared page: title, then the first 100 blocks
+  - `PATCH /v1/blocks/{id}/children` for the rest
+  - text split at 2,000 characters
+- The debrief page has what went well, questions, missed points, pacing, teammates' notes, and the
+  transcript with "Not sure who" and gaps.
+- Errors are plain: a bad token, or a page not shared with the integration.
+- Tested against a fake Notion server (`tests/notion.test.ts`).
+- **To try it for real:**
+  1. Create an internal integration at notion.so/profile/integrations.
+  2. Share a page with it (••• → Connections).
+  3. Put the secret and the page link in `notes-service/.env`.
+
 "Save debrief to Notion" and "Save corrected facts to Notion" (PRD p.27, the AI Assistants & Work core).
 - Uses a Notion integration token **on the service only**.
 - The speaker presses it; nothing is automatic.

@@ -165,7 +165,27 @@ function actions(c: ReviewContext, sessionId: string, rv: SessionReview | null, 
       msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t delete it.'
     }
   })
-  return h('section', { class: 'ph-card' }, h('div', { class: 'ph-row ph-start' }, copy, share, del), manual, msg)
+  const notion = rv ? notionButton(c.api, `/sessions/${encodeURIComponent(sessionId)}/notion`, 'Save debrief to Notion', msg) : null
+  return h('section', { class: 'ph-card' }, h('div', { class: 'ph-row ph-start' }, copy, share, notion, del), manual, msg)
+}
+
+/** P12: a "Save to Notion" button that shows only when the laptop has Notion set up. Never automatic. */
+export function notionButton(api: { call<T>(method: string, path: string, body?: unknown): Promise<T> }, path: string, label: string, msg: HTMLElement) {
+  const b = h('button', { class: 'ph-hidden' }, label)
+  void api.call<{ configured: boolean }>('GET', '/notion').then(r => r.configured && b.classList.remove('ph-hidden'), () => {})
+  b.addEventListener('click', async () => {
+    b.disabled = true
+    msg.textContent = 'Saving to Notion…'
+    try {
+      const page = await api.call<{ url: string }>('POST', path)
+      render(msg, 'Saved to Notion. ', page.url ? h('a', { href: page.url, target: '_blank', rel: 'noopener' }, 'Open it') : null)
+    } catch (err) {
+      msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t save to Notion.'
+    } finally {
+      b.disabled = false
+    }
+  })
+  return b
 }
 
 /** The clipboard API, then the older copy command that more WebViews allow. */

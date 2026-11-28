@@ -10,6 +10,7 @@ import type { Api } from 'grammy'
 import QRCode from 'qrcode'
 import { createInvite, inviteLink, INVITE_TTL_MS, removeTeammate } from './pairing.ts'
 import { prepView, type PrepLink } from './prep.ts'
+import { createPage, debriefBlocks, factsBlocks, NotionError, type NotionConfig } from './notion.ts'
 import { createSpeakerInvite, type SpeakerBot } from './speaker-bot.ts'
 import { SOURCE_FORMATS, UNIT_KINDS, type Resolution, type SourceFormat, type SourceUnit, type Store, type UnitKind } from './store.ts'
 
@@ -33,6 +34,8 @@ export interface ApiOptions {
   speaker?: SpeakerBot
   /** P13: the speech service's HTTP address (from NOTES_PREP_URL), for spoken corrections. */
   speechHttp?: string | null
+  /** P12: Save to Notion, when configured. */
+  notion?: NotionConfig | null
 }
 
 class HttpFail extends Error {
@@ -239,6 +242,43 @@ export function phoneApi(opts: ApiOptions) {
         return [201, { url, token: invite.token, expires_at: new Date(invite.expires_at).toISOString(), qr_svg }]
       },
     ],
+    // ── P12: Save to Notion, only when the speaker presses it ──
+    ['GET', /^\/notion$/, () => [200, { configured: !!opts.notion }]],
+    [
+      'POST',
+      /^\/sessions\/([\w.:-]{1,64})\/notion$/,
+      async m => {
+        const session = store.getSession(m[1])
+        if (!session) throw new HttpFail(404, 'unknown session')
+        const review = store.getReview(m[1])
+        if (!review) throw new HttpFail(409, 'the review isn’t here yet')
+        const title = `Debrief · ${store.getTalk(session.talk_id)?.title ?? session.talk_id} · ${new Date(session.started_at).toISOString().slice(0, 16).replace('T', ' ')}`
+        const page = await toNotion(title, debriefBlocks(review.body, store.listNotes(m[1])))
+        log(`[api] debrief for ${m[1]} saved to Notion`)
+        return [201, page]
+      },
+    ],
+    [
+      'POST',
+      /^\/talks\/([\w.:-]{1,64})\/notion\/facts$/,
+      async m => {
+        const talk = talkOr404(m[1])
+        const view = prepView(store, m[1], opts.prep.state)
+        const latest = new Map<string, (typeof view.corrections)[number]>()
+        for (const c of view.corrections) if (c.status !== 'replaced') latest.set(c.target, c)
+        const points = new Map(((view.prep?.sections as Array<{ points: Array<{ point_id: string; summary: string }> }> | undefined) ?? []).flatMap(s => s.points.map(pt => [pt.point_id, pt.summary] as const)))
+        const conflicts = new Map((view.conflicts as unknown as Array<{ conflict_id: string; subject: string; options: Array<{ value: string }> }>).map(k => [k.conflict_id, k]))
+        const facts = [...latest.values()].map(c => {
+          const k = c.conflict_id ? conflicts.get(c.conflict_id) : undefined
+          const decision = c.resolution === 'exclude' ? 'not used' : c.resolution === 'custom_value' ? `${c.value} (your value)` : (k?.options[c.option_index ?? -1]?.value ?? `option ${(c.option_index ?? 0) + 1}`)
+          const what = c.conflict_id ? (k?.subject ?? c.conflict_id) : (points.get(c.point_id ?? '') ?? 'An outline point')
+          return { what, decision, where: `${c.via === 'telegram' ? 'decided in Telegram' : 'decided on the phone'}, ${c.status.replace('_', ' ')}` }
+        })
+        const page = await toNotion(`Decided facts · ${talk.title}`, factsBlocks(facts))
+        log(`[api] ${facts.length} decided facts for ${m[1]} saved to Notion`)
+        return [201, page]
+      },
+    ],
     // ── P13: a spoken correction. The clip goes to the speech service to be heard and matched to the
     // conflict's options; nothing is saved: the phone reads the proposal back, and Confirm saves it
     // through /corrections like any decision. The audio isn't kept or logged.
@@ -380,6 +420,14 @@ export function phoneApi(opts: ApiOptions) {
     const t = store.getTalk(talkId)
     if (!t) throw new HttpFail(404, 'unknown talk')
     return { ...t, created_at: iso(t.created_at) }
+  }
+  async function toNotion(title: string, blocks: ReturnType<typeof debriefBlocks>) {
+    if (!opts.notion) throw new HttpFail(503, 'Notion isn’t set up: add NOTION_TOKEN and NOTION_PARENT_PAGE_ID to notes-service/.env')
+    try {
+      return await createPage(opts.notion, title, blocks)
+    } catch (err) {
+      throw new HttpFail(502, err instanceof NotionError ? err.message : 'Couldn’t save to Notion.')
+    }
   }
   function talkOut(talkId: string) {
     return { ...talkOr404(talkId), presenters: store.listPresenters(talkId) }

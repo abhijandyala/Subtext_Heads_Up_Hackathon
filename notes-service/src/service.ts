@@ -202,6 +202,7 @@ export async function startService(
     const handleApi = phoneApi({
       prep: prepLink,
       speaker,
+      notion: config.notion ?? null,
       speechHttp: config.prepUrl ? config.prepUrl.replace(/^ws(s?):/, 'http$1:').replace(/\/prep$/, '') : null,
       store: db,
       api: bot.api,
