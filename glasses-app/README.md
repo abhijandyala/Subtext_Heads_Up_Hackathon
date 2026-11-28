@@ -98,6 +98,9 @@ npx evenhub-simulator 'http://localhost:5173/?autostart=0' --automation-port 989
 ffmpeg -re -i track.wav -f audiotoolbox -audio_device_index 0 -    # plays into BlackHole = the simulator's mic
 ```
 `?autostart=0` waits for Start (panel button or `--dev start`), and `?audiolog=1` logs every frame.
+
+Without the parameter, a session starts on load only when no phone is set up (glasses-only dev
+runs). With a phone, the talk starts from its Start button. `?autostart=1` forces it.
 Restart the simulator after code changes before audio runs (see `docs/sdk-notes.md`).
 
 ### Lens measurement tools (simulator on `probe.html`)

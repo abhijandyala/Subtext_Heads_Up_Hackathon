@@ -4,14 +4,68 @@ A private memory jog for prepared speakers. After about a second of silence, the
 words grounded in the speaker's own material, plus an optional line from a teammate via Telegram.
 Built for the DoraHacks Heads Up hackathon (Nov 2026).
 
+## Try it (about 5 minutes)
+**You need:**
+- **Node 22 or newer.**
+- **macOS, Linux or Windows.** Even's simulator installs with the packages; tested on macOS.
+- **No accounts or keys, to start.**
+
+```
+git clone <this repo> && cd <it>
+npm run setup      # installs the three packages
+npm run demo:up    # starts everything and opens Even's simulator
+```
+**Then, in the simulator's phone screen** (or the phone link `demo:up` prints, in a browser):
+1. **Speaking cues · pitch** → **Material** → add the **sample deck** and the **sample script**.
+2. **What the AI knows:** the outline, with every point linked to its slide or paragraph.
+3. **Conflicts:** the deck says 13 paying customers and the script says 30. Pick one.
+4. **Start** (after "Before you start"). Speak, using the sample deck's points, and pause about a second:
+   cues appear on the lens.
+5. With no Telegram bot (the default): `npm run note -- "Mention the clinic pilot"` sends a teammate's
+   note. It shows at your next pause.
+6. **End** → **Review**: the transcript, what you covered and what you missed, all linked to moments and
+   slides.
+
+**Keys add the real assistant.** Each package's `.env.example` explains them:
+- `speech-service/.env`: `DEEPGRAM_API_KEY` (live transcript) and `OPENAI_API_KEY` (paraphrase
+  matching and reading the material).
+- `notes-service/.env`: `TELEGRAM_BOT_TOKEN` (a real bot for teammates).
+
+Without them, cues come from pauses and section order. The phone and the lens say so ("Cues limited",
+"no keys"). Telegram runs offline.
+
+**Seen working without hardware?** These were recorded in Even's simulator through the real stack:
+- [`evidence/s2/`](evidence/s2/README.md): speech → cue → cleared by "two days"
+- [`evidence/s3/`](evidence/s3/README.md): the PRD's runs A, B and C
+- [`evidence/s4/`](evidence/s4/README.md): Q&A, timing and handoff
+- [`evidence/s5/`](evidence/s5/README.md): the review on the phone
+- [`evidence/s6/`](evidence/s6/README.md): latency and failure runs
+
+## Known limits
+- **No G2 hardware was used.** Everything is in Even's official simulator. Its mic is this computer's,
+  and it can't tell who is speaking, so transcript lines say "Not sure who". On the glasses, the
+  speaker role labels them.
+- **Numbers are from one MacBook** (see Measured, below), not a phone over Wi-Fi or a noisy room.
+- **The phone screens** are the same web app the Even app shows. Here they're tried in the simulator
+  and a desktop browser, not on a phone.
+- **Telegram:**
+  - A real bot needs your own token.
+  - Offline mode simulates one teammate.
+  - The speaker's conflict cards (section 4) were tested on the fake Telegram only.
+- **Recognition is real Deepgram output,** so it can mishear: "two introductions" became "to
+  introductions" in one run. The review then says the figure wasn't said.
+- **Everything in this repo was written during the hackathon** (first commit Nov 24, 2026). Nothing
+  predates Nov 23.
+
 ## Layout
 | Path | What |
 |---|---|
 | `glasses-app/` | Even Hub web app: lens, gestures, mic capture, gateway client (Abhi). See its README. |
 | `notes-service/` | Telegram bot, talks and material, the phone's API, and the prep link (Abhi, sections 2–4). See its README. |
+| `scripts/` | `npm run setup`, `demo:up` and `note` (F0). |
 | `speech-service/` | Listening, pause detection, coverage, cues, prep extraction and the review (Adhvik, handed to Abhi Nov 28). See its README. |
 | `docs/phase-cards/` | Build plan for each section. |
-| `docs/contract.md` | Event contract between the app and the AI/speech service (draft, pending review). |
+| `docs/contract.md` | Event contract between the glasses app and the speech service. |
 | `docs/notes-relay.md` | Notes relay between our notes-service and the glasses app (section 2). |
 | `docs/sdk-notes.md` | Verified Even Hub SDK and simulator behaviour. |
 | `evidence/g21/demo.mp4` | **45 s section demo** of the glasses half in Even's simulator (AI cues simulated, labelled). |

@@ -28,7 +28,9 @@ const GATEWAY_URL =
   gatewayParam && /^ws:\/\/(localhost|127\.0\.0\.1):\d+\//.test(gatewayParam)
     ? gatewayParam
     : (import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session')
-const AUTOSTART = params.get('autostart') !== '0'
+/** `?autostart=0|1` decides; otherwise a session starts on load only when no phone is set up (glasses-only
+ *  dev runs). With a phone, the talk starts from its Start button, after "Before you start" (P7). */
+const AUTOSTART_PARAM = params.get('autostart')
 const STATS_EVERY_MS = 2000
 const TALK_ID = params.get('talk') ?? import.meta.env.VITE_TALK_ID ?? 'talk-demo'
 // Section 2: our notes-service (real Telegram notes). Local addresses only
@@ -550,6 +552,6 @@ try {
   console.warn('[app]', (err as Error).message)
 }
 if (saved) await resume(saved)
-else if (AUTOSTART && gateway.state === 'open') await start('glasses')
+else if (gateway.state === 'open' && (AUTOSTART_PARAM === '1' || (AUTOSTART_PARAM !== '0' && !(await loadConnection(bridge))))) await start('glasses')
 
 if (bridge.kind === 'fake') (globalThis as Record<string, unknown>).__lens = bridge

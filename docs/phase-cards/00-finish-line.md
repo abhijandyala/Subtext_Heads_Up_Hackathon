@@ -86,7 +86,18 @@ Each step is the smallest that unblocks the next. ★ = must ship.
   real Telegram screenshots). A real recording reads as more authentic; the composed style is
   repeatable.
 
-### F3 ★ · A judge can set it up from the repo
+### F3 ★ · A judge can set it up from the repo · ✓ done Nov 28 (except: public, signed out)
+**Result:**
+- "Try it" is at the top of the README, with "Known limits" after it.
+- **Fresh clone, no keys:** I cloned into an empty folder and ran `npm run setup` and
+  `npm run demo:up`. All five pieces started, labelled "no keys" and offline Telegram. The phone set
+  up from the printed link, the sample deck and script loaded, and simple matching built an outline
+  with the 13 vs 30 conflict.
+- **Fixed:** opening the phone link in a browser started a talk by itself. Now a talk starts only from
+  Start when a phone is set up.
+- **Left (needs you):** the repo is private, so "signed out of GitHub" can only be tested once you make
+  it public (F4).
+
 - **README quick start, top of the file:**
   - prerequisites (Node 22+, the Even simulator)
   - `npm install` ×3
