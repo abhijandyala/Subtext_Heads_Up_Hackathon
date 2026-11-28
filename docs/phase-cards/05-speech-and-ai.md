@@ -93,7 +93,19 @@ also catches OpenAI, Anthropic and Deepgram keys. Tests: 115 + 253 + 38 pass.
 - The phone's outline comes from the **real** service (no SIMULATED banner).
 - `npm test` passes in all three packages.
 
-### S1 ★ · Close the contract gaps
+### S1 ★ · Close the contract gaps · ✓ done Nov 28
+**Result:**
+- `applied_corrections`, point corrections, stable point IDs (by content, saved in `.state/`) and an
+  extraction cache are all in.
+- Decided conflicts stay listed, and the losing sentence is reworded.
+- A cue (including an answer) built from an excluded or reworded point is cleared `stale`.
+- **Found and fixed:**
+  - Answer cues weren't re-checked when their point changed.
+  - The outline kept "13 paying customers" after the speaker chose 30.
+- **End to end with the real model (GPT-5.5)**, through notes-service's phone API: a conflict decision
+  and a point fix both reached **In use** in about 0.5 s, and Don't use removed the point.
+- Evidence: `evidence/s1/`. Tests: speech-service 46.
+
 **Goal:** what the phone already shows is backed by the real service, not only the stand-in.
 
 **Build** (in `speech-service/src/prep/`)

@@ -45,7 +45,8 @@ describe('prep', () => {
     const texts = allPoints(store.prepared).flatMap(pt => usableDetails(pt).map(d => d.text))
     expect(texts).toContain('30 customers')
     expect(texts).not.toContain('13')
-    expect(toConflicts(store.prepared).conflicts).toHaveLength(0)
+    // Still listed (the sources still disagree) so the phone can show the decision and Change.
+    expect(toConflicts(store.prepared).conflicts.map(x => x.conflict_id)).toEqual([c.conflict_id])
   })
 
   it('removing a source removes every fact derived from it', () => {

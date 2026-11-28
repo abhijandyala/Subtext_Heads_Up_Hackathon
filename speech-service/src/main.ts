@@ -6,7 +6,9 @@ const args = process.argv.slice(2)
 const opt = (n: string) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined)
 const preload = args.flatMap((a, i) => (a === '--talk' ? [args[i + 1]] : []))
 
-const server = await startServer({ port: Number(opt('port') ?? process.env.PORT ?? 8787), preload })
+// Point IDs and model extractions survive a restart (git-ignored). STATE_DIR=off keeps them in memory.
+const stateDir = process.env.STATE_DIR === 'off' ? undefined : (process.env.STATE_DIR ?? '.state')
+const server = await startServer({ port: Number(opt('port') ?? process.env.PORT ?? 8787), preload, stateDir })
 const stop = async () => {
   await server.close()
   process.exit(0)

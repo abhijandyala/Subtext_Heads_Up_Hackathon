@@ -158,7 +158,7 @@ goes backwards. Adhvik can use the same file as a replay fixture.
 9. **`pause_start.at_ms`:** is it the start of the silence or the moment you decided? The app treats a
    pause more than 2.5 s behind its audio clock as over.
 
-## 8b. Prep link and proposed additions (section 3, added Nov 27)
+## 8b. Prep link and additions (section 3, added Nov 27; agreed and implemented in speech-service Nov 28, S1)
 **How prep travels now.** Our notes-service (it owns talks and material) opens **one WebSocket to your
 prep endpoint**. By default that's `ws://localhost:8787/prep` (the speech service), set with `NOTES_PREP_URL`. The
 fake gateway's stand-in is on `ws://localhost:8786/prep`.
@@ -172,18 +172,31 @@ fake gateway's stand-in is on `ws://localhost:8786/prep`.
   So dedupe by `msg_id`, and nothing is lost while you're down.
 - **We keep a result only if its `basis` matches the talk's current sources exactly.** A result about an
   old revision, or one that still cites a removed source, is dropped.
-- Until your service is connected, the fake gateway answers on `/prep` with simple, predictable rules,
-  and marks everything `simulated`. The phone labels it that way.
+- The fake gateway (`:8786`) answers on `/prep` with simple, predictable rules, and marks everything
+  `simulated`. The phone labels it that way.
 
-**Proposed additions** (optional fields, so nothing breaks; please confirm or change):
-1. **`prep_result.applied_corrections: string[]`:** the `correction_id`s this result already uses. The
-   phone shows a correction as Saved → Sent → **In use** (brief p.1: "Show when that correction takes
-   effect").
-2. **`correction_confirmed.point_id`:** a correction to one outline point (delete it, or fix a
-   detail) rather than to a conflict. P4 uses it.
-3. **`simulated: true`** on `prep_result`, `conflicts` and `session_review` from a fake. You'd never set it.
-4. **`session_review` over the prep link:** fine for you to send it there after `session_end`?
-   (The app can also forward one that arrives on the session socket.)
+**Additions** (optional fields, so nothing breaks). All four are implemented by `speech-service/`
+(tests: `speech-service/tests/corrections.test.ts`; evidence: `evidence/s1/`):
+1. **`prep_result.applied_corrections: string[]`:** the `correction_id`s this result uses: the latest
+   decision per conflict or point that still exists. A correction to something no longer in the
+   material isn't listed, so it stays "Sent". The phone shows Saved → Sent → **In use** (brief p.1:
+   "Show when that correction takes effect").
+2. **`correction_confirmed.point_id`:** a correction to one outline point instead of a conflict.
+   - `exclude` drops the point. Its section goes too if it was the only point.
+   - `custom_value` replaces the point's text with the speaker's wording, and its details with the values
+     in that wording. It keeps its source references.
+   - A cue on the lens built from that point is cleared `stale`. That includes an answer built from it.
+3. **Stable point IDs.** A point keeps its ID when another source changes, when its own source gets a
+   new revision, when the model re-extracts it, and across restarts (`speech-service/.state/`). New ideas
+   get IDs never used before, so an old correction can't land on a different idea.
+4. **`conflicts` lists every current disagreement, decided or not.** The phone and bot show the decision
+   beside it (with Change). A conflict leaves only when the sources agree. A decision also rewords the
+   losing sentence in `prep_result` ("13 paying customers" → "30 paying customers"); source excerpts
+   keep what the material says.
+5. **`simulated: true`** on `prep_result`, `conflicts` and `session_review` from a fake. The real service
+   never sets it.
+6. **`session_review`** comes on the session socket. The app forwards it to notes-service
+   (`PUT /sessions/:id/review`).
 
 ## 9. Changing the contract
 Changes to message meanings, cue IDs or timing ownership need both of us. Bump `v` on breaking

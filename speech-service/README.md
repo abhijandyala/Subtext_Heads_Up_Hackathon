@@ -20,6 +20,10 @@ Keys go in `speech-service/.env`. Copy `.env.example`; the file is git-ignored.
 
 `npm run check-ai` makes two small real calls, one extraction and one live match. It shows what the model returned and what the code checks rejected.
 
+Point IDs and model extractions are kept in `speech-service/.state/` (git-ignored), so a restart gives
+the same outline and the same point IDs without calling the model again. `STATE_DIR=off` keeps them in
+memory only.
+
 Without keys the service still runs. Pauses, section cues and the review work from the audio alone, and the app gets `service_status: degraded` with the reason.
 
 ## How it works

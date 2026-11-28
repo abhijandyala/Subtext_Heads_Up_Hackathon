@@ -95,7 +95,8 @@ export interface CueRecord {
   turn_id: number
   priority: number
   slot: 'main' | 'status'
-  target: { point_id?: string; detail_id?: string; question_id?: string; contradiction_id?: string; section_id?: string }
+  /** `from_point_id`: the point an answer was built from (it doesn't change how the cue clears). */
+  target: { point_id?: string; detail_id?: string; question_id?: string; contradiction_id?: string; section_id?: string; from_point_id?: string }
   created_ms: number
   shown_pause?: string
   shown_ms?: number
@@ -718,7 +719,7 @@ export class LiveSession {
     if (!q) return null
     const p = q.point_ids.map(id => this.pointById.get(id)).find(Boolean)
     if (p) {
-      return { key: `answer:${q.id}`, kind: 'answer', label: this.label('ANSWER', p.sources[0]), text: this.answerText(p, q.kw), sources: p.sources.slice(0, 1), priority: 8, target: { question_id: q.id } }
+      return { key: `answer:${q.id}`, kind: 'answer', label: this.label('ANSWER', p.sources[0]), text: this.answerText(p, q.kw), sources: p.sources.slice(0, 1), priority: 8, target: { question_id: q.id, from_point_id: p.point_id } }
     }
     if (asksForValue(q.text) && q.kw.length) {
       const subject = titleCase(q.kw[q.kw.length - 1])
@@ -885,10 +886,21 @@ export class LiveSession {
 
   /** Drop or refresh cues whose evidence changed (source revision, correction, removal). */
   private validateActive() {
+    const reworded = this.reworded.size > 0
+    try {
+      this.validateCues()
+    } finally {
+      if (reworded) this.reworded.clear()
+    }
+  }
+
+  private validateCues() {
     for (const cue of [this.main, this.status]) {
       if (!cue || cue.cleared) continue
       const stale = cue.sources.some(src => src.source_id !== 'correction' && !this.prepared.basis.some(b => b.source_id === src.source_id && b.revision === src.revision))
-      const gone = (cue.target.detail_id && !(this.detailById.get(cue.target.detail_id) && usable(this.detailById.get(cue.target.detail_id)!.detail))) || (cue.target.point_id && !this.pointById.has(cue.target.point_id))
+      const gone =
+        (cue.target.detail_id && !(this.detailById.get(cue.target.detail_id) && usable(this.detailById.get(cue.target.detail_id)!.detail))) ||
+        [cue.target.point_id, cue.target.from_point_id].some(id => id && (!this.pointById.has(id) || this.reworded.has(id)))
       if (gone) this.clear(cue, 'stale')
       else if (stale) {
         // Same target, newer evidence: refresh in place so a double tap shows the updated value.
@@ -1017,7 +1029,15 @@ export class LiveSession {
   // Prep changes and the end of the session
   // -------------------------------------------------------------------------
 
+  /** Points the speaker reworded since the last outline: cues built from the old wording are stale. */
+  private reworded = new Set<string>()
+
   private usePrepared(p: Prepared) {
+    const before = this.pointById
+    for (const pt of allPoints(p)) {
+      const old = before?.get(pt.point_id)
+      if (old && old.correction_id !== pt.correction_id) this.reworded.add(pt.point_id)
+    }
     this.prepared = p
     this.points = allPoints(p)
     this.pointById = new Map(this.points.map(pt => [pt.point_id, pt]))

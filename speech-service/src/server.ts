@@ -3,6 +3,7 @@
 // - Prep messages work on the same socket or via POST /v0/messages (handy for the Telegram bot backend).
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { aiEnabled, describeProvider } from './ai/provider'
 import type { AbhiToAdhvik, AdhvikToAbhi } from './contract'
@@ -11,7 +12,7 @@ import { LiveSession } from './live/session'
 import { modelSemanticMatcher } from './live/semantic'
 import { DeepgramTranscriber, type ServiceState, type Transcriber } from './live/transcriber'
 import { extractSourceModel } from './prep/extract-model'
-import { TalkStore, toConflicts, toPrepResult, type PrepMessage } from './prep/talk-store'
+import { cachedExtractor, TalkStore, toConflicts, toPrepResult, type Extractor, type PrepMessage } from './prep/talk-store'
 
 const PREP_TYPES = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed'])
 const INBOUND = new Set(['talk_upsert', 'source_upsert', 'source_remove', 'correction_confirmed', 'session_start', 'capture_gap', 'capture_status', 'ui_feedback', 'teammate_note', 'teammate_note_withdrawn', 'session_end'])
@@ -26,6 +27,8 @@ export interface ServerOptions {
   /** Use the configured AI provider (default: on when a key is set). */
   ai?: boolean
   log?: (line: string) => void
+  /** Where point IDs and model extractions are kept across restarts. Default: none (memory only). */
+  stateDir?: string
 }
 
 /** Used when no speech-to-text key is configured: pauses and section cues still work. */
@@ -58,7 +61,9 @@ export async function startServer(opts: ServerOptions) {
   const talk = (id: string) => {
     let store = talks.get(id)
     if (!store) {
-      store = new TalkStore(id, { extractor: useAi ? src => extractSourceModel(src, log) : undefined, log })
+      const model: Extractor = src => extractSourceModel(src, log)
+      const extractor = !useAi ? undefined : opts.stateDir ? cachedExtractor(join(opts.stateDir, 'extractions'), `extract-v1 ${describeProvider()}`, model, log) : model
+      store = new TalkStore(id, { extractor, log, stateDir: opts.stateDir })
       talks.set(id, store)
       let queued = false
       store.onChange(() => {

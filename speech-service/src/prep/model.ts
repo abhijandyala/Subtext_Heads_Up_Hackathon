@@ -4,6 +4,8 @@ import type { Quantity } from '../text/normalize'
 
 /** One claim straight out of a source unit, before merging across sources. */
 export interface RawPoint {
+  /** Set by the talk store so a point keeps its ID across re-extractions and revisions. */
+  point_id?: string
   source_id: string
   revision: number
   unit_ref: string
@@ -48,6 +50,10 @@ export interface Point {
   priority: number
   /** Global order across the talk. */
   order: number
+  /** The speaker's own wording, from a point correction (custom_value). Shown instead of label · summary. */
+  wording?: string
+  /** The point correction in effect, if any. */
+  correction_id?: string
 }
 
 export interface Section {
@@ -65,7 +71,7 @@ export interface Conflict {
   subject: string
   options: Array<{ value: string; source: SourceRef; detail_ids: string[] }>
   /** Set once the speaker resolved it. */
-  resolution?: { correction_id: string; kind: 'use_option' | 'custom_value' | 'exclude'; value?: string; author: string; confirmed_wall: string }
+  resolution?: { correction_id: string; kind: 'use_option' | 'custom_value' | 'exclude'; option_index?: number; value?: string; author: string; confirmed_wall: string }
 }
 
 export interface Prepared {
@@ -76,6 +82,8 @@ export interface Prepared {
   sections: Section[]
   unreadable: SourceRef[]
   conflicts: Conflict[]
+  /** Corrections this build applied (the latest per conflict or point that still exists). */
+  applied_corrections: string[]
   time_limit_s?: number
   wearer_presenter_id?: string
   team: Array<{ presenter_id: string; name: string }>

@@ -7,9 +7,9 @@
 // - points = sentences with a number, or of at least five words; details = the number phrases
 // - a conflict = the same subject ("paying customers this month") with different
 //   numbers in two different places (slide 3 says 13, the script says 30)
-// - corrections: a point excluded disappears; a conflict decided is no longer listed
-//   is still listed (the sources still disagree), and its value replaces the
-//   losing numbers in the outline; a point fixed by the speaker shows their words
+// - corrections: a point excluded disappears; a conflict decided is still listed
+//   (the sources still disagree), and its value replaces the losing numbers in
+//   the outline; a point fixed by the speaker shows their words
 // - every received correction is reported in `applied_corrections`
 import type {
   ConflictsReport,

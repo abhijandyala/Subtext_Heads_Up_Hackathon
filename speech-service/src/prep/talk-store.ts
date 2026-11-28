@@ -2,14 +2,27 @@
 // The heuristic result is published at once; a model (OpenAI or Claude) result replaces it when
 // it arrives, if that source revision is still current.
 import type { ConflictsReport, CorrectionConfirmed, PrepResult, SourceRemove, SourceUpsert, TalkUpsert } from '../contract'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { CONTRACT_VERSION } from '../contract'
 import { msgId } from '../ids'
+import { jaccard, keywords, slug } from '../text/normalize'
 import { assemble } from './assemble'
 import { extractSourceHeuristic } from './extract-heuristic'
 import { usableDetails, type Prepared, type RawPoint } from './model'
 
 export type PrepMessage = TalkUpsert | SourceUpsert | SourceRemove | CorrectionConfirmed
 export type Extractor = (source: SourceUpsert) => Promise<RawPoint[] | null>
+
+/** What a point ID was given to, so the same idea keeps its ID when it is extracted again. */
+interface IdEntry {
+  unit_ref: string
+  label: string
+  words: string[]
+  point_id: string
+}
+const wordsOf = (p: RawPoint) => keywords(`${p.label} ${p.summary} ${p.excerpt}`)
 
 export class TalkStore {
   talk?: TalkUpsert
@@ -21,12 +34,75 @@ export class TalkStore {
   private version = 0
   private listeners = new Set<(p: Prepared) => void>()
   private pending = new Set<Promise<void>>()
+  /** By source_id: every point ID handed out, and what it was for. Never reused for a different idea. */
+  private ids = new Map<string, IdEntry[]>()
+  private idsFile?: string
 
   constructor(
     readonly talk_id: string,
-    private opts: { extractor?: Extractor; log?: (l: string) => void } = {},
+    private opts: { extractor?: Extractor; log?: (l: string) => void; stateDir?: string } = {},
   ) {
+    if (opts.stateDir) {
+      this.idsFile = join(opts.stateDir, `point-ids-${slug(talk_id)}.json`)
+      try {
+        this.ids = new Map(Object.entries(JSON.parse(readFileSync(this.idsFile, 'utf8')) as Record<string, IdEntry[]>))
+      } catch {
+        // first run for this talk
+      }
+    }
     this.prepared = this.rebuild(false)
+  }
+
+  /**
+   * Stable point IDs (a correction must still find its point): a point keeps the ID of the
+   * earlier point from the same slide or paragraph that it matches by label or wording, across
+   * re-extraction (heuristic → model), new revisions and restarts (with stateDir). New ideas get
+   * an ID never used before in this source.
+   */
+  private assignIds(source_id: string, points: RawPoint[]): RawPoint[] {
+    const known = this.ids.get(source_id) ?? []
+    const pairs: Array<{ i: number; e: IdEntry; score: number }> = []
+    points.forEach((p, i) => {
+      const w = wordsOf(p)
+      for (const e of known) {
+        if (e.unit_ref !== p.unit_ref) continue
+        const score = (slug(e.label) === slug(p.label) ? 1 : 0) + jaccard(e.words, w)
+        if (score >= 0.4) pairs.push({ i, e, score })
+      }
+    })
+    pairs.sort((a, b) => b.score - a.score)
+    const given = new Map<number, string>()
+    const taken = new Set<string>()
+    for (const { i, e, score: _ } of pairs) {
+      if (given.has(i) || taken.has(e.point_id)) continue
+      given.set(i, e.point_id)
+      taken.add(e.point_id)
+    }
+    const used = new Set(known.map(e => e.point_id))
+    const out = points.map((p, i) => {
+      let id = given.get(i)
+      if (!id) {
+        for (let n = 0; !id || used.has(id); n++) id = `pt-${slug(source_id)}-${slug(p.unit_ref)}-${n}`
+        used.add(id)
+      }
+      return { ...p, point_id: id }
+    })
+    // Remember the latest wording for each ID; keep IDs no longer present (an idea may come back).
+    const latest = new Map(out.map(p => [p.point_id!, { unit_ref: p.unit_ref, label: p.label, words: wordsOf(p), point_id: p.point_id! }]))
+    this.ids.set(source_id, [...known.filter(e => !latest.has(e.point_id)), ...latest.values()])
+    this.saveIds()
+    return out
+  }
+
+  private saveIds() {
+    if (!this.idsFile) return
+    try {
+      mkdirSync(join(this.idsFile, '..'), { recursive: true })
+      writeFileSync(`${this.idsFile}.tmp`, JSON.stringify(Object.fromEntries(this.ids)))
+      renameSync(`${this.idsFile}.tmp`, this.idsFile)
+    } catch (err) {
+      this.opts.log?.(`[prep] couldn't save point ids: ${String(err)}`)
+    }
   }
 
   onChange(cb: (p: Prepared) => void) {
@@ -49,7 +125,7 @@ export class TalkStore {
         if (cur && cur.revision > msg.revision) return // stale revision: ignore
         if (cur && cur.revision === msg.revision && JSON.stringify(cur.units) === JSON.stringify(msg.units)) return
         this.sources.set(msg.source_id, msg)
-        this.raw.set(msg.source_id, extractSourceHeuristic(msg))
+        this.raw.set(msg.source_id, this.assignIds(msg.source_id, extractSourceHeuristic(msg)))
         this.rawRevision.set(msg.source_id, msg.revision)
         this.startModelExtraction(msg)
         break
@@ -72,7 +148,7 @@ export class TalkStore {
     const job = this.opts.extractor(source).then(points => {
       if (!points) return
       if (this.sources.get(source.source_id)?.revision !== source.revision) return // superseded meanwhile
-      this.raw.set(source.source_id, points)
+      this.raw.set(source.source_id, this.assignIds(source.source_id, points))
       this.rebuild()
     })
     const tracked = job.catch(err => this.opts.log?.(`[prep] extractor error: ${String(err)}`)).finally(() => this.pending.delete(tracked))
@@ -108,12 +184,13 @@ export function toPrepResult(p: Prepared): PrepResult {
       est_duration_s: s.est_duration_s,
       points: s.points.map(pt => ({
         point_id: pt.point_id,
-        summary: `${pt.label} · ${pt.summary}`,
+        summary: pt.wording ?? `${pt.label} · ${pt.summary}`,
         details: usableDetails(pt).map(d => d.text),
         sources: pt.sources,
       })),
     })),
     unreadable: p.unreadable,
+    applied_corrections: p.applied_corrections,
   }
 }
 
@@ -124,7 +201,39 @@ export function toConflicts(p: Prepared): ConflictsReport {
     msg_id: msgId(),
     talk_id: p.talk_id,
     basis: p.basis,
-    // Resolved conflicts drop out; the phone and bot show only open ones.
-    conflicts: p.conflicts.filter(c => !c.resolution).map(c => ({ conflict_id: c.conflict_id, subject: c.subject, options: c.options.map(o => ({ value: o.value, source: o.source })) })),
+    // Every current disagreement, decided or not: the sources still disagree, and the phone and
+    // bot show the decision beside it (with Change). A conflict leaves only when the sources agree.
+    conflicts: p.conflicts.map(c => ({ conflict_id: c.conflict_id, subject: c.subject, options: c.options.map(o => ({ value: o.value, source: o.source })) })),
+  }
+}
+
+/**
+ * Remembers model extractions on disk by content (provider, model and units), so a restart gives
+ * the same outline (and the same point IDs) without asking the model again. Raw points carry the
+ * source's ID and revision, which are filled in from the request.
+ */
+export function cachedExtractor(dir: string, key: string, inner: Extractor, log: (l: string) => void = () => {}): Extractor {
+  return async source => {
+    const hash = createHash('sha256').update(JSON.stringify([key, source.format, source.units])).digest('hex').slice(0, 32)
+    const file = join(dir, `extract-${hash}.json`)
+    const fill = (points: RawPoint[]) => points.map(p => ({ ...p, point_id: undefined, source_id: source.source_id, revision: source.revision }))
+    try {
+      const points = JSON.parse(readFileSync(file, 'utf8')) as RawPoint[]
+      log(`[prep] ${source.source_id} r${source.revision}: model extraction from cache`)
+      return fill(points)
+    } catch {
+      // not cached yet
+    }
+    const points = await inner(source)
+    if (points) {
+      try {
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(`${file}.tmp`, JSON.stringify(points))
+        renameSync(`${file}.tmp`, file)
+      } catch (err) {
+        log(`[prep] couldn't cache an extraction: ${String(err)}`)
+      }
+    }
+    return points
   }
 }

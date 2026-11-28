@@ -2,7 +2,7 @@
 // Pure function: same inputs, same IDs, so a rebuild after a correction keeps
 // every cue and conflict ID stable.
 import type { CorrectionConfirmed, SourceRef, SourceUpsert, TalkUpsert } from '../contract'
-import { extractQuantities, jaccard, keywords, kindsComparable, overlap, quantitiesEquivalent, slug, type Quantity } from '../text/normalize'
+import { extractQuantities, formatQuantity, jaccard, keywords, kindsComparable, overlap, quantitiesEquivalent, slug, type Quantity } from '../text/normalize'
 import type { Conflict, Detail, Point, Prepared, RawDetail, RawPoint, Section } from './model'
 
 export interface AssembleInput {
@@ -36,7 +36,7 @@ export function assemble(input: AssembleInput): Prepared {
     for (const raw of input.raw.get(src.source_id) ?? []) {
       const i = perUnit.get(raw.unit_ref) ?? 0
       perUnit.set(raw.unit_ref, i + 1)
-      const point_id = `pt-${slug(src.source_id)}-${slug(raw.unit_ref)}-${i}`
+      const point_id = raw.point_id ?? `pt-${slug(src.source_id)}-${slug(raw.unit_ref)}-${i}`
       const details = raw.details.map((d, j): Detail => ({
         ...d,
         detail_id: `${point_id}-d${j}`,
@@ -49,10 +49,13 @@ export function assemble(input: AssembleInput): Prepared {
 
   // 2. Conflicts: same measure and period, different value, across units.
   const conflicts = findConflicts(tagged)
-  applyCorrections(conflicts, tagged, input.corrections)
+  const applied = applyCorrections(conflicts, tagged, input.corrections)
 
-  // 3. Sections and points.
-  const sections = buildSections(ordered, tagged, talk)
+  // 3. Sections and points; then the speaker's corrections to single points.
+  const sections = buildSections(ordered, tagged, talk, sections => {
+    rewordResolved(sections, conflicts)
+    applyPointCorrections(sections, input.corrections, applied)
+  })
 
   const unreadable: SourceRef[] = []
   for (const src of ordered)
@@ -65,6 +68,7 @@ export function assemble(input: AssembleInput): Prepared {
     sections,
     unreadable,
     conflicts,
+    applied_corrections: applied,
     time_limit_s: talk?.time_limit_s,
     wearer_presenter_id: talk?.wearer_presenter_id,
     team: (talk?.team ?? []).map(p => ({ presenter_id: p.presenter_id, name: p.name })),
@@ -150,17 +154,86 @@ function conflictComparable(a: Quantity, b: Quantity): boolean {
 
 const prettySubject = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-function applyCorrections(conflicts: Conflict[], tagged: Tagged[], corrections: CorrectionConfirmed[]) {
+/** Latest decision per target ("conflict:<id>" or "point:<id>"). */
+function latestBy(corrections: CorrectionConfirmed[], key: (c: CorrectionConfirmed) => string | undefined) {
   const latest = new Map<string, CorrectionConfirmed>()
   for (const c of corrections) {
-    if (!c.conflict_id) continue
-    const prev = latest.get(c.conflict_id)
-    if (!prev || prev.confirmed_wall <= c.confirmed_wall) latest.set(c.conflict_id, c)
+    const k = key(c)
+    if (!k) continue
+    const prev = latest.get(k)
+    if (!prev || prev.confirmed_wall <= c.confirmed_wall) latest.set(k, c)
   }
+  return latest
+}
+
+/**
+ * Corrections to one point (the phone's Fix and Don't use). `exclude` drops the point. `custom_value`
+ * replaces its text with the speaker's wording, keeps its source references, and replaces its details
+ * with the values in that wording. A correction to a point that no longer exists isn't applied.
+ */
+function applyPointCorrections(sections: Section[], corrections: CorrectionConfirmed[], applied: string[]) {
+  const latest = latestBy(corrections, c => (c.conflict_id ? undefined : c.point_id))
+  if (!latest.size) return
+  for (const s of sections) {
+    s.points = s.points.filter(p => {
+      const c = latest.get(p.point_id)
+      if (!c) return true
+      applied.push(c.correction_id)
+      if (c.resolution === 'exclude') return false
+      if (c.resolution !== 'custom_value' || !c.value?.trim()) return true
+      const value = c.value.trim()
+      const [label, ...rest] = value.split(' · ')
+      p.wording = value
+      p.correction_id = c.correction_id
+      if (rest.length && label.trim()) p.label = label.trim().split(/\s+/).slice(0, 4).join(' ')
+      p.summary = rest.length ? rest.join(' · ') : value
+      p.keywords = [...new Set([...keywords(value), ...p.keywords])]
+      const source: SourceRef = { source_id: 'correction', revision: 1, ref: `correction by ${c.author.presenter_id}`, excerpt: value.slice(0, 200) }
+      for (const d of p.details) d.status = 'excluded'
+      extractQuantities(value).forEach((q, j) =>
+        p.details.push({ detail_id: `${p.point_id}-fix-${c.correction_id}-${j}`, text: formatQuantity(q), quantity: q, subject: p.details[0]?.subject, excerpt: value, source, status: 'corrected' }),
+      )
+      return true
+    })
+  }
+}
+
+const NUMBER = /\$?\d[\d,.]*/
+const escape = (s: string) => s.replace(/[$.*+?^{}()|[\]\\]/g, '\\$&')
+
+/**
+ * A decided conflict also changes the sentence the phone shows: "13 paying customers" becomes
+ * "30 paying customers" once the speaker picks 30 (Don't use: "[not used] paying customers").
+ * Source excerpts keep what the material says.
+ */
+function rewordResolved(sections: Section[], conflicts: Conflict[]) {
+  for (const conflict of conflicts) {
+    const r = conflict.resolution
+    if (!r) continue
+    const chosen = r.kind === 'use_option' ? conflict.options[r.option_index ?? -1]?.value : r.kind === 'custom_value' ? r.value?.trim() : undefined
+    if (r.kind !== 'exclude' && !chosen) continue
+    const ids = new Set(conflict.options.flatMap(o => o.detail_ids))
+    const newNum = chosen ? NUMBER.exec(chosen)?.[0] : undefined
+    for (const s of sections)
+      for (const p of s.points)
+        for (const d of p.details) {
+          if (!ids.has(d.detail_id) || d.status !== 'excluded') continue
+          const oldNum = NUMBER.exec(d.text)?.[0]
+          // Swap just the number when both sides have one; else the whole value.
+          const [from, to] = oldNum && (newNum || !chosen) ? [oldNum, newNum ?? '[not used]'] : [d.text, chosen ?? '[not used]']
+          p.summary = p.summary.replace(new RegExp(`(?<![\\d.,])${escape(from)}(?![\\d])`), to)
+        }
+  }
+}
+
+function applyCorrections(conflicts: Conflict[], tagged: Tagged[], corrections: CorrectionConfirmed[]): string[] {
+  const applied: string[] = []
+  const latest = latestBy(corrections, c => c.conflict_id)
   const byId = new Map(tagged.flatMap(t => t.details.map(d => [d.detail_id, { t, d }] as const)))
   for (const conflict of conflicts) {
     const c = latest.get(conflict.conflict_id)
     if (!c) continue
+    applied.push(c.correction_id)
     const allIds = conflict.options.flatMap(o => o.detail_ids)
     for (const id of allIds) byId.get(id)!.d.status = 'excluded'
     if (c.resolution === 'use_option' && c.option_index !== undefined && conflict.options[c.option_index]) {
@@ -182,14 +255,16 @@ function applyCorrections(conflicts: Conflict[], tagged: Tagged[], corrections: 
     conflict.resolution = {
       correction_id: c.correction_id,
       kind: c.resolution,
+      option_index: c.option_index,
       value: c.value,
       author: c.author.presenter_id,
       confirmed_wall: c.confirmed_wall,
     }
   }
+  return applied
 }
 
-function buildSections(ordered: SourceUpsert[], tagged: Tagged[], talk?: TalkUpsert): Section[] {
+function buildSections(ordered: SourceUpsert[], tagged: Tagged[], talk: TalkUpsert | undefined, correct: (s: Section[]) => void): Section[] {
   const sections: Section[] = []
   const byKey = new Map<string, Section>()
   const hasDeck = ordered.some(s => DECK_FORMATS.has(s.format))
@@ -255,6 +330,7 @@ function buildSections(ordered: SourceUpsert[], tagged: Tagged[], talk?: TalkUps
     section.points.push(toPoint(t, section))
   }
 
+  correct(sections)
   // Drop empty sections, fix order and keywords.
   const kept = sections.filter(s => s.points.length > 0)
   let order = 0
