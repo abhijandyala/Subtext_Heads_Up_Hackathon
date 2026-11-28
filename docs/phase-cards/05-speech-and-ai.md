@@ -125,7 +125,20 @@ also catches OpenAI, Anthropic and Deepgram keys. Tests: 115 + 253 + 38 pass.
 - A cue built from an excluded point is never shown.
 - The phone screens work unchanged against the real service.
 
-### S2 ★ · Live through the simulator (the brief's "one early integration check")
+### S2 ★ · Live through the simulator (the brief's "one early integration check") · ✓ recording, Nov 28 · your voice: pending
+**Result:** `npm run live-check` passes unattended, twice in a row, through the real stack (`evidence/s2/recording/`):
+- A pause came about 1.0 s after the last word, and the real cue was on the lens 3–6 ms after `pause_start`.
+- "…signed up within" + pause → "DECK · SLIDE 4 / First customer · 48 hours".
+- "Two days and pays $30 a month" → `cue_clear spoken`, citing that utterance.
+- The Telegram note sent during that speech showed at the next pause, beside the next cue.
+
+Notes:
+- The simulator gives no speaker role, so every utterance is `uncertain` (S5: the review will say
+  "Not sure who").
+- The audio is macOS speech, not Adhvik's recordings (they aren't in the repo).
+- **Left: one run with your voice:** `npm run live-check -- --live` (its event-driven path was
+  dry-run with the recording).
+
 **Goal:** speech in, cue on the lens, from the real stack.
 
 **Build**

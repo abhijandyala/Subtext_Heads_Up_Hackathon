@@ -18,6 +18,23 @@ check. Then it runs section 2's **Telegram notes** stage (`notes-e2e`, below) in
 (automation :9900, gateway :8798) into `evidence/sim-test/telegram-notes/`. Last, it writes
 `evidence/sim-test/README.md` (with no absolute paths) and exits non-zero on any failure. It takes
 about 3 minutes.
+### Live check through the real stack (S2)
+```
+npm run live-check              # unattended: a spoken recording into the simulator's mic (BlackHole) → evidence/s2/recording/
+npm run live-check -- --live    # your voice on the Mac mic: read the five lines it prints → evidence/s2/live/
+```
+It starts its own speech service (`../speech-service` with your keys, on :8789) and notes-service (the
+fake Telegram, a scripted teammate, the sample deck and script, on :8796), plus the simulator. A small
+recording proxy (:8788) sits between the app and the speech service. The check:
+1. speak, pause → a real cue
+2. "…signed up within", pause → "48 hours"
+3. "two days" → it clears as spoken
+4. a Telegram note sent during speech shows at the next pause
+
+It saves lens frames, every contract message with its time, the transcript and the review, and exits
+non-zero on a failure. `LIVE_CHECK_AID` picks another mic for `--live`. Your dev bot and the speech
+service on :8787 are untouched.
+
 ### Fake gateway (the simulated stand-in for the speech service)
 The real speech service (`../speech-service`, `npm start`) is on **:8787**, the app's default. The fake
 gateway moved to **:8786** on Nov 28, so both can run at once. Point the app at it with

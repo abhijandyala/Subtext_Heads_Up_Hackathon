@@ -141,6 +141,8 @@ export async function startServer(opts: ServerOptions) {
     } catch {
       return log('[ws] ignoring non-JSON frame')
     }
+    // The app's dev-only reports (what the lens shows, raw input) are meant for a dev gateway, not us.
+    if (/^dev_/.test(String((parsed as { type?: unknown })?.type ?? ''))) return
     const check = validateMessage(parsed)
     if (!check.ok) return log(`[ws] rejected: ${check.error}`)
     const m = check.message

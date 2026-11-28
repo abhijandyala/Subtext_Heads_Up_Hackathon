@@ -4,3 +4,4 @@ tools/fake-gateway/out
 *.ehpk
 .env*
 !.env.example
+tools/live-check-out

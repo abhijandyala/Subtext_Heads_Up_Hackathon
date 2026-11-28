@@ -11,7 +11,7 @@
 | 2 · Telegram live notes | ✓ done (T0–T13); real Telegram latency and a demo clip recorded |
 | 3 · Phone | ✓ P0–P2, P4, P5, P7, P8 done. **P6 left** (team, time limit, invites). See `03-phone.md` |
 | 4 · Telegram prep conflicts | not started: `04-telegram-prep.md` (Q0–Q5) |
-| 5 · Speech and AI (Adhvik's, handed over) | merged and running with real keys (S0 ✓, S1 ✓ Nov 28); **S2–S7 left**: `05-speech-and-ai.md` |
+| 5 · Speech and AI (Adhvik's, handed over) | merged and running with real keys (S0 ✓, S1 ✓, S2 ✓ from a recording, Nov 28; S2 with your voice pending); **S3–S7 left**: `05-speech-and-ai.md` |
 
 ## The order
 Each step is the smallest that unblocks the next. ★ = must ship.

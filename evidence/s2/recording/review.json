@@ -1,0 +1,236 @@
+{
+  "v": 0,
+  "type": "session_review",
+  "msg_id": "svc-nudx-47",
+  "session_id": "s-mx01gfhr-9di1",
+  "transcript": [
+    {
+      "utterance_id": "u-1",
+      "start_ms": 2932,
+      "end_ms": 6422,
+      "speaker": "uncertain",
+      "text": "Speakers lose their place when a quest changes the order of the talk."
+    },
+    {
+      "utterance_id": "u-2",
+      "start_ms": 8912,
+      "end_ms": 10752,
+      "speaker": "uncertain",
+      "text": "We help speakers keep their place."
+    },
+    {
+      "utterance_id": "u-3",
+      "start_ms": 12832,
+      "end_ms": 14752,
+      "speaker": "uncertain",
+      "text": "Our first customer signed up within."
+    },
+    {
+      "utterance_id": "u-4",
+      "start_ms": 18112,
+      "end_ms": 20862,
+      "speaker": "uncertain",
+      "text": "Two days and pays $30 a month."
+    },
+    {
+      "utterance_id": "u-5",
+      "start_ms": 24352,
+      "end_ms": 27832,
+      "speaker": "uncertain",
+      "text": "Our ask is two introductions to schools that run debate clubs."
+    }
+  ],
+  "gaps": [],
+  "review": {
+    "strengths": [
+      {
+        "text": "Recovered \"First customer · 48 hours\" 2 s after the cue, at 00:18.",
+        "at_ms": 18112,
+        "utterance_ids": [
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 4",
+            "excerpt": "First customer within 48 hours at $30 per month."
+          }
+        ]
+      },
+      {
+        "text": "You gave first customer · 48 hours at 00:21.",
+        "at_ms": 20862,
+        "utterance_ids": [
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 4",
+            "excerpt": "First customer within 48 hours at $30 per month."
+          }
+        ]
+      },
+      {
+        "text": "You gave first customer · $30/month at 00:21.",
+        "at_ms": 20862,
+        "utterance_ids": [
+          "u-4"
+        ],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 4",
+            "excerpt": "First customer within 48 hours at $30 per month."
+          }
+        ]
+      },
+      {
+        "text": "You gave rehearsal problem · 2 at 00:28.",
+        "at_ms": 27832,
+        "utterance_ids": [
+          "u-5"
+        ],
+        "sources": [
+          {
+            "source_id": "src-8fcea036",
+            "revision": 1,
+            "ref": "para 2",
+            "excerpt": "pricing on slide two"
+          }
+        ]
+      },
+      {
+        "text": "You gave school introductions · 2 introductions at 00:28.",
+        "at_ms": 27832,
+        "utterance_ids": [
+          "u-5"
+        ],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 7",
+            "excerpt": "Two introductions to schools that run debate clubs."
+          }
+        ]
+      }
+    ],
+    "pacing": [
+      {
+        "section_id": "sec-src-4a605efb-slide-1",
+        "title": "Speaking cues for Even G2",
+        "actual_s": 0
+      },
+      {
+        "section_id": "sec-src-4a605efb-slide-2",
+        "title": "The problem",
+        "actual_s": 24.9
+      },
+      {
+        "section_id": "sec-src-4a605efb-slide-3",
+        "title": "Traction",
+        "actual_s": 0
+      },
+      {
+        "section_id": "sec-src-4a605efb-slide-4",
+        "title": "Customer proof",
+        "actual_s": 8
+      },
+      {
+        "section_id": "sec-src-4a605efb-slide-7",
+        "title": "The ask",
+        "actual_s": 3.5
+      },
+      {
+        "section_id": "sec-src-8fcea036-para-3",
+        "title": "How it works",
+        "actual_s": 0
+      },
+      {
+        "section_id": "sec-src-8fcea036-para-4",
+        "title": "Speaker control",
+        "actual_s": 0
+      }
+    ],
+    "answered_questions": [],
+    "open_questions": [],
+    "missed_points": [
+      {
+        "text": "Speaking cues for Even G2 · Memory jog was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 1",
+            "excerpt": "A private memory jog when a prepared speaker pauses."
+          }
+        ]
+      },
+      {
+        "text": "The problem · Scripts mismatch was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 2",
+            "excerpt": "Scrolling scripts follow slides, not the conversation."
+          }
+        ]
+      },
+      {
+        "text": "Traction · Paying customers was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "13 paying customers this month."
+          }
+        ]
+      },
+      {
+        "text": "Traction · School pilot was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "src-4a605efb",
+            "revision": 1,
+            "ref": "slide 3",
+            "excerpt": "Three schools in the pilot."
+          }
+        ]
+      },
+      {
+        "text": "How it works · How it works was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "src-8fcea036",
+            "revision": 1,
+            "ref": "para 3",
+            "excerpt": "Our glasses listen during the talk and offer a few words when the room falls quiet."
+          }
+        ]
+      },
+      {
+        "text": "Speaker control · Speaker control was not covered.",
+        "utterance_ids": [],
+        "sources": [
+          {
+            "source_id": "src-8fcea036",
+            "revision": 1,
+            "ref": "para 4",
+            "excerpt": "The speaker decides how to say the rest."
+          }
+        ]
+      }
+    ]
+  }
+}

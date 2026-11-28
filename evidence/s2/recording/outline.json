@@ -1,0 +1,115 @@
+{
+  "simulated": false,
+  "sections": [
+    {
+      "title": "Speaking cues for Even G2",
+      "points": [
+        {
+          "summary": "Memory jog · Even G2 gives a prepared speaker a private memory jog when they pause.",
+          "details": [],
+          "source": "slide 1"
+        }
+      ]
+    },
+    {
+      "title": "The problem",
+      "points": [
+        {
+          "summary": "Lost place · A question can change the order and make the speaker lose their place.",
+          "details": [],
+          "source": "slide 2"
+        },
+        {
+          "summary": "Scripts mismatch · Scrolling scripts follow slides instead of the conversation.",
+          "details": [],
+          "source": "slide 2"
+        },
+        {
+          "summary": "Keep place · We help speakers stay oriented when questions change the planned order.",
+          "details": [],
+          "source": "para 1"
+        },
+        {
+          "summary": "Rehearsal problem · Speakers rehearse in slide order, but judges may jump ahead to topics like pricing.",
+          "details": [
+            "2"
+          ],
+          "source": "para 2"
+        }
+      ]
+    },
+    {
+      "title": "Traction",
+      "points": [
+        {
+          "summary": "Paying customers · The product has 13 paying customers this month.",
+          "details": [],
+          "source": "slide 3"
+        },
+        {
+          "summary": "School pilot · Three schools are in the pilot.",
+          "details": [
+            "3 schools"
+          ],
+          "source": "slide 3"
+        }
+      ]
+    },
+    {
+      "title": "Customer proof",
+      "points": [
+        {
+          "summary": "First customer · The first customer came within 48 hours at $30 per month.",
+          "details": [
+            "48 hours",
+            "$30/month"
+          ],
+          "source": "slide 4"
+        }
+      ]
+    },
+    {
+      "title": "The ask",
+      "points": [
+        {
+          "summary": "School introductions · The ask is for two introductions to schools that run debate clubs.",
+          "details": [
+            "2 introductions"
+          ],
+          "source": "slide 7"
+        }
+      ]
+    },
+    {
+      "title": "How it works",
+      "points": [
+        {
+          "summary": "How it works · The glasses listen and provide brief prompts when the speaker pauses.",
+          "details": [
+            "a few words"
+          ],
+          "source": "para 3"
+        }
+      ]
+    },
+    {
+      "title": "Speaker control",
+      "points": [
+        {
+          "summary": "Speaker control · The speaker remains in control of how to express the message.",
+          "details": [],
+          "source": "para 4"
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    {
+      "subject": "Paying customers this month",
+      "options": [
+        "13 customers",
+        "30 customers"
+      ]
+    }
+  ]
+}
