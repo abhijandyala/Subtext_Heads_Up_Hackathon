@@ -661,7 +661,10 @@ try {
   render()
   console.warn('[app]', (err as Error).message)
 }
-if (saved) await resume(saved)
-else if (gateway.state === 'open' && (AUTOSTART_PARAM === '1' || (AUTOSTART_PARAM !== '0' && !(await loadConnection(bridge))))) await start('glasses')
+// Rehearse mode starts only from its button: no crash-recovery resume (the browser wouldn't let a page that
+// was just opened use the microphone anyway) and no auto-start on a first open.
+if (saved && REHEARSE) store.clear()
+else if (saved) await resume(saved)
+else if (gateway.state === 'open' && (AUTOSTART_PARAM === '1' || (!REHEARSE && AUTOSTART_PARAM !== '0' && !(await loadConnection(bridge))))) await start('glasses')
 
 if (bridge.kind === 'fake') (globalThis as Record<string, unknown>).__lens = bridge
