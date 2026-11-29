@@ -136,7 +136,7 @@ describe('P1 talk store and prep relay', () => {
     expect(((await call(r, 'GET', '/talks/talk-1/sources')).json as unknown as Array<{ cover: string }>)[0].cover).toBe(jpeg)
     // Refused: a stale revision, a page that doesn't exist, something that isn't a picture.
     expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/0', { revision: 2, image: jpeg })).status).toBe(409)
-    expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/9', { revision: 1, image: jpeg })).status).toBe(400)
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/1500', { revision: 1, image: jpeg })).status).toBe(400)
     expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/1', { revision: 1, image: 'data:text/html;base64,PGI+' })).status).toBe(400)
     // A new revision starts without pictures; the old ones go once it gets its own.
     await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'deck', format: 'pdf', units: DECK })
@@ -144,6 +144,22 @@ describe('P1 talk store and prep relay', () => {
     expect((await call(r, 'GET', '/talks/talk-1/sources/deck/pages/0')).status).toBe(404)
     // Never sent to the assistant.
     expect(JSON.stringify(prep.of('source_upsert'))).not.toContain('data:image')
+  })
+
+  it('keeps an uploaded Word file for the phone only, current revision only', async () => {
+    const { r, prep } = await setup()
+    const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'doc', name: 'Script.docx', format: 'docx', units: DECK })
+    const data = Buffer.alloc(3_000_000, 1).toString('base64') // 3 MB: well over the plain limits
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/doc/file', { revision: 1, mime: DOCX, data })).status).toBe(204)
+    expect((await call(r, 'GET', '/talks/talk-1/sources/doc')).json).toMatchObject({ file: true })
+    expect((await call(r, 'GET', '/talks/talk-1/sources/doc/file')).json).toEqual({ mime: DOCX, data })
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/doc/file', { revision: 1, mime: 'text/html', data })).status).toBe(400)
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/doc/file', { revision: 1, mime: DOCX, data: '<script>' })).status).toBe(400)
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/doc/file', { revision: 3, mime: DOCX, data })).status).toBe(409)
+    await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'doc', format: 'docx', units: DECK })
+    expect((await call(r, 'GET', '/talks/talk-1/sources/doc')).json).toMatchObject({ revision: 2, file: false })
+    expect(JSON.stringify(prep.of('source_upsert'))).not.toContain(data.slice(0, 40))
   })
 
   it('takes a whole deck (well over the 16 KB request limit) and refuses bad material', async () => {

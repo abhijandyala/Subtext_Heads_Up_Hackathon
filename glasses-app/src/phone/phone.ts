@@ -550,6 +550,12 @@ function injectStyles() {
     .ph-page.loading { background: var(--surface-2); }
     .ph-page.loading.slide { aspect-ratio: 16 / 9; }
     .ph-page.loading.page { aspect-ratio: 1 / 1.414; }
+    /* A Word file laid out as its pages (docx-preview), scaled down to the screen; pages sit on the dark like paper. */
+    .ph-doc { position: relative; overflow: hidden; border-radius: 12px; }
+    .ph-doc.loading { aspect-ratio: 1 / 1.294; background: var(--surface-2); }
+    .ph-doc-inner { transform-origin: top left; }
+    .ph-doc .docx-wrapper { background: transparent !important; padding: 0 !important; display: flex; flex-direction: column; align-items: flex-start; gap: 24px; }
+    .ph-doc .docx-wrapper > section.docx { margin: 0 !important; box-shadow: 0 10px 30px -12px rgba(0,0,0,0.8); border-radius: 6px; }
     .ph-ai-text summary { color: var(--muted); font-size: 13px; cursor: pointer; }
     .ph-ai-text .ph-unit-text { margin: 8px 0 0; }
     /* Button groups: equal widths and heights, on a grid, so nothing wraps to an odd offset. One button fills

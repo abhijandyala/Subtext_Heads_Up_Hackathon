@@ -4,6 +4,7 @@
 // can't read", or "empty".
 import { ApiError, type PhoneApi, type SourceDetail, type SourceSummary, type SourceUnit } from './api'
 import { h, render } from './dom'
+import { toBase64 } from './voice'
 import { icon } from './icons'
 import { ExtractError, nameFromFile, pasteToUnits, unitStatus, type Unit } from './extract'
 import { docxToUnits, formatOf, pptxToUnits, type DocxLib, type ZipLib } from './office'
@@ -61,6 +62,45 @@ export async function materialTab(body: HTMLElement, c: MaterialContext, flash: 
     ),
     sources.length ? h('ul', { class: 'ph-list' }, sources.map(s => sourceCard(c, s))) : h('p', { class: 'ph-muted' }, 'Nothing added yet.'),
   )
+}
+
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+/** A Word document laid out as its pages (docx-preview, on the phone), scaled to the screen's width. */
+function wordPages(c: MaterialContext, s: SourceDetail) {
+  const box = h('div', { class: 'ph-doc loading', role: 'img', 'aria-label': `${s.name} as uploaded` })
+  void (async () => {
+    try {
+      const [f, { renderAsync }] = await Promise.all([c.api.sourceFile(c.talkId, s.source_id), import('docx-preview')])
+      const bytes = Uint8Array.from(atob(f.data), ch => ch.charCodeAt(0))
+      const inner = h('div', { class: 'ph-doc-inner' })
+      box.replaceChildren(inner)
+      await renderAsync(bytes, inner, undefined, { className: 'docx', inWrapper: true, breakPages: true, renderHeaders: true, renderFooters: true, useBase64URL: true, experimental: false })
+      // A document that sets no page size gets Word's own default: Letter, 1-inch margins.
+      for (const page of inner.querySelectorAll<HTMLElement>('section.docx'))
+        if (!page.style.width) Object.assign(page.style, { width: '816px', padding: '96px', minHeight: '1056px', boxSizing: 'border-box' })
+      const fit = () => {
+        const page = inner.querySelector<HTMLElement>('section.docx')
+        if (!page || !box.isConnected) return
+        const natural = Math.max(...[...inner.querySelectorAll<HTMLElement>('section.docx')].map(p => p.offsetWidth))
+        const scale = Math.min(1, box.clientWidth / natural)
+        inner.style.width = `${natural}px`
+        inner.style.transform = `scale(${scale})`
+        box.style.height = `${inner.scrollHeight * scale}px`
+      }
+      box.classList.remove('loading')
+      fit()
+      addEventListener('resize', fit)
+    } catch (err) {
+      console.warn('[material] Word layout failed:', err)
+      box.remove()
+    }
+  })()
+  return box
+}
+/** For a Word file shown as pages, its paragraphs (what the assistant reads) fold under them. */
+function wrapForWord(s: SourceDetail, list: HTMLElement) {
+  return s.format === 'docx' && s.file ? h('details', { class: 'ph-ai-text' }, h('summary', null, `What the AI reads · ${s.units.length} part${s.units.length === 1 ? '' : 's'}`), list) : list
 }
 
 /** A page's picture, fetched a few at a time so a long deck doesn't flood the laptop. */
@@ -124,6 +164,7 @@ function filePicker(c: MaterialContext, replace: SourceDetail | null, status: HT
 
 async function saveOffice(c: MaterialContext, format: 'pptx' | 'docx', data: ArrayBuffer, name: string, replaceId: string | null, status: HTMLElement) {
   status.textContent = `Opening the ${format === 'pptx' ? 'PowerPoint' : 'Word'} file…`
+  const copy = data.slice(0) // before reading, in case a reader takes the bytes
   try {
     const units =
       format === 'pptx'
@@ -131,6 +172,21 @@ async function saveOffice(c: MaterialContext, format: 'pptx' | 'docx', data: Arr
         : await docxToUnits(data, ((await import('mammoth/mammoth.browser.js')) as unknown as { default: DocxLib }).default)
     status.textContent = 'Saving…'
     const saved = await c.api.putSource(c.talkId, { ...(replaceId ? { source_id: replaceId } : {}), name, format, units })
+    // So the speaker sees what they uploaded: a PowerPoint's slides as pictures; a Word file kept for the phone
+    // to lay out as pages. Optional: the text is saved either way.
+    try {
+      if (format === 'pptx') {
+        const { drawSlides } = await import('./office-draw')
+        await drawSlides(copy, async (idx, image, total) => {
+          status.textContent = `Drawing slide ${idx + 1} of ${total}…`
+          await c.api.putPage(c.talkId, saved.source_id, idx, saved.revision, image)
+        })
+      } else if (copy.byteLength <= 10 * 1024 * 1024) {
+        await c.api.putFile(c.talkId, saved.source_id, saved.revision, DOCX_MIME, await toBase64(new Blob([copy])))
+      }
+    } catch (err) {
+      console.warn('[material] pictures skipped:', err)
+    }
     c.go(`${talkPath(c)}/source/${encodeURIComponent(saved.source_id)}?read=${encodeURIComponent(summary(units))}`)
   } catch (err) {
     status.textContent = err instanceof ExtractError || err instanceof ApiError ? err.message : 'That file couldn’t be read.'
@@ -296,13 +352,19 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
         : h('button', { onclick: () => c.go(`${talkPath(c)}/paste/replace/${encodeURIComponent(s.source_id)}`) }, 'Edit as a new version'),
       pick.input,
     ),
-    h(
+    s.format === 'docx' && s.file ? wordPages(c, s) : null,
+    wrapForWord(
+      s,
+      h(
       'ol',
       { class: 'ph-list ph-units' },
       s.units.map((u, i) => {
         const st = unitStatus(u as Unit)
-        // A PDF's page as it looks (drawn on the phone at upload); the text the assistant uses folds under it.
-        const pic = s.pages?.includes(i) ? pagePicture(c, s, i, u) : null
+        // A slide or page as it looks (drawn on the phone at upload); the text the assistant uses folds under it.
+        // Pictures are by slide/page number ("notes 3", a PowerPoint's speaker notes, has none).
+        const n = /^(?:slide|page) (\d+)$/.exec(u.ref)
+        const pic = n && s.pages?.includes(Number(n[1]) - 1) ? pagePicture(c, s, Number(n[1]) - 1, u) : null
+        void i
         return h(
           'li',
           { class: `ph-card ph-unit ${st}${pic ? ' has-pic' : ''}`, 'data-ref': u.ref },
@@ -317,6 +379,7 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
               : null,
         )
       }),
+      ),
     ),
     // Removing is rare and can't be undone: at the bottom, away from the everyday actions.
     h('div', { class: 'ph-btns ph-danger-zone' }, remove, removeMsg),
@@ -325,6 +388,8 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
   // and marks it, so the link visibly lands even when everything fits on one screen.
   const target = at ? main.querySelector(`[data-ref="${CSS.escape(at)}"]`) : null
   if (target) {
+    const fold = target.closest('details')
+    if (fold) fold.open = true
     target.classList.add('ph-here')
     target.scrollIntoView({ block: 'start' })
   }

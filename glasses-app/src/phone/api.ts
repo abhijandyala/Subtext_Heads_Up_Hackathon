@@ -15,7 +15,7 @@ export interface Presenter { presenter_id: string; name: string; wears_glasses: 
 export interface Talk { talk_id: string; title: string; created_at: string; time_limit_s: number | null; wearer_presenter_id: string | null; presenters: Presenter[]; sources?: number; section_budgets?: Array<{ title: string; seconds: number }> }
 export interface SourceSummary { source_id: string; name: string; format: string; revision: number; units: number; unreadable: number; preview: string; updated_at: string; /** The first page as a picture (PDFs). */ cover?: string | null }
 export interface SourceUnit { ref: string; kind: 'slide' | 'page' | 'paragraph' | 'speaker_notes'; text: string; readable: boolean }
-export interface SourceDetail { source_id: string; name: string; format: string; revision: number; updated_at: string; units: SourceUnit[]; /** Which units have a picture of the page (PDFs). */ pages?: number[] }
+export interface SourceDetail { source_id: string; name: string; format: string; revision: number; updated_at: string; units: SourceUnit[]; /** Pages or slides that have a picture (by number − 1): PDFs and PowerPoints. */ pages?: number[]; /** A Word file kept for the phone to lay out. */ file?: boolean }
 export interface SourceRefView { source_id: string; revision: number; ref: string; excerpt?: string }
 export interface PrepView {
   assistant: 'connected' | 'offline' | 'off'
@@ -109,6 +109,10 @@ export class PhoneApi {
   /** A page's picture, for the phone only (the assistant never gets it). */
   putPage = (id: string, sid: string, idx: number, revision: number, image: string) =>
     this.call<null>('PUT', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}/pages/${idx}`, { revision, image })
+  /** The uploaded Word file itself, for the phone to lay out (base64). */
+  putFile = (id: string, sid: string, revision: number, mime: string, data: string) =>
+    this.call<null>('PUT', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}/file`, { revision, mime, data })
+  sourceFile = (id: string, sid: string) => this.call<{ mime: string; data: string }>('GET', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}/file`)
   pageImage = (id: string, sid: string, idx: number) => this.call<{ image: string }>('GET', `/talks/${encodeURIComponent(id)}/sources/${encodeURIComponent(sid)}/pages/${idx}`).then(r => r.image)
   putSource = (id: string, body: { source_id?: string; name: string; format: 'pdf' | 'text' | 'pptx' | 'docx'; units: SourceUnit[] }) =>
     this.call<{ source_id: string; revision: number; units: number }>('POST', `/talks/${encodeURIComponent(id)}/sources`, body)

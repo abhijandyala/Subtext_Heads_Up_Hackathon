@@ -210,7 +210,17 @@ CREATE TABLE source_pages (
   image      TEXT NOT NULL,
   PRIMARY KEY (source_id, revision, idx)
 );`
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]
+// The uploaded file itself, where the phone draws it when shown (Word: its pages are laid out on the phone).
+// Phone only, current revision only; the assistant gets text.
+const SCHEMA_V7 = `
+CREATE TABLE source_files (
+  source_id  TEXT NOT NULL REFERENCES sources(source_id),
+  revision   INTEGER NOT NULL,
+  mime       TEXT NOT NULL,
+  data       TEXT NOT NULL,
+  PRIMARY KEY (source_id, revision)
+);`
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7]
 export const TABLES = [
   'talks',
   'presenters',
@@ -226,6 +236,7 @@ export const TABLES = [
   'sources',
   'source_units',
   'source_pages',
+  'source_files',
   'corrections',
   'prep_inbox',
   'reviews',
@@ -557,6 +568,7 @@ export class Store {
       this.run('DELETE FROM invites WHERE talk_id = ?', talkId)
       this.run('DELETE FROM source_units WHERE source_id IN (SELECT source_id FROM sources WHERE talk_id = ?)', talkId)
       this.run('DELETE FROM source_pages WHERE source_id IN (SELECT source_id FROM sources WHERE talk_id = ?)', talkId)
+      this.run('DELETE FROM source_files WHERE source_id IN (SELECT source_id FROM sources WHERE talk_id = ?)', talkId)
       for (const t of ['sources', 'corrections', 'prep_inbox', 'app_tokens', 'speaker_invites', 'speaker_links', 'conflict_cards', 'presenters', 'talks']) this.run(`DELETE FROM ${t} WHERE talk_id = ?`, talkId)
       return 'deleted'
     })
@@ -753,6 +765,19 @@ export class Store {
   }
   pageImage(sourceId: string, revision: number, idx: number): string | undefined {
     return this.one<{ image: string }>('SELECT image FROM source_pages WHERE source_id = ? AND revision = ? AND idx = ?', sourceId, revision, idx)?.image
+  }
+  /** The uploaded file (base64) for one revision; older revisions' files are dropped. */
+  putFile(sourceId: string, revision: number, mime: string, data: string) {
+    this.tx(() => {
+      this.run('DELETE FROM source_files WHERE source_id = ?', sourceId)
+      this.run('INSERT INTO source_files (source_id, revision, mime, data) VALUES (?, ?, ?, ?)', sourceId, revision, mime, data)
+    })
+  }
+  file(sourceId: string, revision: number): { mime: string; data: string } | undefined {
+    return this.one<{ mime: string; data: string }>('SELECT mime, data FROM source_files WHERE source_id = ? AND revision = ?', sourceId, revision)
+  }
+  hasFile(sourceId: string, revision: number): boolean {
+    return !!this.one('SELECT 1 AS x FROM source_files WHERE source_id = ? AND revision = ?', sourceId, revision)
   }
   /** Which pages of this revision have a picture. */
   pagesWithImages(sourceId: string, revision: number): number[] {

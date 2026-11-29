@@ -20,6 +20,10 @@ const MAX_BODY = 16 * 1024
 const MAX_BIG_BODY = 4 * 1024 * 1024
 /** One page picture as a data: URL (a phone-sized JPEG is ~100–300 KB). */
 const MAX_PAGE_IMAGE = 1_500_000
+/** A kept Word file: up to 10 MB, as base64. */
+const MAX_FILE_BASE64 = Math.ceil((10 * 1024 * 1024) / 3) * 4
+const MAX_FILE_BODY = MAX_FILE_BASE64 + 4096
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const MAX_UNITS = 1000
 const MAX_UNIT_TEXT = 20_000
 
@@ -157,7 +161,7 @@ export function phoneApi(opts: ApiOptions) {
       /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})$/,
       m => {
         const s = sourceOr404(m[1], m[2])
-        return [200, { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: store.units(s.source_id, s.revision), pages: store.pagesWithImages(s.source_id, s.revision) }]
+        return [200, { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: store.units(s.source_id, s.revision), pages: store.pagesWithImages(s.source_id, s.revision), file: store.hasFile(s.source_id, s.revision) }]
       },
     ],
     // A page as a picture (P1): the phone draws a PDF's pages when it reads them, so the speaker sees what they
@@ -169,10 +173,33 @@ export function phoneApi(opts: ApiOptions) {
         const s = sourceOr404(m[1], m[2])
         const idx = Number(m[3])
         if (b.revision !== s.revision) throw new HttpFail(409, `revision ${String(b.revision)} isn’t the current one (${s.revision})`)
-        if (idx >= store.units(s.source_id, s.revision).length) throw new HttpFail(400, 'no such page')
+        if (idx >= MAX_UNITS) throw new HttpFail(400, 'no such page')
         if (typeof b.image !== 'string' || b.image.length > MAX_PAGE_IMAGE || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(b.image)) throw new HttpFail(400, `image must be a JPEG, PNG or WebP data URL up to ${MAX_PAGE_IMAGE} characters`)
         store.putPage(s.source_id, s.revision, idx, b.image)
         return [204, null]
+      },
+    ],
+    // The uploaded file itself, for the phone to lay out (Word documents). Never sent to the assistant.
+    [
+      'PUT',
+      /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})\/file$/,
+      (m, b) => {
+        const s = sourceOr404(m[1], m[2])
+        if (b.revision !== s.revision) throw new HttpFail(409, `revision ${String(b.revision)} isn’t the current one (${s.revision})`)
+        if (b.mime !== DOCX_MIME) throw new HttpFail(400, 'only Word (.docx) files are kept')
+        if (typeof b.data !== 'string' || b.data.length > MAX_FILE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(b.data)) throw new HttpFail(400, `data must be base64, up to ${MAX_FILE_BASE64} characters`)
+        store.putFile(s.source_id, s.revision, b.mime, b.data)
+        return [204, null]
+      },
+    ],
+    [
+      'GET',
+      /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})\/file$/,
+      m => {
+        const s = sourceOr404(m[1], m[2])
+        const f = store.file(s.source_id, s.revision)
+        if (!f) throw new HttpFail(404, 'no file kept for this source')
+        return [200, f]
       },
     ],
     [
@@ -506,7 +533,8 @@ export function phoneApi(opts: ApiOptions) {
       const route = matching.find(([method]) => method === req.method)
       if (!route) throw new HttpFail(405, 'method not allowed')
       const big = /\/sources$|\/review$|^\/probe$|\/voice$|\/pages\/\d+$/.test(path)
-      const body = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' ? await readBody(req, big ? MAX_BIG_BODY : MAX_BODY) : {}
+      const limit = /\/sources\/[^/]+\/file$/.test(path) ? MAX_FILE_BODY : big ? MAX_BIG_BODY : MAX_BODY
+      const body = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' ? await readBody(req, limit) : {}
       const [status, out] = await route[2](path.match(route[1])!, body)
       send(status, out)
     } catch (err) {
