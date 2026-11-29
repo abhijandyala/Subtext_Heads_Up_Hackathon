@@ -33,3 +33,6 @@ glasses-app/tools/demo/out-telegram/
 glasses-app/tools/phone-shots-out/
 .demo-logs/
 lpideas/
+
+# Demo video: raw clips and renders stay local (too big for git)
+video/
