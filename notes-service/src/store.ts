@@ -200,7 +200,17 @@ CREATE INDEX conflict_cards_by_talk ON conflict_cards(talk_id, conflict_id);
 `
 // Section 3 P6: the speaker's own section budgets (seconds), by outline section title.
 const SCHEMA_V5 = `ALTER TABLE talks ADD COLUMN section_budgets TEXT NOT NULL DEFAULT '[]';`
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
+// What the speaker uploaded, as pictures (a PDF's pages, drawn on the phone), so they can see it's the right
+// file. Only for the phone: never sent to the assistant. Only the current revision's pages are kept.
+const SCHEMA_V6 = `
+CREATE TABLE source_pages (
+  source_id  TEXT NOT NULL REFERENCES sources(source_id),
+  revision   INTEGER NOT NULL,
+  idx        INTEGER NOT NULL,
+  image      TEXT NOT NULL,
+  PRIMARY KEY (source_id, revision, idx)
+);`
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]
 export const TABLES = [
   'talks',
   'presenters',
@@ -215,6 +225,7 @@ export const TABLES = [
   'app_tokens',
   'sources',
   'source_units',
+  'source_pages',
   'corrections',
   'prep_inbox',
   'reviews',
@@ -545,6 +556,7 @@ export class Store {
       this.run('DELETE FROM pairings WHERE talk_id = ?', talkId)
       this.run('DELETE FROM invites WHERE talk_id = ?', talkId)
       this.run('DELETE FROM source_units WHERE source_id IN (SELECT source_id FROM sources WHERE talk_id = ?)', talkId)
+      this.run('DELETE FROM source_pages WHERE source_id IN (SELECT source_id FROM sources WHERE talk_id = ?)', talkId)
       for (const t of ['sources', 'corrections', 'prep_inbox', 'app_tokens', 'speaker_invites', 'speaker_links', 'conflict_cards', 'presenters', 'talks']) this.run(`DELETE FROM ${t} WHERE talk_id = ?`, talkId)
       return 'deleted'
     })
@@ -732,6 +744,21 @@ export class Store {
       readable: u.readable === 1,
     }))
   }
+  /** A page's picture for one revision (a data: URL). Older revisions' pictures are dropped. */
+  putPage(sourceId: string, revision: number, idx: number, image: string) {
+    this.tx(() => {
+      this.run('DELETE FROM source_pages WHERE source_id = ? AND revision <> ?', sourceId, revision)
+      this.run('INSERT OR REPLACE INTO source_pages (source_id, revision, idx, image) VALUES (?, ?, ?, ?)', sourceId, revision, idx, image)
+    })
+  }
+  pageImage(sourceId: string, revision: number, idx: number): string | undefined {
+    return this.one<{ image: string }>('SELECT image FROM source_pages WHERE source_id = ? AND revision = ? AND idx = ?', sourceId, revision, idx)?.image
+  }
+  /** Which pages of this revision have a picture. */
+  pagesWithImages(sourceId: string, revision: number): number[] {
+    return this.all<{ idx: number }>('SELECT idx FROM source_pages WHERE source_id = ? AND revision = ? ORDER BY idx', sourceId, revision).map(r => r.idx)
+  }
+
   /** What every live result must be based on: each active source at its current revision. */
   basis(talkId: string): Array<{ source_id: string; revision: number }> {
     return this.listSources(talkId).map(s => ({ source_id: s.source_id, revision: s.revision }))

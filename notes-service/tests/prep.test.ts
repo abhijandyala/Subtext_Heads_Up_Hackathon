@@ -125,6 +125,27 @@ describe('P1 talk store and prep relay', () => {
     expect((await call(r, 'GET', '/talks/talk-1/sources/deck')).json).toMatchObject({ revision: 2, units: DECK.slice(0, 2) })
   })
 
+  it('keeps page pictures for the phone only, for the current revision', async () => {
+    const { r, prep } = await setup()
+    await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'deck', name: 'Pitch deck.pdf', format: 'pdf', units: DECK })
+    const jpeg = `data:image/jpeg;base64,${Buffer.alloc(90_000, 7).toString('base64')}` // ~120 KB, over the plain limit
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/0', { revision: 1, image: jpeg })).status).toBe(204)
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/2', { revision: 1, image: jpeg })).status).toBe(204)
+    expect((await call(r, 'GET', '/talks/talk-1/sources/deck')).json).toMatchObject({ pages: [0, 2] })
+    expect((await call(r, 'GET', '/talks/talk-1/sources/deck/pages/2')).json).toEqual({ image: jpeg })
+    expect(((await call(r, 'GET', '/talks/talk-1/sources')).json as unknown as Array<{ cover: string }>)[0].cover).toBe(jpeg)
+    // Refused: a stale revision, a page that doesn't exist, something that isn't a picture.
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/0', { revision: 2, image: jpeg })).status).toBe(409)
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/9', { revision: 1, image: jpeg })).status).toBe(400)
+    expect((await call(r, 'PUT', '/talks/talk-1/sources/deck/pages/1', { revision: 1, image: 'data:text/html;base64,PGI+' })).status).toBe(400)
+    // A new revision starts without pictures; the old ones go once it gets its own.
+    await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'deck', format: 'pdf', units: DECK })
+    expect((await call(r, 'GET', '/talks/talk-1/sources/deck')).json).toMatchObject({ revision: 2, pages: [] })
+    expect((await call(r, 'GET', '/talks/talk-1/sources/deck/pages/0')).status).toBe(404)
+    // Never sent to the assistant.
+    expect(JSON.stringify(prep.of('source_upsert'))).not.toContain('data:image')
+  })
+
   it('takes a whole deck (well over the 16 KB request limit) and refuses bad material', async () => {
     const { r } = await setup()
     const units = Array.from({ length: 60 }, (_, i) => ({ ref: `slide ${i + 1}`, kind: 'slide', text: 'x'.repeat(1500), readable: true }))

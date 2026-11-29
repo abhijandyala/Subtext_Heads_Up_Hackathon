@@ -545,6 +545,13 @@ function injectStyles() {
     .ring-track { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 3; }
     .ring-fill { fill: none; stroke: var(--hud); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(77,255,136,0.6)); transition: stroke-dasharray .6s ease; }
     .ring span { font: 600 10.5px var(--mono); color: var(--text); }
+    /* What the speaker uploaded, as it looks: a PDF's pages drawn at upload. The assistant's text folds below. */
+    .ph-page { display: block; width: 100%; height: auto; border-radius: 12px; background: #fff; border: 1px solid var(--line); box-shadow: 0 10px 30px -18px rgba(0,0,0,0.8); }
+    .ph-page.loading { background: var(--surface-2); }
+    .ph-page.loading.slide { aspect-ratio: 16 / 9; }
+    .ph-page.loading.page { aspect-ratio: 1 / 1.414; }
+    .ph-ai-text summary { color: var(--muted); font-size: 13px; cursor: pointer; }
+    .ph-ai-text .ph-unit-text { margin: 8px 0 0; }
     /* Button groups: equal widths and heights, on a grid, so nothing wraps to an odd offset. One button fills
        the row; two or more share it evenly; .stack puts them one per row. */
     .ph-btns { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }

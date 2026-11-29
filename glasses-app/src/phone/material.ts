@@ -63,6 +63,29 @@ export async function materialTab(body: HTMLElement, c: MaterialContext, flash: 
   )
 }
 
+/** A page's picture, fetched a few at a time so a long deck doesn't flood the laptop. */
+const pictureQueue: Array<() => Promise<void>> = []
+let picturesLoading = 0
+function pagePicture(c: MaterialContext, s: SourceDetail, idx: number, u: SourceUnit) {
+  const img = h('img', { class: `ph-page ${u.kind === 'slide' ? 'slide' : 'page'} loading`, alt: `${u.ref} as uploaded`, decoding: 'async' })
+  const next = () => {
+    const job = pictureQueue.shift()
+    if (!job) return
+    picturesLoading++
+    void job().finally(() => (picturesLoading--, next()))
+  }
+  pictureQueue.push(async () => {
+    try {
+      img.src = await c.api.pageImage(c.talkId, s.source_id, idx)
+      img.classList.remove('loading')
+    } catch {
+      img.remove() // no picture: the text below still shows what was read
+    }
+  })
+  if (picturesLoading < 3) next()
+  return img
+}
+
 function sourceCard(c: MaterialContext, s: SourceSummary) {
   return h(
     'li',
@@ -70,9 +93,10 @@ function sourceCard(c: MaterialContext, s: SourceSummary) {
     h(
       'a',
       { class: 'ph-card ph-link', href: `${talkPath(c)}/source/${encodeURIComponent(s.source_id)}` },
+      s.cover && h('img', { class: 'ph-page slide ph-cover', src: s.cover, alt: `${s.name}: first page` }),
       h('div', { class: 'ph-row' }, h('strong', null, s.name), h('span', { class: 'ph-muted' }, `${s.format.toUpperCase()} · ${s.units} part${s.units === 1 ? '' : 's'}${s.revision > 1 ? ` · version ${s.revision}` : ''}`)),
       s.unreadable > 0 && h('span', { class: 'ph-pill warn' }, `${s.unreadable} can’t be read`),
-      s.preview ? h('p', { class: 'ph-preview' }, s.preview) : h('p', { class: 'ph-muted' }, 'No readable text.'),
+      s.cover ? null : s.preview ? h('p', { class: 'ph-preview' }, s.preview) : h('p', { class: 'ph-muted' }, 'No readable text.'),
     ),
   )
 }
@@ -116,11 +140,21 @@ async function saveOffice(c: MaterialContext, format: 'pptx' | 'docx', data: Arr
 async function savePdf(c: MaterialContext, data: ArrayBuffer, name: string, replaceId: string | null, status: HTMLElement) {
   status.textContent = 'Opening the PDF…'
   try {
-    const { readPdf } = await import('./pdf-browser')
+    const { readPdf, drawPages } = await import('./pdf-browser')
+    const copy = data.slice(0) // reading hands the bytes to pdf.js's worker; drawing needs its own copy
     const units = await readPdf(data, (n, total) => (status.textContent = `Reading ${n} of ${total}…`))
     if (!units.length) return void (status.textContent = 'That PDF has no pages.')
     status.textContent = 'Saving…'
     const saved = await c.api.putSource(c.talkId, { ...(replaceId ? { source_id: replaceId } : {}), name, format: 'pdf', units })
+    // Pictures of the pages, so the speaker can see it's the deck they meant. Optional: the text is saved.
+    try {
+      await drawPages(copy, async (idx, image, total) => {
+        status.textContent = `Drawing page ${idx + 1} of ${total}…`
+        await c.api.putPage(c.talkId, saved.source_id, idx, saved.revision, image)
+      })
+    } catch (err) {
+      console.warn('[material] page pictures skipped:', err)
+    }
     c.go(`${talkPath(c)}/source/${encodeURIComponent(saved.source_id)}?read=${encodeURIComponent(summary(units))}`)
   } catch (err) {
     status.textContent = err instanceof ExtractError || err instanceof ApiError ? err.message : 'That PDF couldn’t be read.'
@@ -265,13 +299,22 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
     h(
       'ol',
       { class: 'ph-list ph-units' },
-      s.units.map(u => {
+      s.units.map((u, i) => {
         const st = unitStatus(u as Unit)
+        // A PDF's page as it looks (drawn on the phone at upload); the text the assistant uses folds under it.
+        const pic = s.pages?.includes(i) ? pagePicture(c, s, i, u) : null
         return h(
           'li',
-          { class: `ph-card ph-unit ${st}`, 'data-ref': u.ref },
+          { class: `ph-card ph-unit ${st}${pic ? ' has-pic' : ''}`, 'data-ref': u.ref },
           h('div', { class: 'ph-row' }, h('strong', null, u.ref), st === 'image_only' ? h('span', { class: 'ph-pill warn' }, 'image only · can’t read') : st === 'empty' ? h('span', { class: 'ph-pill' }, 'empty') : u.kind === 'speaker_notes' ? h('span', { class: 'ph-pill' }, 'your notes') : null),
-          st === 'text' ? h('p', { class: 'ph-unit-text' }, u.text) : st === 'image_only' ? typeIn(c, s, u, status) : null,
+          pic,
+          st === 'text'
+            ? pic
+              ? h('details', { class: 'ph-ai-text' }, h('summary', null, 'What the AI reads'), h('p', { class: 'ph-unit-text' }, u.text))
+              : h('p', { class: 'ph-unit-text' }, u.text)
+            : st === 'image_only'
+              ? typeIn(c, s, u, status)
+              : null,
         )
       }),
     ),

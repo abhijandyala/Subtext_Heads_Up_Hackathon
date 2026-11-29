@@ -18,6 +18,8 @@ export const APP_TOKEN_TTL_MS = 12 * 60 * 60 * 1000
 const MAX_BODY = 16 * 1024
 /** A deck's text (P2) or a full review is much bigger than a request. */
 const MAX_BIG_BODY = 4 * 1024 * 1024
+/** One page picture as a data: URL (a phone-sized JPEG is ~100–300 KB). */
+const MAX_PAGE_IMAGE = 1_500_000
 const MAX_UNITS = 1000
 const MAX_UNIT_TEXT = 20_000
 
@@ -120,7 +122,7 @@ export function phoneApi(opts: ApiOptions) {
           200,
           store.listSources(m[1]).map(s => {
             const units = store.units(s.source_id, s.revision)
-            return { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: units.length, unreadable: units.filter(u => !u.readable).length, preview: units.find(u => u.readable && u.text.trim())?.text.slice(0, 240) ?? '' }
+            return { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: units.length, unreadable: units.filter(u => !u.readable).length, preview: units.find(u => u.readable && u.text.trim())?.text.slice(0, 240) ?? '', cover: store.pageImage(s.source_id, s.revision, 0) ?? null }
           }),
         ]
       },
@@ -155,7 +157,32 @@ export function phoneApi(opts: ApiOptions) {
       /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})$/,
       m => {
         const s = sourceOr404(m[1], m[2])
-        return [200, { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: store.units(s.source_id, s.revision) }]
+        return [200, { ...s, created_at: iso(s.created_at), updated_at: iso(s.updated_at), units: store.units(s.source_id, s.revision), pages: store.pagesWithImages(s.source_id, s.revision) }]
+      },
+    ],
+    // A page as a picture (P1): the phone draws a PDF's pages when it reads them, so the speaker sees what they
+    // uploaded. Stored for the phone only; the assistant gets text.
+    [
+      'PUT',
+      /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})\/pages\/(\d{1,4})$/,
+      (m, b) => {
+        const s = sourceOr404(m[1], m[2])
+        const idx = Number(m[3])
+        if (b.revision !== s.revision) throw new HttpFail(409, `revision ${String(b.revision)} isn’t the current one (${s.revision})`)
+        if (idx >= store.units(s.source_id, s.revision).length) throw new HttpFail(400, 'no such page')
+        if (typeof b.image !== 'string' || b.image.length > MAX_PAGE_IMAGE || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(b.image)) throw new HttpFail(400, `image must be a JPEG, PNG or WebP data URL up to ${MAX_PAGE_IMAGE} characters`)
+        store.putPage(s.source_id, s.revision, idx, b.image)
+        return [204, null]
+      },
+    ],
+    [
+      'GET',
+      /^\/talks\/([\w.:-]{1,64})\/sources\/([\w.:-]{1,64})\/pages\/(\d{1,4})$/,
+      m => {
+        const s = sourceOr404(m[1], m[2])
+        const image = store.pageImage(s.source_id, s.revision, Number(m[3]))
+        if (!image) throw new HttpFail(404, 'no picture for this page')
+        return [200, { image }]
       },
     ],
     [
@@ -478,7 +505,7 @@ export function phoneApi(opts: ApiOptions) {
       if (!bearerOk(req.headers.authorization, opts.ownerToken)) throw new HttpFail(401, 'missing or bad owner token')
       const route = matching.find(([method]) => method === req.method)
       if (!route) throw new HttpFail(405, 'method not allowed')
-      const big = /\/sources$|\/review$|^\/probe$|\/voice$/.test(path)
+      const big = /\/sources$|\/review$|^\/probe$|\/voice$|\/pages\/\d+$/.test(path)
       const body = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' ? await readBody(req, big ? MAX_BIG_BODY : MAX_BODY) : {}
       const [status, out] = await route[2](path.match(route[1])!, body)
       send(status, out)
