@@ -2,7 +2,7 @@
 // Pure function: same inputs, same IDs, so a rebuild after a correction keeps
 // every cue and conflict ID stable.
 import type { CorrectionConfirmed, SourceRef, SourceUpsert, TalkUpsert } from '../contract'
-import { extractQuantities, formatQuantity, jaccard, keywords, kindsComparable, overlap, quantitiesEquivalent, slug, type Quantity } from '../text/normalize'
+import { extractQuantities, formatQuantity, jaccard, keywords, kindsComparable, oneLine, overlap, quantitiesEquivalent, slug, type Quantity } from '../text/normalize'
 import type { Conflict, Detail, Point, Prepared, RawDetail, RawPoint, Section } from './model'
 
 export interface AssembleInput {
@@ -271,7 +271,7 @@ function buildSections(ordered: SourceUpsert[], tagged: Tagged[], talk: TalkUpse
   const formatOf = new Map(ordered.map(s => [s.source_id, s.format]))
 
   const newSection = (key: string, title: string): Section => {
-    const s: Section = { section_id: `sec-${slug(key)}`, title, est_duration_s: 0, order: sections.length, points: [], keywords: [] }
+    const s: Section = { section_id: `sec-${slug(key)}`, title: oneLine(title), est_duration_s: 0, order: sections.length, points: [], keywords: [] }
     sections.push(s)
     byKey.set(key, s)
     return s
@@ -279,8 +279,8 @@ function buildSections(ordered: SourceUpsert[], tagged: Tagged[], talk: TalkUpse
   const toPoint = (t: Tagged, section: Section): Point => ({
     point_id: t.point_id,
     section_id: section.section_id,
-    label: t.raw.label,
-    summary: t.raw.summary,
+    label: oneLine(t.raw.label),
+    summary: oneLine(t.raw.summary),
     details: t.details,
     keywords: t.raw.keywords,
     sources: [{ source_id: t.raw.source_id, revision: t.raw.revision, ref: t.raw.unit_ref, excerpt: t.raw.excerpt.slice(0, 200) }],

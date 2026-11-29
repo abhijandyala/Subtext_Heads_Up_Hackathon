@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { TalkStore, toConflicts, toPrepResult, type PrepMessage } from '../src/prep/talk-store'
-import { allPoints, usableDetails } from '../src/prep/model'
+import { allPoints, usableDetails, type RawPoint } from '../src/prep/model'
+import { assemble } from '../src/prep/assemble'
 import { validateMessage } from '../src/contract'
 
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/demo-talk.json', import.meta.url), 'utf8')) as { messages: PrepMessage[] }
@@ -22,6 +23,15 @@ describe('prep', () => {
     expect(p.unreadable).toEqual([{ source_id: 'deck', revision: 1, ref: 'slide 4' }])
     expect(p.sections.find(s => s.title === 'The ask')!.presenter_id).toBe('p-adhvik')
     expect(p.sections.find(s => s.title === 'Customer proof')!.presenter_id).toBe('p-abhi')
+  })
+
+  it('deck titles with line breaks come out on one line', () => {
+    // As the AI reads a styled deck: the heading keeps the slide's line break.
+    const deck = fixture.messages.find(m => m.type === 'source_upsert' && m.source_id === 'deck') as Extract<PrepMessage, { type: 'source_upsert' }>
+    const raw: RawPoint = { source_id: 'deck', revision: 1, unit_ref: 'slide 1', unit_kind: 'slide', section_title: 'WHEN YOU LOSE\nYOUR PLACE', label: 'Skipped\npoint', summary: 'Subtext checks the outline\n for a skipped point.', excerpt: '', details: [], keywords: ['skipped', 'point'], priority: 2 }
+    const p = assemble({ talk_id: 'talk-demo', sources: [deck], raw: new Map([['deck', [raw]]]), corrections: [], version: 1 })
+    expect(p.sections[0].title).toBe('WHEN YOU LOSE YOUR PLACE')
+    expect(allPoints(p)[0]).toMatchObject({ label: 'Skipped point', summary: 'Subtext checks the outline for a skipped point.' })
   })
 
   it('flags 13 vs 30 paying customers and nothing else', () => {

@@ -27,6 +27,7 @@ import {
   isQuestion,
   isUnfinished,
   keywords,
+  oneLine,
   overlap,
   quantitiesContradict,
   quantitiesEquivalent,
@@ -909,7 +910,7 @@ export class LiveSession {
         }
         return
       }
-      if (cur.text !== want.text || JSON.stringify(cur.sources) !== JSON.stringify(want.sources)) this.update(cur, want)
+      if (cur.text !== oneLine(want.text) || JSON.stringify(cur.sources) !== JSON.stringify(want.sources)) this.update(cur, want)
       return
     }
     // A cue on the lens stays through unrelated speech; swap only at a pause.
@@ -927,7 +928,7 @@ export class LiveSession {
       return
     }
     if (cur && cur.key === want.key) {
-      if (cur.text !== want.text) this.update(cur, want)
+      if (cur.text !== oneLine(want.text)) this.update(cur, want)
       return
     }
     if (cur) this.clear(cur, 'superseded')
@@ -1000,7 +1001,7 @@ export class LiveSession {
   // -------------------------------------------------------------------------
 
   private show(want: Desired, slot: 'main' | 'status', pause_id?: string) {
-    const cue: CueRecord = { ...want, cue_id: `c-${++this.cueN}`, turn_id: this.turn, slot, created_ms: this.audioMs }
+    const cue: CueRecord = { ...want, label: oneLine(want.label), text: oneLine(want.text), cue_id: `c-${++this.cueN}`, turn_id: this.turn, slot, created_ms: this.audioMs }
     this.cues.push(cue)
     if (slot === 'main') this.main = cue
     else this.status = cue
@@ -1023,8 +1024,8 @@ export class LiveSession {
   }
 
   private update(cue: CueRecord, want: Pick<Desired, 'label' | 'text' | 'sources'>) {
-    cue.label = want.label
-    cue.text = want.text
+    cue.label = oneLine(want.label)
+    cue.text = oneLine(want.text)
     cue.sources = want.sources
     this.emit({
       v: CONTRACT_VERSION,

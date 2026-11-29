@@ -3,6 +3,7 @@
 import type { ReviewItem, SessionReview } from '../contract'
 import { CONTRACT_VERSION } from '../contract'
 import { msgId } from '../ids'
+import { oneLine } from '../text/normalize'
 import { usableDetails, type Prepared } from '../prep/model'
 import type { LiveSession } from '../live/session'
 
@@ -68,7 +69,7 @@ export function buildReview(s: LiveSession, p: Prepared): SessionReview {
   for (const sec of p.sections)
     for (const pt of sec.points) {
       if (!s.pointHits.has(pt.point_id)) {
-        missed.push({ text: `${sec.title} · ${pt.label}`, utterance_ids: [], sources: pt.sources.slice(0, 1) })
+        missed.push({ text: `${oneLine(sec.title)} · ${oneLine(pt.label)}`, utterance_ids: [], sources: pt.sources.slice(0, 1) })
         continue
       }
       for (const d of usableDetails(pt)) {
@@ -81,7 +82,7 @@ export function buildReview(s: LiveSession, p: Prepared): SessionReview {
     const t = s.sectionTimes.get(sec.section_id)
     return {
       section_id: sec.section_id,
-      title: sec.title,
+      title: oneLine(sec.title),
       ...(p.time_limit_s ? { planned_s: sec.est_duration_s } : {}),
       actual_s: t ? Math.round((t.last_ms - t.first_ms) / 100) / 10 : 0,
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractQuantities, formatQuantity, quantitiesEquivalent, quantitiesContradict, wordsToDigits, isUnfinished, keywords } from '../src/text/normalize'
+import { extractQuantities, formatQuantity, quantitiesEquivalent, quantitiesContradict, wordsToDigits, isUnfinished, keywords, oneLine } from '../src/text/normalize'
 
 const q = (s: string) => extractQuantities(s)[0]
 
@@ -62,3 +62,10 @@ describe('references are not amounts', () => {
   })
 })
 
+
+describe('one line', () => {
+  it('turns line breaks and runs of spaces into one space', () => {
+    expect(oneLine('WHEN YOU LOSE\nYOUR PLACE · skipped point')).toBe('WHEN YOU LOSE YOUR PLACE · skipped point')
+    expect(oneLine('  A\r\n\tB  ')).toBe('A B')
+  })
+})

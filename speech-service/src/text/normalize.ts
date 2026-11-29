@@ -372,5 +372,9 @@ export function titleCase(word: string): string {
   return word ? word[0].toUpperCase() + word.slice(1) : word
 }
 
+/** One line: deck titles often carry line breaks ("WHEN YOU LOSE\nYOUR PLACE"), and the lens shows them as
+ *  breaks, wasting a line. Any run of whitespace becomes one space. */
+export const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
+
 export const slug = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x'
