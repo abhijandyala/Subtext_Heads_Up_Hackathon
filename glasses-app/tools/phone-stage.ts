@@ -87,9 +87,9 @@ let code = 1
 
 try {
   await check('Talks', 'the talk list, the phone set up from the link', route('#/'), s => s.text.includes('Your talks') && s.text.includes('Speaking cues · pitch'), 6000, 'talks')
-  await check('Open the talk', 'its Material tab', tap('Speaking cues · pitch'), s => /#\/talk\/talk-demo/.test(s.hash) && /Add material/i.test(s.text), 4000)
-  await check('Tap “sample deck”', 'the PDF read by pdf.js inside the WebView: 7 slides, one image only, one empty', tap('sample deck'), s => s.text.includes('7 slides: 5 with text, 1 image only, 1 empty'), 15000, 'sample-deck')
-  await check('Back, then “sample script”', 'the script saved as paragraphs', async () => (await tap('‹ Material')(), await sleep(1200), await tap('sample script')()), s => /\/source\//.test(s.hash) && s.text.includes('Saved.') && s.text.includes('para 1') && /your notes/i.test(s.text), 8000)
+  await check('Open the talk', 'its Material tab', tap('Speaking cues · pitch'), s => /#\/talk\/talk-demo/.test(s.hash) && /Upload a file/i.test(s.text), 4000)
+  await check('Sample deck', 'the PDF read by pdf.js inside the WebView: 7 slides, one image only, one empty', route('#/talk/talk-demo/add/sample-deck'), s => s.text.includes('7 slides: 5 with text, 1 image only, 1 empty'), 15000, 'sample-deck')
+  await check('Back, then the sample script', 'the script saved as paragraphs', async () => (await tap('‹ Material')(), await sleep(1200), await route('#/talk/talk-demo/add/sample-script')()), s => /\/source\//.test(s.hash) && s.text.includes('Saved.') && s.text.includes('para 1') && /your notes/i.test(s.text), 8000)
   await check('“What AI knows”', 'the outline from the (simulated) assistant', async () => (await tap('‹ Material')(), await sleep(1200), await tap('AI knows')()), s => /\d+ points? in \d+ sections?/.test(s.text), 15000, 'outline')
   await check('“Conflicts”', 'the 13 vs 30 conflict, unresolved', tap('Conflicts'), s => /unresolved/i.test(s.text) && s.text.includes('Use 30'), 6000, 'conflict')
   await check('Tap “Use 30”', 'a read-back before anything is saved', tap('Use 30'), s => /Use 30\b.*in this talk\?/s.test(s.text) && s.text.includes('Confirm'), 4000)

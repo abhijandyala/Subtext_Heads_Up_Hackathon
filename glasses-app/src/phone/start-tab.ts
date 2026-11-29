@@ -14,12 +14,12 @@ export function startTab(body: HTMLElement, c: PrepContext, rehearse: boolean) {
   if (c.talk.talk_id !== g.talkId) {
     const use = h('button', { class: 'ph-orb', onclick: () => void ((msg.textContent = g.useHere?.(c.talk) ?? ''), msg.textContent || c.refresh()) }, icon('Glasses', 28), h('span', null, 'Use this talk'))
     if (!g.useHere) use.disabled = true
-    body.replaceChildren(h('div', { class: 'ph-start' }, use, h('p', { class: 'ph-start-meta' }, rehearse ? 'Another talk is picked here. Switch to this one first.' : 'The glasses run another talk. Switch them to this one first.'), msg))
+    body.replaceChildren(h('div', { class: 'ph-go' }, use, h('p', { class: 'ph-start-meta' }, rehearse ? 'Another talk is picked here. Switch to this one first.' : 'The glasses run another talk. Switch them to this one first.'), msg))
     return
   }
 
   if (g.running()) {
-    body.replaceChildren(h('div', { class: 'ph-start' }, h('a', { class: 'ph-orb live', href: '#/live' }, h('span', { class: 'ph-orb-dot' }), h('span', null, 'Live')), h('p', { class: 'ph-start-meta' }, 'This talk is running. Open Live to see the cues and End it.')))
+    body.replaceChildren(h('div', { class: 'ph-go' }, h('a', { class: 'ph-orb live', href: '#/live' }, h('span', { class: 'ph-orb-dot' }), h('span', null, 'Live')), h('p', { class: 'ph-start-meta' }, 'This talk is running. Open Live to see the cues and End it.')))
     return
   }
 
@@ -45,7 +45,7 @@ export function startTab(body: HTMLElement, c: PrepContext, rehearse: boolean) {
   body.replaceChildren(
     h(
       'div',
-      { class: 'ph-start' },
+      { class: 'ph-go' },
       h('p', { class: 'ph-start-mode' }, icon(rehearse ? 'Mic' : 'Glasses', 16), rehearse ? 'Rehearse on this device. Cues show on screen.' : 'On the glasses'),
       start,
       h('p', { class: 'ph-start-meta' }, [points ? plural(points, 'point') : 'No points yet', limit ? `${Math.round(limit / 60)} min` : 'no time limit', plural(c.talk.presenters.length, 'presenter')].join(' · ')),

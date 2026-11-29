@@ -166,7 +166,7 @@ function actions(c: ReviewContext, sessionId: string, rv: SessionReview | null, 
     }
   })
   const notion = rv ? notionButton(c.api, `/sessions/${encodeURIComponent(sessionId)}/notion`, 'Save debrief to Notion', msg) : null
-  return h('section', { class: 'ph-card' }, h('div', { class: 'ph-row ph-start' }, copy, share, notion, del), manual, msg)
+  return h('section', { class: 'ph-card' }, h('div', { class: 'ph-btns' }, copy, share), notion && h('div', { class: 'ph-btns' }, notion), manual, msg, h('div', { class: 'ph-btns ph-danger-zone' }, del))
 }
 
 /** P12: a "Save to Notion" button that shows only when the laptop has Notion set up. Never automatic. */

@@ -4,7 +4,7 @@
 // (a dev hook presses the button or link by its label), except creating the talk, which needs typing:
 // that one is the phone API's PUT, the same call the New talk form makes.
 //   1. a talk: Abhi wears the glasses, Adhvik presents too, 2 minutes
-//   2. Material: tap "sample deck", then "sample script" (the phone reads them, as a user's would)
+//   2. Material: the sample deck, then the sample script (read in the phone, as an upload would be)
 //   3. the real assistant builds the outline (OpenAI); the home screen's steps; What AI knows
 //   4. Conflicts: tap "Use 30", then "Confirm"
 //   5. a teammate joins through Telegram (the fake Telegram, a scripted teammate)
@@ -98,9 +98,9 @@ try {
 
   // 2. Material, by taps.
   await phoneStep(s, 'Home: the new talk and its steps', route('#/'), x => x.text.includes('Pitch to the judges') && x.text.includes('Add your slides and script'), 8000, 'home-new-talk')
-  await phoneStep(s, 'Open the talk → Material', tap('Pitch to the judges'), x => x.hash.includes(`/talk/${TALK}`) && /Add material/i.test(x.text), 6000, 'material-empty')
-  await phoneStep(s, 'Tap “sample deck”: read in the phone', tap('sample deck'), x => x.text.includes('7 slides'), 20000, 'sample-deck')
-  await phoneStep(s, '“‹ Material”, then “sample script”', async () => (s.dev('tap:‹ Material'), await sleep(1500), s.dev('tap:sample script')), x => x.text.includes('Saved.') && x.text.includes('para 1'), 10000, 'sample-script')
+  await phoneStep(s, 'Open the talk → Material', tap('Pitch to the judges'), x => x.hash.includes(`/talk/${TALK}`) && /Upload a file/i.test(x.text), 6000, 'material-empty')
+  await phoneStep(s, 'Sample deck: read in the phone', route(`#/talk/${TALK}/add/sample-deck`), x => x.text.includes('7 slides'), 20000, 'sample-deck')
+  await phoneStep(s, '“‹ Material”, then “sample script”', async () => (s.dev('tap:‹ Material'), await sleep(1500), s.dev(`route:#/talk/${TALK}/add/sample-script`)), x => x.text.includes('Saved.') && x.text.includes('para 1'), 10000, 'sample-script')
 
   // 3. The real outline.
   log('waiting for the real outline (OpenAI)…')

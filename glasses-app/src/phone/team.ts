@@ -51,7 +51,7 @@ function planCard(c: PrepContext): HTMLElement {
           onchange: () => draw(), // the section pickers show the new name
         }),
         h('label', { class: 'ph-inline' }, h('input', { type: 'radio', name: 'wearer', checked: p.presenter_id === wearer, onchange: () => ((wearer = p.presenter_id), touch(), draw()) }), 'wears glasses'),
-        p.isNew && h('button', { class: 'ph-linkish', onclick: () => (people.splice(i, 1), touch(), draw()) }, 'Remove'),
+        p.isNew && h('button', { class: 'ph-small', onclick: () => (people.splice(i, 1), touch(), draw()) }, 'Remove'),
       ),
     )
     const sectionRows = sections.map(s =>
@@ -102,7 +102,7 @@ function planCard(c: PrepContext): HTMLElement {
       box,
       h('h2', null, 'Who presents'),
       ...rows,
-      h('div', { class: 'ph-row ph-start' }, h('button', { onclick: () => (people.push({ presenter_id: newPresenterId(), name: '', wears_glasses: false, isNew: true }), touch(), draw()) }, '+ Add a presenter')),
+      h('div', { class: 'ph-btns' }, h('button', { onclick: () => (people.push({ presenter_id: newPresenterId(), name: '', wears_glasses: false, isNew: true }), touch(), draw()) }, '+ Add a presenter')),
       h('h2', null, 'Time limit'),
       h(
         'div',
@@ -115,7 +115,7 @@ function planCard(c: PrepContext): HTMLElement {
       sections.length
         ? [ ...sectionRows, limitOn && sum]
         : h('p', { class: 'ph-muted ph-flat' }, 'Sections appear once the outline is ready.'),
-      h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => void save() }, 'Save team and timing')),
+      h('div', { class: 'ph-btns' }, h('button', { class: 'primary', onclick: () => void save() }, 'Save team and timing')),
       msg,
     )
   }
@@ -219,7 +219,7 @@ async function teammatesCard(c: PrepContext): Promise<HTMLElement> {
             { class: 'ph-grid' },
             h('label', null, 'Their notes go to', recipient),
             name,
-            h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: async () => {
+            h('div', { class: 'ph-btns' }, h('button', { class: 'primary', onclick: async () => {
               try {
                 invite = await c.api.call('POST', `${path}/invites`, { recipient: recipient.value, ...(name.value.trim() ? { name: name.value.trim() } : {}) })
                 msg.textContent = ''
@@ -269,7 +269,7 @@ async function speakerTelegram(c: PrepContext): Promise<HTMLElement> {
         box,
         h('div', { class: 'ph-row' }, h('h2', null, 'Conflicts in Telegram'), h('span', { class: 'ph-pill ok' }, 'Linked')),
         h('p', { class: 'ph-muted' }, `${linked.name}’s Telegram gets a card for each conflict.`),
-        h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => {
+        h('div', { class: 'ph-btns' }, h('button', { onclick: async () => {
           try {
             await c.api.call('DELETE', `${path}/speaker`)
             await draw()
@@ -284,7 +284,7 @@ async function speakerTelegram(c: PrepContext): Promise<HTMLElement> {
       box,
       h('h2', null, 'Get conflicts in Telegram'),
       h('p', { class: 'ph-muted ph-flat' }, `Settle conflicts from your own Telegram${c.prep.unresolved ? ` (${c.prep.unresolved} open)` : ''}.`),
-      h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => {
+      h('div', { class: 'ph-btns' }, h('button', { onclick: async () => {
         try {
           const inv = await c.api.call<{ url: string; expires_at: string }>('POST', `${path}/speaker-invite`)
           render(
@@ -292,7 +292,7 @@ async function speakerTelegram(c: PrepContext): Promise<HTMLElement> {
             h('h2', null, 'Open this with your Telegram'),
             h('a', { href: inv.url, target: '_blank', rel: 'noopener', class: 'ph-source' }, inv.url),
             h('p', { class: 'ph-muted ph-flat' }, 'Single use, 15 minutes. Press Link in the chat.'),
-            h('div', { class: 'ph-row ph-start' }, h('button', { onclick: async () => (msg.textContent = (await copyText(inv.url)) ? 'Copied.' : 'Couldn’t copy: press and hold the link instead.') }, 'Copy link'), h('button', { onclick: () => void draw() }, 'Done')),
+            h('div', { class: 'ph-btns' }, h('button', { onclick: async () => (msg.textContent = (await copyText(inv.url)) ? 'Copied.' : 'Couldn’t copy: press and hold the link instead.') }, 'Copy link'), h('button', { onclick: () => void draw() }, 'Done')),
             msg,
           )
         } catch (err) {

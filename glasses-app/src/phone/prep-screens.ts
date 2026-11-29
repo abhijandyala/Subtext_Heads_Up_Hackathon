@@ -71,7 +71,7 @@ function readBack(question: string, detail: string | null, onConfirm: () => Prom
       msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t save that.'
     }
   })
-  return h('div', { class: 'ph-readback ph-editing' }, h('strong', null, question), detail && h('p', { class: 'ph-muted' }, detail), h('div', { class: 'ph-row ph-start' }, confirm, h('button', { onclick: onCancel }, 'Cancel')), msg)
+  return h('div', { class: 'ph-readback ph-editing' }, h('strong', null, question), detail && h('p', { class: 'ph-muted' }, detail), h('div', { class: 'ph-btns' }, confirm, h('button', { onclick: onCancel }, 'Cancel')), msg)
 }
 
 // ── P4: What the AI knows ─────────────────────────────────────────────────────
@@ -89,9 +89,9 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
     const draw = (mode: 'view' | 'fix' | 'drop' | 'fixing', value = '') => {
       const actions = h(
         'div',
-        { class: 'ph-row ph-start ph-actions' },
-        h('button', { class: 'ph-linkish', onclick: () => draw('fix') }, 'Fix'),
-        h('button', { class: 'ph-linkish', onclick: () => draw('drop') }, 'Don’t use'),
+        { class: 'ph-btns small' },
+        h('button', { class: 'ph-small', onclick: () => draw('fix') }, 'Fix'),
+        h('button', { class: 'ph-small', onclick: () => draw('drop') }, 'Don’t use'),
       )
       const save = async (resolution: 'custom_value' | 'exclude', v?: string) => {
         try {
@@ -112,7 +112,7 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
           'div',
           { class: 'ph-editing ph-grid' },
           h('label', null, 'What should it say?', input),
-          h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => input.value.trim() && input.value.trim() !== pt.summary && draw('fixing', input.value.trim()) }, 'Check'), h('button', { onclick: () => draw('view') }, 'Cancel')),
+          h('div', { class: 'ph-btns' }, h('button', { class: 'primary', onclick: () => input.value.trim() && input.value.trim() !== pt.summary && draw('fixing', input.value.trim()) }, 'Check'), h('button', { onclick: () => draw('view') }, 'Cancel')),
         )
       } else if (mode === 'fixing') {
         editor = readBack(`Use ${quote(value)} instead of ${quote(pt.summary)}?`, 'It replaces this point for this talk only. Your source files don’t change.', () => save('custom_value', value), () => draw('view'))
@@ -245,15 +245,20 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
             h(
               'div',
               { class: 'ph-option' },
-              h('div', { class: 'ph-row' }, h('span', { class: 'ph-value' }, o.value), h('button', { onclick: () => draw({ confirm: { body: { resolution: 'use_option', option_index: i }, question: `Use ${o.value} for “${k.subject.toLowerCase()}” in this talk?`, detail: `From ${nameOf(o.source.source_id)} · ${o.source.ref}. The other value won’t be used.` } }) }, `Use ${o.value}`)),
+              h('span', { class: 'ph-value' }, o.value),
               h('a', { class: 'ph-source', href: sourceLink(c, o.source) }, `${nameOf(o.source.source_id)} · ${o.source.ref}`, o.source.excerpt && h('span', { class: 'ph-muted' }, ` ${quote(o.source.excerpt)}`)),
+              h('div', { class: 'ph-btns' }, h('button', { onclick: () => draw({ confirm: { body: { resolution: 'use_option', option_index: i }, question: `Use ${o.value} for “${k.subject.toLowerCase()}” in this talk?`, detail: `From ${nameOf(o.source.source_id)} · ${o.source.ref}. The other value won’t be used.` } }) }, `Use ${o.value}`)),
             ),
           ),
           h(
             'div',
-            { class: 'ph-row ph-start' },
+            { class: 'ph-btns' },
             h('button', { onclick: () => draw('other') }, 'Other value…'),
             h('button', { onclick: () => void sayIt() }, icon('Mic'), 'Say it'),
+          ),
+          h(
+            'div',
+            { class: 'ph-btns stack' },
             h('button', { onclick: () => draw({ confirm: { body: { resolution: 'exclude' }, question: `Don’t use “${k.subject.toLowerCase()}” at all?`, detail: 'Neither value will be used for live prompts.' } }) }, 'Don’t use this fact'),
             k.decision && h('button', { onclick: () => draw('view') }, 'Cancel'),
           ),
@@ -270,7 +275,7 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
             statusChip(k.decision),
           ),
           h('p', { class: 'ph-muted' }, `Decided ${k.decision.via === 'telegram' ? 'in Telegram' : 'on the phone'} ${clockAgo(k.decision.at)} · ${k.decision.resolution === 'exclude' && k.decision.status === 'in_use' ? 'live prompts leave it out' : STATUS[k.decision.status][1]}`),
-          h('button', { class: 'ph-linkish', onclick: () => draw('choose') }, 'Change'),
+          h('div', { class: 'ph-btns small' }, h('button', { class: 'ph-small', onclick: () => draw('choose') }, 'Change')),
         )
       } else if (mode === 'view' || mode === 'choose') main = choose()
       else if (mode === 'other') {
@@ -281,7 +286,7 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
           h('label', null, `What’s right for “${k.subject.toLowerCase()}”?`, input),
           h(
             'div',
-            { class: 'ph-row ph-start' },
+            { class: 'ph-btns' },
             h('button', { class: 'primary', onclick: () => input.value.trim() && draw({ confirm: { body: { resolution: 'custom_value', value: input.value.trim() }, question: `Use ${input.value.trim()} for “${k.subject.toLowerCase()}” in this talk?`, detail: 'Your value. It takes priority over every source for this talk.' } }) }, 'Check'),
             h('button', { onclick: () => draw(k.decision ? 'view' : 'choose') }, 'Cancel'),
           ),
@@ -318,7 +323,7 @@ export function conflictsTab(body: HTMLElement, c: PrepContext, notices: Map<str
   render(
     body,
     h('ul', { class: 'ph-list' }, p.conflicts.map(card)),
-    h('div', { class: 'ph-row ph-start' }, notionButton(c.api, `/talks/${encodeURIComponent(c.talk.talk_id)}/notion/facts`, 'Save decided facts to Notion', notionMsg)),
+    h('div', { class: 'ph-btns' }, notionButton(c.api, `/talks/${encodeURIComponent(c.talk.talk_id)}/notion/facts`, 'Save decided facts to Notion', notionMsg)),
     notionMsg,
   )
 }

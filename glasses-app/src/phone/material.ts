@@ -43,27 +43,20 @@ export async function materialTab(body: HTMLElement, c: MaterialContext, flash: 
     h(
       'section',
       { class: 'ph-card' },
-      h('h2', null, 'Add material'),
-      h('div', { class: 'ph-row ph-start' }, h('button', { class: 'primary', onclick: () => pick.open() }, icon('Upload'), 'Upload a file'), h('button', { onclick: () => c.go(`${talkPath(c)}/paste`) }, icon('ClipboardPaste'), 'Paste text'), pick.input),
-      h('button', { class: 'ph-linkish', onclick: () => c.go(`${talkPath(c)}/paste/note`) }, icon('PenLine', 15), 'Add a note in my own words'),
+      h(
+        'div',
+        { class: 'ph-btns stack' },
+        h('button', { class: 'primary', onclick: () => pick.open() }, icon('Upload'), 'Upload a file'),
+        h('button', { onclick: () => c.go(`${talkPath(c)}/paste`) }, icon('ClipboardPaste'), 'Paste text'),
+        h('button', { onclick: () => c.go(`${talkPath(c)}/paste/note`) }, icon('PenLine'), 'Add a note in my own words'),
+        pick.input,
+      ),
       status,
       h(
         'details',
         null,
         h('summary', { class: 'ph-muted' }, 'What can I add?'),
         h('table', { class: 'ph-table' }, h('tbody', null, FORMATS.map(([what, how, ok]) => h('tr', null, h('td', null, what), h('td', { class: `ph-res ${ok === 'yes' ? 'yes' : ok === 'no' ? 'no' : 'unknown'}` }, ok === 'yes' ? 'yes' : ok), h('td', { class: 'ph-muted' }, how))))),
-      ),
-      h(
-        'p',
-        { class: 'ph-muted' },
-        'Try a sample: ',
-        h('a', { href: `${talkPath(c)}/add/sample-deck` }, 'sample deck'),
-        ' · ',
-        h('a', { href: `${talkPath(c)}/add/sample-script` }, 'sample script'),
-        ' · ',
-        h('a', { href: `${talkPath(c)}/add/sample-pptx` }, 'PowerPoint'),
-        ' · ',
-        h('a', { href: `${talkPath(c)}/add/sample-docx` }, 'Word'),
       ),
     ),
     sources.length ? h('ul', { class: 'ph-list' }, sources.map(s => sourceCard(c, s))) : h('p', { class: 'ph-muted' }, 'Nothing added yet.'),
@@ -161,7 +154,7 @@ export async function pasteScreen(main: HTMLElement, c: MaterialContext, mode: '
     count,
     h(
       'div',
-      { class: 'ph-row ph-start' },
+      { class: 'ph-btns' },
       h(
         'button',
         {
@@ -195,7 +188,7 @@ function typeIn(c: MaterialContext, s: SourceDetail, u: SourceUnit, status: HTML
     render(
       box,
       h('p', { class: 'ph-muted ph-flat' }, 'A picture: its words aren’t used.'),
-      h('button', { class: 'ph-linkish', onclick: open }, 'Type this page’s text'),
+      h('button', { class: 'ph-small', onclick: open }, icon('PenLine', 15), 'Type this page’s text'),
     )
   function open() {
     const text = h('textarea', { rows: 4, placeholder: 'What the page says, e.g. “Revenue doubled each quarter.”', 'aria-label': `Text of ${u.ref}` })
@@ -204,7 +197,7 @@ function typeIn(c: MaterialContext, s: SourceDetail, u: SourceUnit, status: HTML
       text,
       h(
         'div',
-        { class: 'ph-row ph-start' },
+        { class: 'ph-btns' },
         h('button', { class: 'primary', onclick: async () => {
           const value = text.value.trim()
           if (!value) return
@@ -238,20 +231,20 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
   const pick = filePicker(c, s, status)
   const name = h('input', { value: s.name, maxLength: 120, 'aria-label': 'Name' })
   let removeArmed = false
-  const remove = h('button', { class: 'danger' }, 'Remove')
+  const remove = h('button', { class: 'danger' }, 'Remove from this talk')
+  const removeMsg = h('p', { class: 'ph-warn-text', role: 'status' })
   remove.addEventListener('click', async () => {
     if (!removeArmed) {
       removeArmed = true
       remove.textContent = 'Tap again to remove'
-      status.className = 'ph-warn-text'
-      status.textContent = 'The assistant will stop using it, even facts it already took from it.'
+      removeMsg.textContent = 'The assistant will stop using it, even facts it already took from it.'
       return
     }
     try {
       await c.api.removeSource(c.talkId, s.source_id)
       c.go(`${talkPath(c)}/material?flash=${encodeURIComponent(`Removed “${s.name}”.`)}`)
     } catch (err) {
-      status.textContent = err instanceof ApiError ? err.message : 'Couldn’t remove it.'
+      removeMsg.textContent = err instanceof ApiError ? err.message : 'Couldn’t remove it.'
     }
   })
   const counts = summary(s.units as Unit[])
@@ -263,11 +256,10 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
     status,
     h(
       'div',
-      { class: 'ph-row ph-start' },
+      { class: 'ph-btns' },
       s.format === 'pdf' || s.format === 'pptx' || s.format === 'docx'
         ? h('button', { onclick: () => pick.open() }, `Replace with a new ${s.format === 'pdf' ? 'PDF' : s.format === 'pptx' ? 'PowerPoint' : 'Word file'}`)
         : h('button', { onclick: () => c.go(`${talkPath(c)}/paste/replace/${encodeURIComponent(s.source_id)}`) }, 'Edit as a new version'),
-      remove,
       pick.input,
     ),
     h(
@@ -283,6 +275,8 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
         )
       }),
     ),
+    // Removing is rare and can't be undone: at the bottom, away from the everyday actions.
+    h('div', { class: 'ph-btns ph-danger-zone' }, remove, removeMsg),
   )
   // `?at=slide 5` opens the source at that part (links from the outline, P4, and the review, P8),
   // and marks it, so the link visibly lands even when everything fits on one screen.

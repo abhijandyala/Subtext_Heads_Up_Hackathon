@@ -436,9 +436,9 @@ function injectStyles() {
     .ph-preview { margin: 0; font-size: 14px; color: #c3cac4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ph-main a.ph-back { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; font-size: 15px; justify-self: start; }
     .ph-tabs { display: flex; gap: 2px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px; scrollbar-width: none; }
-    .ph-main .ph-tabs a { flex: 1 0 auto; text-align: center; padding: 8px 9px; color: var(--muted); text-decoration: none; white-space: nowrap; font-size: 14px; font-weight: 500; border-radius: 999px; transition: background .2s, color .2s; }
+    .ph-main .ph-tabs a { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; padding: 8px 6px; color: var(--muted); text-decoration: none; white-space: nowrap; font-size: 13.5px; font-weight: 500; border-radius: 999px; transition: background .2s, color .2s; }
     .ph-main .ph-tabs a.on { color: #0d0f0e; background: var(--text); }
-    .ph-badge { margin-left: 6px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--lime); color: #0d0f0e; font: 600 11px/1 var(--mono); padding: 0 4px; }
+    .ph-badge { margin-left: 4px; display: inline-grid; place-items: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--lime); color: #0d0f0e; font: 600 11px/1 var(--mono); padding: 0 4px; }
     .ph-main a { color: var(--hud-soft); text-decoration: none; }
     .ph-main button, .ph-main input, .ph-main textarea, .ph-main select { font: inherit; font-size: 15px; color: var(--text); }
     .ph-main button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line-2); background: rgba(255,255,255,0.06); font-weight: 550; letter-spacing: -0.01em; cursor: pointer; transition: transform .15s, background .2s, opacity .2s; }
@@ -545,6 +545,14 @@ function injectStyles() {
     .ring-track { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 3; }
     .ring-fill { fill: none; stroke: var(--hud); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(77,255,136,0.6)); transition: stroke-dasharray .6s ease; }
     .ring span { font: 600 10.5px var(--mono); color: var(--text); }
+    /* Button groups: equal widths and heights, on a grid, so nothing wraps to an odd offset. One button fills
+       the row; two or more share it evenly; .stack puts them one per row. */
+    .ph-btns { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+    .ph-btns.stack { grid-template-columns: minmax(0, 1fr); }
+    .ph-main .ph-btns > button, .ph-main .ph-btns > a { width: 100%; }
+    .ph-btns.small { grid-template-columns: repeat(auto-fit, minmax(96px, max-content)); justify-content: start; }
+    .ph-main button.ph-small { min-height: 38px; padding: 0 16px; font-size: 14px; }
+    .ph-danger-zone { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
     /* Rehearse mode's lens: the G2 page itself (576×288), black glass, nothing styled on top of the pixels. */
     .g2 { display: grid; gap: 10px; }
     .g2-frame { background: #000; border-radius: 18px; border: 1px solid rgba(77,255,136,0.16); box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 18px 50px rgba(77,255,136,0.08); padding: 6px; overflow: hidden; }
@@ -555,7 +563,7 @@ function injectStyles() {
     .ph-main button.g2-ctl { padding: 7px 14px; font-size: 13px; border-radius: 999px; }
     /* The Start tab: one big round button with a slow green ring, like the lens waking up. */
     .ph-main .ph-tabs a.ph-tab-start:not(.on) { color: var(--hud); }
-    .ph-start { display: grid; justify-items: center; gap: 18px; padding: 30px 0 6px; text-align: center; }
+    .ph-go { display: grid; justify-items: center; gap: 18px; padding: 30px 0 6px; text-align: center; }
     .ph-start-mode { display: inline-flex; gap: 8px; align-items: center; margin: 0; color: var(--hud-soft); font-size: 14px; }
     .ph-main .ph-orb { width: 188px; height: 188px; padding: 0; border-radius: 50%; border: 0; display: grid; place-content: center; justify-items: center; gap: 8px; position: relative;
       background: radial-gradient(circle at 50% 32%, #ffffff, #dde5de 72%); color: #0d0f0e; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; text-decoration: none; cursor: pointer;
