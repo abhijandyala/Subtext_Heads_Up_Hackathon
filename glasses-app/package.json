@@ -41,7 +41,10 @@
     "s6-check": "tsx tools/s6-check.ts",
     "phone-stage": "tsx tools/phone-stage.ts",
     "presentation-run": "tsx tools/presentation-run.ts",
-    "rehearse-run": "tsx tools/rehearse-run.ts"
+    "rehearse-run": "tsx tools/rehearse-run.ts",
+    "lens:atlas": "tsx tools/lens-probe/glyph-atlas.ts",
+    "lens:mirror-check": "tsx tools/lens-probe/mirror-check.ts",
+    "lens:pair-table": "tsx tools/lens-probe/pair-table.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

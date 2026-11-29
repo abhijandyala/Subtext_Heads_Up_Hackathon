@@ -41,6 +41,7 @@ export class FakeBridge implements LensBridge {
   private pageAttempted = false
   private pageCreated = false
   private inputListeners = new Set<(e: RawInputEvent) => void>()
+  private changeListeners = new Set<() => void>()
   private audioListeners = new Set<(f: AudioFrame) => void>()
 
   async createPage(page: PageSpec): Promise<PageResult> {
@@ -53,6 +54,7 @@ export class FakeBridge implements LensBridge {
         this.slots.set(spec.name, { spec, text: spec.initialText ?? ' ', brightness: spec.brightness ?? 4 })
       }
       this.pageCreated = true
+      this.changed()
     }
     this.pageAttempted = true
     this.calls.push({ op: 'createPage', result })
@@ -66,6 +68,7 @@ export class FakeBridge implements LensBridge {
       for (const spec of page.slots) {
         this.slots.set(spec.name, { spec, text: spec.initialText ?? ' ', brightness: spec.brightness ?? 4 })
       }
+      this.changed()
     }
     this.calls.push({ op: 'rebuildPage', ok })
     return ok
@@ -98,6 +101,7 @@ export class FakeBridge implements LensBridge {
     if (ok && state) {
       state.text = text.length === 0 ? ' ' : text
       if (brightness !== undefined) state.brightness = brightness
+      this.changed()
     }
     this.calls.push({ op: 'setText', slot, text, brightness, ok })
     return ok
@@ -144,6 +148,17 @@ export class FakeBridge implements LensBridge {
   async setItem(key: string, value: string) {
     this.storage.set(key, value)
     return true
+  }
+
+  /** Called after anything on the lens changes (page built, text or brightness written). Rehearse mode
+   *  draws the lens from this, exactly as the glasses received it. */
+  onChange(cb: () => void) {
+    this.changeListeners.add(cb)
+    return () => void this.changeListeners.delete(cb)
+  }
+
+  private changed() {
+    for (const cb of this.changeListeners) cb()
   }
 
   // ---- test helpers -------------------------------------------------------

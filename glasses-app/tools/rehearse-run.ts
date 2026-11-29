@@ -71,10 +71,26 @@ try {
   say(`Start tab: ${(await text()).replace(/\s+/g, ' ').slice(0, 160)}`)
   await evaluate(`document.querySelector('.ph-orb').click()`)
   const cues = new Set<string>()
+  let tapped = false
   let micOk = false
   for (let t = 0; t < 75; t++) {
     await sleep(1000)
-    const s = await evaluate(`({ hash: location.hash, cue: document.querySelector('.lens-cue')?.textContent ?? '', mic: document.querySelector('.ph-dl')?.innerText ?? '', level: document.querySelector('.ph-meter > div')?.style.width ?? '' })`)
+    // The lens as the glasses got it: the G2 canvas lists what's drawn (label. cue. mate. status).
+    const s = await evaluate(`({ hash: location.hash, lens: document.querySelector('.g2-canvas')?.getAttribute('aria-label') ?? '', mic: document.querySelector('.ph-dl')?.innerText ?? '', level: document.querySelector('.ph-meter > div')?.style.width ?? '' })`)
+    s.cue = String(s.lens).replace(/^On the glasses: /, '').split('. ').slice(0, 2).join(' / ')
+    // Temple controls: a tap hides the cue, a double tap brings it back (as on the glasses).
+    if (cues.size === 2 && !tapped) {
+      tapped = true
+      const before = s.lens
+      await evaluate(`[...document.querySelectorAll('.g2-ctl')].find(b => b.textContent === 'Tap').click()`)
+      await sleep(700)
+      const hidden = await evaluate(`document.querySelector('.g2-canvas').getAttribute('aria-label')`)
+      await shot('2b-after-tap.png')
+      await evaluate(`[...document.querySelectorAll('.g2-ctl')].find(b => b.textContent === 'Double tap').click()`)
+      await sleep(700)
+      const back = await evaluate(`document.querySelector('.g2-canvas').getAttribute('aria-label')`)
+      say(`Tap: ${before !== hidden ? 'hid the cue' : 'NO CHANGE'} (${hidden}) · Double tap: ${back !== hidden ? 'brought it back' : 'NO CHANGE'} (${back})`)
+    }
     if (/listening/.test(s.mic)) micOk = true
     if (s.cue && !cues.has(s.cue)) (cues.add(s.cue), say(`${t}s cue on the lens: ${s.cue}`), await sleep(900), await shot(`2-cue-${cues.size}.png`))
     if (t % 10 === 0) say(`${t}s ${s.hash} mic: ${s.mic.replace(/\s+/g, ' ').trim()} · level ${s.level}`)

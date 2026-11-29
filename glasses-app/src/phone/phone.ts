@@ -11,6 +11,7 @@ import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContex
 import { reviewScreen } from './review'
 import { teamTab } from './team'
 import { startTab } from './start-tab'
+import type { LensMirror } from './g2-lens'
 import { setupSteps } from './setup-steps'
 import { newTalkScreen } from './new-talk'
 import { icon } from './icons'
@@ -30,6 +31,8 @@ export interface PhoneOptions {
   dev?: boolean
   /** Rehearse mode (main.ts): a plain browser tab, so Start uses this device's microphone. */
   rehearse?: boolean
+  /** Rehearse mode: the lens as written, drawn like the simulator, with its temple controls. */
+  lensMirror?: LensMirror
   /** Put another talk on the glasses (a new one, or one from the list); false while a talk is running. */
   useTalk?: (talkId: string, wearer: string | null) => boolean
 }
@@ -295,7 +298,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   /** Notes on a conflict that survive the redraw after a refused (stale) decision. */
   const conflictNotices = new Map<string, string>()
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
-  const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null, rehearse: opts.rehearse })
+  const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null, rehearse: opts.rehearse, lensMirror: opts.lensMirror })
   const glasses: GlassesControl = {
     get talkId() {
       return opts.glassesTalkId
@@ -542,6 +545,14 @@ function injectStyles() {
     .ring-track { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 3; }
     .ring-fill { fill: none; stroke: var(--hud); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(77,255,136,0.6)); transition: stroke-dasharray .6s ease; }
     .ring span { font: 600 10.5px var(--mono); color: var(--text); }
+    /* Rehearse mode's lens: the G2 page itself (576×288), black glass, nothing styled on top of the pixels. */
+    .g2 { display: grid; gap: 10px; }
+    .g2-frame { background: #000; border-radius: 18px; border: 1px solid rgba(77,255,136,0.16); box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 18px 50px rgba(77,255,136,0.08); padding: 6px; overflow: hidden; }
+    .g2-canvas { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; }
+    .g2-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .g2-label { font: 500 11px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .g2-ctls { display: flex; gap: 8px; }
+    .ph-main button.g2-ctl { padding: 7px 14px; font-size: 13px; border-radius: 999px; }
     /* The Start tab: one big round button with a slow green ring, like the lens waking up. */
     .ph-main .ph-tabs a.ph-tab-start:not(.on) { color: var(--hud); }
     .ph-start { display: grid; justify-items: center; gap: 18px; padding: 30px 0 6px; text-align: center; }

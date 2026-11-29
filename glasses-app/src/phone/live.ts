@@ -4,6 +4,7 @@
 import type { PhoneApi, SessionSummary, Talk } from './api'
 import { h, render } from './dom'
 import { lensPreview, typeIn } from './look'
+import { g2Lens, type LensMirror } from './g2-lens'
 
 export interface LiveStatus {
   running: boolean
@@ -39,6 +40,8 @@ export interface LiveContext {
   session: SessionControl | null
   /** Rehearse mode: a plain browser tab, so this device's microphone, and the cues on the Live screen. */
   rehearse?: boolean
+  /** Rehearse mode: the real lens contents, drawn as the simulator draws them. */
+  lensMirror?: LensMirror
 }
 
 const SEEN = (talkId: string) => `phone.before-start.${talkId}`
@@ -173,7 +176,7 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
     reconnect.disabled = false
     reconnect.textContent = 'Reconnect mic'
   })
-  render(main, h('h1', null, talk?.title ?? 'Live'), h('div', { class: 'ph-card ph-center' }, clockEl, left), problem, h('section', { class: 'ph-card' }, rows, meter), lens, end)
+  render(main, h('h1', null, talk?.title ?? 'Live'), c.lensMirror ? g2Lens(c.lensMirror) : null, h('div', { class: 'ph-card ph-center' }, clockEl, left), problem, h('section', { class: 'ph-card' }, rows, meter), c.lensMirror ? null : lens, end)
 
   const draw = () => {
     const st = s.status()

@@ -65,11 +65,13 @@ let result = await lens.create()
  *  write forever (thousands of warnings a second). Rehearse mode instead: the stand-in lens plus this device's
  *  own microphone, with the cues on the phone screen. Even's WebView injects `flutter_inappwebview`; with the
  *  G2 or the simulator this never applies. */
+let rehearseLens: import('./bridge/browser-mic').BrowserMicBridge | null = null
 const REHEARSE = BRIDGE_KIND === 'real' && result !== 'success' && typeof (globalThis as { flutter_inappwebview?: unknown }).flutter_inappwebview === 'undefined'
 if (REHEARSE) {
   console.log('[app] no Even app or simulator here: rehearse mode (this device’s microphone, cues on the phone screen)')
   const { BrowserMicBridge } = await import('./bridge/browser-mic')
-  bridge = new FaultInjectingBridge(new BrowserMicBridge())
+  rehearseLens = new BrowserMicBridge()
+  bridge = new FaultInjectingBridge(rehearseLens)
   lens = new Lens(bridge)
   result = await lens.create()
 }
@@ -163,6 +165,15 @@ void mountPhone(document.getElementById('phone')!, {
   },
   dev: DEV_UI,
   rehearse: REHEARSE,
+  // Rehearse mode draws the lens exactly as written, and its Tap / Double tap send what the simulator's
+  // temple controls send (a double tap arrives on its own, without a click first).
+  lensMirror: rehearseLens
+    ? {
+        slots: () => [...rehearseLens!.slots.values()],
+        onChange: cb => rehearseLens!.onChange(cb),
+        input: kind => rehearseLens!.emitInput({ sysEvent: { eventSource: 1, ...(kind === 'double_tap' ? { eventType: 3 } : {}) } }),
+      }
+    : undefined,
   // The phone picks which talk these glasses run (a new talk, or another one). Not while one is running.
   useTalk: (id: string, wearer: string | null) => {
     try {
