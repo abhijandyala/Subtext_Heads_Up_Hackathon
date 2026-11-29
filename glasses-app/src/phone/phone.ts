@@ -558,6 +558,9 @@ function injectStyles() {
     .ph-doc .docx-wrapper > section.docx { margin: 0 !important; box-shadow: 0 10px 30px -12px rgba(0,0,0,0.8); border-radius: 6px; }
     .ph-ai-text summary { color: var(--muted); font-size: 13px; cursor: pointer; }
     .ph-ai-text .ph-unit-text { margin: 8px 0 0; }
+    /* Done, at the bottom of the screen while scrolling a file, so nobody has to find Back to know it's saved. */
+    .ph-donebar { position: sticky; bottom: 0; z-index: 3; margin: -4px -2px 0; padding: 18px 2px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(13,15,14,0), var(--bg) 45%); }
+    .ph-main .ph-donebar > button { width: 100%; }
     /* Button groups: equal widths and heights, on a grid, so nothing wraps to an odd offset. One button fills
        the row; two or more share it evenly; .stack puts them one per row. */
     .ph-btns { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }

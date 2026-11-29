@@ -37,7 +37,8 @@ export function summary(units: Unit[]): string {
 /** The Material tab: add material, and every source with what was read. */
 export async function materialTab(body: HTMLElement, c: MaterialContext, flash: string | null) {
   const sources = await c.api.sources(c.talkId)
-  const status = h('p', { class: 'ph-muted', role: 'status' }, flash ?? '')
+  // Back from a file's screen (Done, or a removal): say what happened, in the success colour.
+  const status = h('p', { class: flash ? 'ph-ok' : 'ph-muted', role: 'status' }, flash ?? '')
   const pick = filePicker(c, null, status)
   render(
     body,
@@ -337,6 +338,17 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
       removeMsg.textContent = err instanceof ApiError ? err.message : 'Couldn’t remove it.'
     }
   })
+  const done = h('button', { class: 'primary ph-big' }, 'Done')
+  done.addEventListener('click', async () => {
+    const typed = name.value.trim()
+    done.disabled = true
+    try {
+      if (typed && typed !== s.name) await c.api.renameSource(c.talkId, s.source_id, typed)
+    } catch {
+      /* the file itself is saved; the old name stays */
+    }
+    c.go(`${talkPath(c)}/material?flash=${encodeURIComponent(`Saved “${typed && typed !== s.name ? typed : s.name}”.`)}`)
+  })
   const counts = summary(s.units as Unit[])
   render(
     main,
@@ -382,6 +394,8 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
       ),
     ),
     // Removing is rare and can't be undone: at the bottom, away from the everyday actions.
+    // Done: keeps a name typed but not yet saved, then back to Material, which says it's saved.
+    h('div', { class: 'ph-donebar' }, done),
     h('div', { class: 'ph-btns ph-danger-zone' }, remove, removeMsg),
   )
   // `?at=slide 5` opens the source at that part (links from the outline, P4, and the review, P8),
