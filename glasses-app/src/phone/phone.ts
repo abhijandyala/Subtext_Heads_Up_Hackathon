@@ -72,7 +72,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     const pill = (text: string, kind: 'ok' | 'warn' | 'off') => h('span', { class: `ph-pill ${kind}` }, text)
     render(
       header,
-      h('a', { class: 'ph-brand', href: '#/' }, 'Speaking Cues'),
+      h('a', { class: 'ph-brand', href: '#/' }, 'Subtext'),
       // Quiet when all is well: only a problem is worth a word in the header.
       h(
         'div',

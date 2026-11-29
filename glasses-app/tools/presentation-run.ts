@@ -68,7 +68,7 @@ async function phoneStep(s: LiveStack, step: string, action: () => unknown, ok: 
     shot = `phone-${String(++shotN).padStart(2, '0')}-${name}.png`
     await s.phoneShot(`${WORK}${shot}`)
   }
-  const line = scr.text.split('\n').map(l => l.trim()).filter(Boolean).filter(l => !/^(Speaking Cues|Laptop ✓|AI ✓|AI \(simulated\)|‹ .*)$/.test(l)).slice(0, 3).join(' · ').slice(0, 140)
+  const line = scr.text.split('\n').map(l => l.trim()).filter(Boolean).filter(l => !/^(Speaking Cues|Subtext|Laptop ✓|AI ✓|AI \(simulated\)|‹ .*)$/.test(l)).slice(0, 3).join(' · ').slice(0, 140)
   steps.push({ step, got: `${scr.hash || '#/'} · ${line}`, pass, shot })
   log(`${pass ? 'PASS' : 'FAIL'} ${step}`)
   return scr

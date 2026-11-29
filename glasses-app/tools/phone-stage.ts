@@ -71,7 +71,7 @@ async function check(step: string, expect: string, action: () => Promise<unknown
   await action()
   const s = await until(ok, ms)
   const pass = ok(s)
-  const line = (s.text.split('\n').map(l => l.trim()).filter(Boolean).find(l => !/^(Speaking Cues|Laptop ✓|AI ✓|AI \(simulated\)|‹ .*)$/.test(l)) ?? '').slice(0, 90)
+  const line = (s.text.split('\n').map(l => l.trim()).filter(Boolean).find(l => !/^(Speaking Cues|Subtext|Laptop ✓|AI ✓|AI \(simulated\)|‹ .*)$/.test(l)) ?? '').slice(0, 90)
   const refusal = pass ? '' : (s.text.split('\n').find(l => /couldn’t|can’t|isn’t connected/i.test(l)) ?? '').trim().slice(0, 120)
   steps.push({ step, expect, got: `${s.hash || '#/'} · “${line}”${refusal ? ` · says: “${refusal}”` : ''}`, pass, shot: name ? await shot(name) : undefined })
   if (!pass) {
