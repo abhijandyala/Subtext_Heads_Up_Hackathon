@@ -42,7 +42,7 @@ export function setupSteps(t: Talk, p: PrepView | null, onGlasses: boolean): Set
     {
       label: 'Start the talk',
       detail: onGlasses ? 'Uses what’s ready. Anything unsettled is left out.' : 'The glasses run another talk: switch them to this one first',
-      href: onGlasses ? `${path}/before-start` : `${path}/outline`,
+      href: `${path}/start`,
       cta: onGlasses ? 'Ready: start the talk ›' : 'Open it to start ›',
       state: 'todo',
     },

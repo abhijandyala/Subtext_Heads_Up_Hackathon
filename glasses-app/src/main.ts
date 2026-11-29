@@ -61,13 +61,15 @@ const BRIDGE_KIND = bridgeKindFromUrl()
 let bridge = new FaultInjectingBridge(await createLensBridge(BRIDGE_KIND))
 let lens = new Lens(bridge)
 let result = await lens.create()
-/** A plain browser tab (no Even app, no simulator): there is no lens and no glasses microphone. Without this the
- *  lens retries every write forever (thousands of warnings a second). Use the stand-in lens instead; the phone
- *  screens still work, and they say a talk needs the glasses. Even's WebView injects `flutter_inappwebview`. */
-const NO_GLASSES = BRIDGE_KIND === 'real' && result !== 'success' && typeof (globalThis as { flutter_inappwebview?: unknown }).flutter_inappwebview === 'undefined'
-if (NO_GLASSES) {
-  console.log('[app] no Even app or simulator here: a stand-in lens, and no glasses microphone')
-  bridge = new FaultInjectingBridge(await createLensBridge('fake'))
+/** A plain browser tab (no Even app, no simulator): there are no glasses. Without this the lens retries every
+ *  write forever (thousands of warnings a second). Rehearse mode instead: the stand-in lens plus this device's
+ *  own microphone, with the cues on the phone screen. Even's WebView injects `flutter_inappwebview`; with the
+ *  G2 or the simulator this never applies. */
+const REHEARSE = BRIDGE_KIND === 'real' && result !== 'success' && typeof (globalThis as { flutter_inappwebview?: unknown }).flutter_inappwebview === 'undefined'
+if (REHEARSE) {
+  console.log('[app] no Even app or simulator here: rehearse mode (this device’s microphone, cues on the phone screen)')
+  const { BrowserMicBridge } = await import('./bridge/browser-mic')
+  bridge = new FaultInjectingBridge(new BrowserMicBridge())
   lens = new Lens(bridge)
   result = await lens.create()
 }
@@ -160,7 +162,7 @@ void mountPhone(document.getElementById('phone')!, {
     return talkId
   },
   dev: DEV_UI,
-  noGlasses: NO_GLASSES,
+  rehearse: REHEARSE,
   // The phone picks which talk these glasses run (a new talk, or another one). Not while one is running.
   useTalk: (id: string, wearer: string | null) => {
     try {
@@ -188,7 +190,7 @@ void mountPhone(document.getElementById('phone')!, {
         return false
       }
     },
-    start: () => start('glasses'),
+    start: () => start(REHEARSE ? 'phone' : 'glasses'),
     end: () => end(),
     status: () => liveStatus(),
     reconnectMic: () => mic.rearm(),

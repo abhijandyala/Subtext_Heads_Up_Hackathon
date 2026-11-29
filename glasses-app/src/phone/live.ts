@@ -37,11 +37,9 @@ export interface LiveContext {
   go(hash: string): void
   glassesTalkId: string
   session: SessionControl | null
-  /** A plain browser tab: no glasses, no microphone, so a talk can't start here. */
-  noGlasses?: boolean
+  /** Rehearse mode: a plain browser tab, so this device's microphone, and the cues on the Live screen. */
+  rehearse?: boolean
 }
-
-export const NO_GLASSES_TEXT = 'No glasses or mic in this browser tab. Start the talk from the Even app or Even’s simulator.'
 
 const SEEN = (talkId: string) => `phone.before-start.${talkId}`
 export const clock = (ms: number) => {
@@ -64,8 +62,8 @@ function markSeen(talkId: string) {
 }
 
 /** Start from the outline: the first time for a talk, the notice comes first (PRD p.19, p.23). */
-export async function startTalk(c: LiveContext, talkId: string): Promise<string | null> {
-  if (c.noGlasses) return NO_GLASSES_TEXT
+export async function startTalk(c: LiveContext, talkId: string, noticeShown = false): Promise<string | null> {
+  if (noticeShown) markSeen(talkId)
   if (!seenNotice(talkId)) {
     c.go(`#/talk/${encodeURIComponent(talkId)}/before-start`)
     return null
@@ -75,6 +73,7 @@ export async function startTalk(c: LiveContext, talkId: string): Promise<string 
     c.go('#/live')
     return null
   }
+  if (c.rehearse && !c.session) return 'Couldn’t start here.'
   return 'Couldn’t start: the assistant link isn’t connected yet. Try again in a moment.'
 }
 
@@ -87,7 +86,7 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
     // Starting waits for the glasses' microphone, which can take several seconds: say so.
     start.textContent = 'Starting…'
     msg.className = 'ph-muted'
-    msg.textContent = 'Turning on the glasses’ microphone. This can take a few seconds.'
+    msg.textContent = c.rehearse ? 'Turning on this device’s microphone. Allow it if the browser asks.' : 'Turning on the glasses’ microphone. This can take a few seconds.'
     markSeen(talk.talk_id)
     const err = await startTalk(c, talk.talk_id)
     if (err) {
@@ -99,13 +98,13 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
   })
   render(
     main,
-    h('a', { href: `#/talk/${encodeURIComponent(talk.talk_id)}/outline`, class: 'ph-back' }, '‹ Back'),
+    h('a', { href: `#/talk/${encodeURIComponent(talk.talk_id)}/start`, class: 'ph-back' }, '‹ Back'),
     h('h1', null, 'Before you start'),
     lensPreview({ label: talk.title, cue: 'Ready when you are', status: 'Listening starts when you press Start' }, { size: 'compact', type: true }),
     h(
       'section',
       { class: 'ph-card' },
-      h('p', null, h('strong', null, 'The glasses listen.'), ' Deepgram turns the audio into text. Nobody saves the audio.'),
+      h('p', null, h('strong', null, c.rehearse ? 'This device listens.' : 'The glasses listen.'), ' Deepgram turns the audio into text. Nobody saves the audio.'),
       h('p', null, h('strong', null, 'The AI follows along.'), ' The text goes to OpenAI to match your talk to your material. It isn’t used for training.'),
       h('p', null, h('strong', null, 'A transcript is made.'), ' Your laptop keeps it. After End, review, copy or delete it.'),
       h('p', { class: 'ph-muted' }, 'Tell the people you’re speaking with that a transcript is being made.'),
@@ -120,7 +119,7 @@ export function beforeStartScreen(main: HTMLElement, c: LiveContext, talk: Talk)
         h('p', null, 'Teammates on Telegram see only the notes they send and what happened to them.'),
       ),
     ),
-    c.noGlasses ? h('div', { class: 'ph-card ph-error' }, h('p', { class: 'ph-flat' }, NO_GLASSES_TEXT)) : h('div', { class: 'ph-grid' }, start),
+    h('div', { class: 'ph-grid' }, start),
     msg,
   )
 }
@@ -135,7 +134,7 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
       main,
       h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'),
       h('h1', null, 'Live'),
-      h('div', { class: 'ph-card' }, h('p', { class: 'ph-flat' }, 'Nothing running. ', h('a', { href: `#/talk/${encodeURIComponent(c.glassesTalkId)}/outline` }, `Start “${talk?.title ?? c.glassesTalkId}” ›`))),
+      h('div', { class: 'ph-card' }, h('p', { class: 'ph-flat' }, 'Nothing running. ', h('a', { href: `#/talk/${encodeURIComponent(c.glassesTalkId)}/start` }, `Start “${talk?.title ?? c.glassesTalkId}” ›`))),
       pastTalks(sessions),
     )
     return
@@ -150,7 +149,7 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
   const lensMate = h('div', { class: 'lens-mate' })
   const lensStatus = h('div', { class: 'lens-status' })
   const lensNote = h('div', { class: 'lens-caption' })
-  const lens = h('div', { class: 'lens hero' }, h('div', { class: 'lens-glass' }, h('div', { class: 'lens-label' }, 'On the lens now'), lensCue, lensMate, lensStatus), lensNote)
+  const lens = h('div', { class: 'lens hero' }, h('div', { class: 'lens-glass' }, h('div', { class: 'lens-label' }, c.rehearse ? 'Rehearsal · on the lens now' : 'On the lens now'), lensCue, lensMate, lensStatus), lensNote)
   let shownCue: string | null | undefined
   let stopTyping = () => {}
   let endArmed = false
@@ -182,12 +181,12 @@ export async function liveScreen(main: HTMLElement, c: LiveContext) {
     clockEl.textContent = clock(st.elapsedMs)
     const limit = talk?.time_limit_s
     left.textContent = limit ? (st.elapsedMs / 1000 <= limit ? `${clock(limit * 1000 - st.elapsedMs)} left of ${Math.round(limit / 60)} min` : `${clock(st.elapsedMs - limit * 1000)} over ${Math.round(limit / 60)} min`) : 'No time limit'
-    render(problem, st.problem && h('div', { class: 'ph-card ph-error' }, h('strong', null, st.problem), st.mic === 'mic_disconnected' && h('p', { class: 'ph-muted' }, 'Nothing is being heard. The gap will be marked in the transcript.'), st.mic === 'mic_disconnected' && reconnect))
+    render(problem, st.problem && h('div', { class: 'ph-card ph-error' }, h('strong', null, st.problem), st.mic === 'mic_disconnected' && h('p', { class: 'ph-muted' }, c.rehearse ? 'No sound from this device’s microphone. Allow the microphone for this site in the address bar, then reconnect.' : 'Nothing is being heard. The gap will be marked in the transcript.'), st.mic === 'mic_disconnected' && reconnect))
     const state = (ok: boolean, text: string) => h('dd', { class: ok ? 'ok' : 'warn' }, text)
     render(
       rows,
       h('dt', null, 'Mic'),
-      state(st.mic === 'listening', st.mic === 'listening' ? `listening · ${st.micSource === 'phone' ? 'phone' : 'glasses'} mic` : 'disconnected'),
+      state(st.mic === 'listening', st.mic === 'listening' ? `listening · ${c.rehearse ? 'this device’s' : st.micSource === 'phone' ? 'phone' : 'glasses'} mic` : 'disconnected'),
       h('dt', null, 'Assistant'),
       state(st.gateway === 'open', st.gateway === 'open' ? 'connected' : 'reconnecting…'),
       h('dt', null, 'Telegram notes'),

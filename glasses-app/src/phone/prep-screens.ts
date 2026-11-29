@@ -27,8 +27,8 @@ export interface GlassesControl {
   running(): boolean
   /** Switch the glasses to this talk; returns a problem to show, or null. Absent where it can't switch. */
   useHere?: (talk: Talk) => string | null
-  /** Starts (or opens the before-Start notice first); returns a problem to show, or null. */
-  start(): Promise<string | null>
+  /** Starts (or opens the before-Start notice first, unless `noticeShown`); returns a problem to show, or null. */
+  start(noticeShown?: boolean): Promise<string | null>
 }
 
 type Conflict = PrepView['conflicts'][number]
@@ -134,7 +134,6 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
   if (!p.prep) {
     render(
       body,
-      quickStart(c),
       h('div', { class: 'ph-card' }, p.pending ? 'Reading your material… the outline appears here in a moment.' : p.assistant === 'off' ? 'No assistant is connected to this laptop.' : c.sources.length ? 'Waiting for the assistant.' : 'Add material first: the assistant builds this from it.'),
     )
     return
@@ -142,7 +141,6 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
   const sections = p.prep.sections
   render(
     body,
-    quickStart(c),
     pendingEdits > 0 && h('p', { class: 'ph-warn-text' }, `${pendingEdits} change${pendingEdits === 1 ? '' : 's'} waiting for the assistant…`),
     h('p', { class: 'ph-muted' }, `${sections.reduce((n, s) => n + s.points.length, 0)} points in ${sections.length} sections`),
     h(
@@ -174,52 +172,6 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
 function pointText(summary: string) {
   const i = summary.indexOf(' · ')
   return i > 0 && i < 40 ? h('span', null, h('strong', null, summary.slice(0, i)), ` · ${summary.slice(i + 3)}`) : h('span', null, summary)
-}
-
-/** P4 quick start: one Start, even with unresolved facts (they're left out of live prompts). */
-function quickStart(c: PrepContext) {
-  const g = c.glasses
-  if (c.talk.talk_id !== g.talkId) {
-    if (!g.useHere) return h('div', { class: 'ph-card ph-muted' }, 'These glasses are set up for another talk. Open that talk to start.')
-    const msg = h('p', { class: 'ph-warn-text', role: 'status' })
-    return h(
-      'section',
-      { class: 'ph-card' },
-      h('div', { class: 'ph-row' }, h('strong', null, 'The glasses run another talk'), h('button', { class: 'primary', onclick: () => void (msg.textContent = g.useHere?.(c.talk) ?? '') }, 'Use this one')),
-      msg,
-    )
-  }
-  if (g.running()) return h('div', { class: 'ph-card ph-row' }, h('strong', null, 'This talk is running.'), h('a', { href: '#/live' }, 'Live ›'))
-  const msg = h('p', { class: 'ph-warn-text', role: 'status' })
-  const start = h('button', { class: 'primary ph-big' }, 'Start')
-  start.addEventListener('click', async () => {
-    start.disabled = true
-    start.textContent = 'Starting…'
-    msg.className = 'ph-muted'
-    msg.textContent = 'Turning on the glasses’ microphone. This can take a few seconds.'
-    const problem = await g.start()
-    if (problem) {
-      start.disabled = false
-      start.textContent = 'Start'
-      msg.className = 'ph-warn-text'
-      msg.textContent = problem
-    }
-  })
-  const n = c.prep.unresolved
-  return h(
-    'section',
-    { class: 'ph-card' },
-    h('div', { class: 'ph-row' }, h('strong', null, 'Ready when you are'), start),
-    h('a', { class: 'ph-muted', href: `${talkPath(c)}/before-start` }, 'What’s recorded?'),
-    n > 0 &&
-      h(
-        'p',
-        { class: 'ph-muted' },
-        `${n} fact${n === 1 ? ' is' : 's are'} unresolved: ${n === 1 ? 'it' : 'they'} won’t be used for live prompts. `,
-        h('a', { href: `${talkPath(c)}/conflicts` }, 'Fix now'),
-      ),
-    msg,
-  )
 }
 
 // ── P5: Fix conflicting facts ────────────────────────────────────────────────

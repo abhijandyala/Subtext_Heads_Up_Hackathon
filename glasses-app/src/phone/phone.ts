@@ -1,5 +1,5 @@
 // Section 3: the phone screens. P0 is the shell: setup, the talk list, a talk
-// with its tabs (Material · What AI knows · Conflicts · Team), Live and
+// with its tabs (Material · AI knows · Conflicts · Team · Start), Live and
 // Review placeholders, and the WebView probe. Later cards fill the tabs in.
 // Routing is the URL hash, so Back works and nothing reloads the glasses page.
 import { ApiError, PhoneApi, type PrepView, type Talk } from './api'
@@ -10,6 +10,7 @@ import { beforeStartScreen, liveScreen, startTalk, type LiveContext, type Sessio
 import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContext } from './prep-screens'
 import { reviewScreen } from './review'
 import { teamTab } from './team'
+import { startTab } from './start-tab'
 import { setupSteps } from './setup-steps'
 import { newTalkScreen } from './new-talk'
 import { icon } from './icons'
@@ -27,17 +28,18 @@ export interface PhoneOptions {
   session?: SessionControl
   /** Show developer links (`?dev=1`). Off for a clean screen on camera. */
   dev?: boolean
-  /** A plain browser tab (main.ts): no glasses or microphone, so Start explains instead. */
-  noGlasses?: boolean
+  /** Rehearse mode (main.ts): a plain browser tab, so Start uses this device's microphone. */
+  rehearse?: boolean
   /** Put another talk on the glasses (a new one, or one from the list); false while a talk is running. */
   useTalk?: (talkId: string, wearer: string | null) => boolean
 }
 
 const TABS = [
   ['material', 'Material'],
-  ['outline', 'What AI knows'], // short enough that all four tabs fit a phone
+  ['outline', 'AI knows'], // short enough that all five tabs fit a phone
   ['conflicts', 'Conflicts'],
   ['team', 'Team'],
+  ['start', 'Start'],
 ] as const
 type Tab = (typeof TABS)[number][0]
 
@@ -293,14 +295,14 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   /** Notes on a conflict that survive the redraw after a refused (stale) decision. */
   const conflictNotices = new Map<string, string>()
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
-  const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null, noGlasses: opts.noGlasses })
+  const live = (): LiveContext => ({ api: api!, go, glassesTalkId: opts.glassesTalkId, session: opts.session ?? null, rehearse: opts.rehearse })
   const glasses: GlassesControl = {
     get talkId() {
       return opts.glassesTalkId
     },
     useHere: opts.useTalk ? (t: Talk) => useOnGlasses(t) : undefined,
     running: () => opts.session?.running() ?? false,
-    start: () => startTalk(live(), opts.glassesTalkId),
+    start: (noticeShown?: boolean) => startTalk(live(), opts.glassesTalkId, noticeShown),
   }
 
   async function talkScreen(talkId: string, tab: Tab, flash: string | null = null) {
@@ -310,7 +312,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       'nav',
       { class: 'ph-tabs' },
       TABS.map(([id, label]) =>
-        h('a', { href: `#/talk/${encodeURIComponent(talkId)}/${id}`, class: id === tab ? 'on' : '' }, label, id === 'conflicts' && prep.unresolved ? h('span', { class: 'ph-badge' }, String(prep.unresolved)) : null),
+        h('a', { href: `#/talk/${encodeURIComponent(talkId)}/${id}`, class: `${id === tab ? 'on' : ''}${id === 'start' ? ' ph-tab-start' : ''}` }, label, id === 'conflicts' && prep.unresolved ? h('span', { class: 'ph-badge' }, String(prep.unresolved)) : null),
       ),
     )
     const body = h('div', { class: 'ph-tabbody' })
@@ -320,6 +322,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     if (tab === 'material') await materialTab(body, ctx(talk.talk_id), flash)
     else if (tab === 'outline') outlineTab(body, pc)
     else if (tab === 'conflicts') conflictsTab(body, pc, conflictNotices)
+    else if (tab === 'start') startTab(body, pc, !!opts.rehearse)
     else {
       await teamTab(body, pc)
       body.appendChild(deleteCard(talk))
@@ -430,7 +433,7 @@ function injectStyles() {
     .ph-preview { margin: 0; font-size: 14px; color: #c3cac4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ph-main a.ph-back { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; font-size: 15px; justify-self: start; }
     .ph-tabs { display: flex; gap: 2px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px; scrollbar-width: none; }
-    .ph-main .ph-tabs a { flex: 1 0 auto; text-align: center; padding: 8px 12px; color: var(--muted); text-decoration: none; white-space: nowrap; font-size: 14px; font-weight: 500; border-radius: 999px; transition: background .2s, color .2s; }
+    .ph-main .ph-tabs a { flex: 1 0 auto; text-align: center; padding: 8px 9px; color: var(--muted); text-decoration: none; white-space: nowrap; font-size: 14px; font-weight: 500; border-radius: 999px; transition: background .2s, color .2s; }
     .ph-main .ph-tabs a.on { color: #0d0f0e; background: var(--text); }
     .ph-badge { margin-left: 6px; display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--lime); color: #0d0f0e; font: 600 11px/1 var(--mono); padding: 0 4px; }
     .ph-main a { color: var(--hud-soft); text-decoration: none; }
@@ -539,13 +542,33 @@ function injectStyles() {
     .ring-track { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 3; }
     .ring-fill { fill: none; stroke: var(--hud); stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(77,255,136,0.6)); transition: stroke-dasharray .6s ease; }
     .ring span { font: 600 10.5px var(--mono); color: var(--text); }
+    /* The Start tab: one big round button with a slow green ring, like the lens waking up. */
+    .ph-main .ph-tabs a.ph-tab-start:not(.on) { color: var(--hud); }
+    .ph-start { display: grid; justify-items: center; gap: 18px; padding: 30px 0 6px; text-align: center; }
+    .ph-start-mode { display: inline-flex; gap: 8px; align-items: center; margin: 0; color: var(--hud-soft); font-size: 14px; }
+    .ph-main .ph-orb { width: 188px; height: 188px; padding: 0; border-radius: 50%; border: 0; display: grid; place-content: center; justify-items: center; gap: 8px; position: relative;
+      background: radial-gradient(circle at 50% 32%, #ffffff, #dde5de 72%); color: #0d0f0e; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; text-decoration: none; cursor: pointer;
+      box-shadow: 0 0 0 12px rgba(77,255,136,0.06), 0 0 0 26px rgba(77,255,136,0.03), 0 20px 70px rgba(77,255,136,0.2); transition: transform .15s cubic-bezier(.2,.75,.2,1); }
+    .ph-main .ph-orb::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; border: 1px solid rgba(77,255,136,0.5); animation: ph-orb 2.6s ease-out infinite; pointer-events: none; }
+    @keyframes ph-orb { from { transform: scale(1); opacity: .9; } to { transform: scale(1.2); opacity: 0; } }
+    .ph-main .ph-orb:active { transform: scale(.97); }
+    .ph-main .ph-orb:disabled { opacity: .75; cursor: default; }
+    .ph-main .ph-orb:disabled::after { animation-duration: 1.1s; }
+    .ph-main .ph-orb .ph-ic { vertical-align: 0; }
+    .ph-main .ph-orb.live { background: radial-gradient(circle at 50% 32%, #1f2b23, #111613 72%); color: var(--hud); border: 1px solid rgba(77,255,136,0.35); }
+    .ph-orb-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--hud); box-shadow: 0 0 14px var(--hud); }
+    .ph-start-meta { margin: 0; color: var(--muted); font-size: 14px; }
+    .ph-start-msg { margin: 0; color: var(--muted); font-size: 14px; max-width: 32ch; }
+    .ph-start-msg.warn { color: var(--warn); }
+    .ph-start-msg:empty { display: none; }
+    .ph-start-privacy { margin: 0; text-align: center; color: var(--faint); font-size: 13px; }
     /* A screen settles in: transform and opacity only, short, and off for reduced motion. */
     .ph-main > * { animation: ph-rise .42s cubic-bezier(.2,.75,.2,1) both; }
     .ph-main > *:nth-child(2) { animation-delay: .035s; } .ph-main > *:nth-child(3) { animation-delay: .07s; } .ph-main > *:nth-child(4) { animation-delay: .105s; } .ph-main > *:nth-child(n+5) { animation-delay: .14s; }
     @keyframes ph-rise { from { opacity: 0; transform: translateY(10px); } }
     @keyframes ph-blink { 50% { opacity: 0; } }
     @keyframes ph-pulse { 50% { opacity: .35; } }
-    @media (prefers-reduced-motion: reduce) { .ph-main > *, .lens-dot, .lens-cue.typing::after { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) { .ph-main > *, .ph-main .ph-orb::after, .lens-dot, .lens-cue.typing::after { animation: none !important; } }
   `
   document.head.appendChild(style)
 }

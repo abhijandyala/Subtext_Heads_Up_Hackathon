@@ -40,7 +40,8 @@
     "review-check": "tsx tools/review-check.ts",
     "s6-check": "tsx tools/s6-check.ts",
     "phone-stage": "tsx tools/phone-stage.ts",
-    "presentation-run": "tsx tools/presentation-run.ts"
+    "presentation-run": "tsx tools/presentation-run.ts",
+    "rehearse-run": "tsx tools/rehearse-run.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

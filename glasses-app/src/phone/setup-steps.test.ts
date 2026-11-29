@@ -26,8 +26,8 @@ describe('home-screen setup steps', () => {
   })
   it('everything settled: the button starts the talk; another talk can’t start on these glasses', () => {
     const p = prep({ prep: { sections: [], unreadable: [] } })
-    expect(next(setupSteps(talk({ sources: 1 }), { ...p, prep: { sections: [{ section_id: 's', title: 'S', points: [{ point_id: 'p', summary: 'x', details: [], sources: [] }] }], unreadable: [] } }, true))?.href).toBe('#/talk/talk-demo/before-start')
-    expect(setupSteps(talk(), p, false)[4].href).not.toMatch(/before-start/)
+    expect(next(setupSteps(talk({ sources: 1 }), { ...p, prep: { sections: [{ section_id: 's', title: 'S', points: [{ point_id: 'p', summary: 'x', details: [], sources: [] }] }], unreadable: [] } }, true))?.href).toBe('#/talk/talk-demo/start')
+    expect(setupSteps(talk(), p, false)[4].cta).toBe('Open it to start ›')
   })
 })
 
