@@ -120,11 +120,13 @@ function planCard(c: PrepContext): HTMLElement {
     )
   }
 
-  const save = async () => {
+  // Done saves unsaved team and timing changes first.
+  c.beforeDone?.push(async () => (dirty && !(await save()) ? msg.textContent || 'Couldn’t save the team.' : null))
+  const save = async (): Promise<boolean> => {
     const named = people.filter(p => p.name.trim())
-    if (!named.length) return void (msg.textContent = 'Add at least one presenter.')
+    if (!named.length) return (msg.textContent = 'Add at least one presenter.'), false
     if (!named.some(p => p.presenter_id === wearer)) wearer = named[0].presenter_id
-    if (limitOn && !(limitS >= 30 && limitS <= 4 * 3600)) return void (msg.textContent = 'The time limit must be between half a minute and 4 hours.')
+    if (limitOn && !(limitS >= 30 && limitS <= 4 * 3600)) return (msg.textContent = 'The time limit must be between half a minute and 4 hours.'), false
     const budgets = limitOn ? sections.filter(s => budget.has(s.title)).map(s => ({ title: s.title, seconds: budget.get(s.title)! })) : []
     const body = {
       title: talk.title,
@@ -140,8 +142,10 @@ function planCard(c: PrepContext): HTMLElement {
       box.classList.remove('ph-editing')
       msg.textContent = 'Saved. The assistant gets the new plan; section times update in a moment.'
       setTimeout(() => !dirty && c.refresh(), 1500)
+      return true
     } catch (err) {
       msg.textContent = err instanceof ApiError ? err.message : 'Couldn’t save.'
+      return false
     }
   }
 

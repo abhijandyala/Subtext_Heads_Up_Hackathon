@@ -11,6 +11,7 @@ import { conflictsTab, outlineTab, waiting, type GlassesControl, type PrepContex
 import { reviewScreen } from './review'
 import { teamTab } from './team'
 import { startTab } from './start-tab'
+import { doneBar, openEdits } from './done'
 import type { LensMirror } from './g2-lens'
 import { setupSteps } from './setup-steps'
 import { newTalkScreen } from './new-talk'
@@ -105,7 +106,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       if (parts[0] === 'new') return newTalkScreen(main, { api: api!, go, useTalk: opts.useTalk ?? null, running: () => opts.session?.running() ?? false })
       if (parts[0] === 'live') return await liveScreen(main, live())
       if (parts[0] === 'review' && parts[1]) return await reviewScreen(main, { api: api!, go }, parts[1], q.has('at') ? Number(q.get('at')) : null)
-      return await talksScreen()
+      return await talksScreen(q.get('flash'))
     } catch (err) {
       render(main, errorCard(err))
     }
@@ -168,7 +169,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   }
 
   // ── talks ──────────────────────────────────────────────────────────────────
-  async function talksScreen() {
+  async function talksScreen(flash: string | null = null) {
     const all = await api!.talks()
     // The glasses remember a talk this laptop no longer has (a fresh database): use the default one, or the newest.
     if (all.length && !all.some(t => t.talk_id === opts.glassesTalkId) && !opts.session?.running()) {
@@ -181,6 +182,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     render(
       main,
       noticeCard(),
+      flash && h('p', { class: 'ph-ok', role: 'status' }, flash),
       talks.length
         ? h('div', { class: 'ph-row' }, h('h1', null, 'Your talks'), h('button', { onclick: () => go('#/new') }, icon('Plus'), 'New talk'))
         : [h('h1', null, 'Never lose your place mid-talk.'), h('p', { class: 'ph-lede' }, 'Pause for a second, and your glasses show a few words from your own slides.')],
@@ -321,7 +323,8 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
     const body = h('div', { class: 'ph-tabbody' })
     render(main, h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'), h('h1', null, talk.title), tabs, prep.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED · the assistant’s side is a stand-in until Adhvik’s service is connected'), body)
     const here = location.hash
-    const pc: PrepContext = { api: api!, talk, prep, sources, go, glasses, refresh: () => void (location.hash === here && route()) }
+    const beforeDone: Array<() => Promise<string | null>> = []
+    const pc: PrepContext = { api: api!, talk, prep, sources, go, glasses, refresh: () => void (location.hash === here && route()), beforeDone }
     if (tab === 'material') await materialTab(body, ctx(talk.talk_id), flash)
     else if (tab === 'outline') outlineTab(body, pc)
     else if (tab === 'conflicts') conflictsTab(body, pc, conflictNotices)
@@ -330,6 +333,19 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       await teamTab(body, pc)
       body.appendChild(deleteCard(talk))
     }
+    // Done (not on Start, whose button is the next step): save what's pending, then back to the talks.
+    if (tab !== 'start')
+      main.appendChild(
+        doneBar(async () => {
+          for (const save of beforeDone) {
+            const problem = await save()
+            if (problem) return problem
+          }
+          if (openEdits(body)) return 'Finish or cancel the change you’re making first.'
+          go(`#/?flash=${encodeURIComponent(`Saved “${talk.title}”.`)}`)
+          return null
+        }),
+      )
     // While the assistant is working on something, look again shortly, unless the speaker is mid-edit.
     if ((tab === 'outline' || tab === 'conflicts') && waiting(prep))
       refreshTimer = setTimeout(() => {
@@ -561,6 +577,7 @@ function injectStyles() {
     /* Done, at the bottom of the screen while scrolling a file, so nobody has to find Back to know it's saved. */
     .ph-donebar { position: sticky; bottom: 0; z-index: 3; margin: -4px -2px 0; padding: 18px 2px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(13,15,14,0), var(--bg) 45%); }
     .ph-main .ph-donebar > button { width: 100%; }
+    .ph-donebar > p { margin: 0 0 8px; } .ph-donebar > p:empty { display: none; }
     /* Button groups: equal widths and heights, on a grid, so nothing wraps to an odd offset. One button fills
        the row; two or more share it evenly; .stack puts them one per row. */
     .ph-btns { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }

@@ -5,6 +5,7 @@
 import { ApiError, type PhoneApi, type SourceDetail, type SourceSummary, type SourceUnit } from './api'
 import { h, render } from './dom'
 import { toBase64 } from './voice'
+import { doneBar, openEdits } from './done'
 import { icon } from './icons'
 import { ExtractError, nameFromFile, pasteToUnits, unitStatus, type Unit } from './extract'
 import { docxToUnits, formatOf, pptxToUnits, type DocxLib, type ZipLib } from './office'
@@ -275,13 +276,16 @@ export async function pasteScreen(main: HTMLElement, c: MaterialContext, mode: '
  *  new version of the source with that page readable; the file itself isn't touched. */
 function typeIn(c: MaterialContext, s: SourceDetail, u: SourceUnit, status: HTMLElement) {
   const box = h('div', { class: 'ph-grid' })
-  const closed = () =>
+  const closed = () => (
+    box.classList.remove('ph-editing'),
     render(
       box,
       h('p', { class: 'ph-muted ph-flat' }, 'A picture: its words aren’t used.'),
       h('button', { class: 'ph-small', onclick: open }, icon('PenLine', 15), 'Type this page’s text'),
     )
+  )
   function open() {
+    box.classList.add('ph-editing')
     const text = h('textarea', { rows: 4, placeholder: 'What the page says, e.g. “Revenue doubled each quarter.”', 'aria-label': `Text of ${u.ref}` })
     render(
       box,
@@ -338,16 +342,12 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
       removeMsg.textContent = err instanceof ApiError ? err.message : 'Couldn’t remove it.'
     }
   })
-  const done = h('button', { class: 'primary ph-big' }, 'Done')
-  done.addEventListener('click', async () => {
+  const done = doneBar(async () => {
     const typed = name.value.trim()
-    done.disabled = true
-    try {
-      if (typed && typed !== s.name) await c.api.renameSource(c.talkId, s.source_id, typed)
-    } catch {
-      /* the file itself is saved; the old name stays */
-    }
+    if (typed && typed !== s.name) await c.api.renameSource(c.talkId, s.source_id, typed)
+    if (openEdits(main)) return 'Save or close the page text you’re typing first.'
     c.go(`${talkPath(c)}/material?flash=${encodeURIComponent(`Saved “${typed && typed !== s.name ? typed : s.name}”.`)}`)
+    return null
   })
   const counts = summary(s.units as Unit[])
   render(
@@ -395,7 +395,7 @@ export async function sourceScreen(main: HTMLElement, c: MaterialContext, source
     ),
     // Removing is rare and can't be undone: at the bottom, away from the everyday actions.
     // Done: keeps a name typed but not yet saved, then back to Material, which says it's saved.
-    h('div', { class: 'ph-donebar' }, done),
+    done,
     h('div', { class: 'ph-btns ph-danger-zone' }, remove, removeMsg),
   )
   // `?at=slide 5` opens the source at that part (links from the outline, P4, and the review, P8),

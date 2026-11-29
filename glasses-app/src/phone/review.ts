@@ -4,6 +4,7 @@
 // speaker can copy (share) or delete it. Opening it never restarts anything.
 import { ApiError, type PhoneApi, type ReviewItem, type SessionNotes, type SessionReview, type SourceRefView } from './api'
 import { h, render } from './dom'
+import { doneBar } from './done'
 import { clock } from './live'
 
 export interface ReviewContext {
@@ -87,6 +88,7 @@ export async function reviewScreen(main: HTMLElement, c: ReviewContext, sessionI
     h('section', { class: 'ph-card' }, h('h2', null, 'Transcript'), lines.length ? h('ol', { class: 'ph-transcript' }, lines.map(l => l.el)) : h('p', { class: 'ph-muted' }, 'Nothing was transcribed.')),
     notesSection(notes),
     actions(c, sessionId, rv, notes),
+    doneBar(async () => c.go('#/')),
   )
   if (at !== null) {
     const all = [...main.querySelectorAll<HTMLElement>('.ph-line')]

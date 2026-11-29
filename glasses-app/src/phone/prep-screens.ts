@@ -19,6 +19,8 @@ export interface PrepContext {
   /** Re-read and redraw this tab. */
   refresh(): void
   glasses: GlassesControl
+  /** Done saves these first (unsaved team and timing); each returns a problem to show, or null. */
+  beforeDone?: Array<() => Promise<string | null>>
 }
 
 /** The glasses session (main.ts). Only the talk the glasses are set up for can start. */
