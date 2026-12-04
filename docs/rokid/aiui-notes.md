@@ -599,3 +599,132 @@ Our speech service already takes exactly this audio. The Even G2 audio frame (`g
 2. Round-trip time over the phone route versus the glasses' Wi-Fi.
 3. Whether the glasses send an `Origin` header (log it on the server).
 4. What happens to the socket when the phone briefly loses signal, and how fast we can reconnect.
+
+## Q3 Display
+
+**Question:** how does an agent draw 1–2 short lines of text on the lens? What are the usable area, font sizes and colours, and how fast and how often can text update? How do our G2 cues map onto it?
+
+**Sources:**
+- From `documentation/` in `yodaos-project/AIUI` (commit `c3cd000`): `6-design/visual/monochrome` (Monochrome), `1-framework/open-agent-format/target` (Target), `1-framework/wxss/property` (WXSS properties), `1-framework/wxss/animation` (WXSS animation), `0-guide/framework/ui` (UI Development), `0-guide/runtime/mechanism` (Runtime Mechanism), `0-guide/performance/runtime` (Runtime Performance), `0-guide/faq`, `7-tools/cli`, and `8-changelog/latest` (Changelog).
+- Our G2 code: `glasses-app/src/lens/{layout,view,scheduler,glance}.ts`, `glasses-app/src/session/derive.ts` and `speech-service/src/live/session.ts`.
+
+### How text gets on the lens
+
+- A page's `<page>` markup holds `<view>` and `<text>` elements bound to page data, such as `<text class="cue">{{ cue }}</text>`. The logic calls **`this.setData({ cue: '…' })`**, and "the runtime updates the associated interface content using the new data". (UI Development; Runtime Mechanism)
+- **Don't** change `this.data` directly; it isn't guaranteed to update the screen. (Runtime Mechanism)
+- Hiding a line: `ink:if="{{ cue }}"`, or bind a class or opacity. (UI Development)
+- **One line, never wrapping:** `white-space: nowrap; overflow: hidden; text-overflow: ellipsis;` on a width-constrained `<text>`. Ellipsis works on single lines only; there's **no multi-line clamping**. (WXSS properties)
+- **Where it shows:** in the **`_blank`** target, "the full-screen container entered by double-tapping from the conversation flow". In **`_current`**, the page is a small card inside Rokid's chat. Subtext should run in `_blank`, which media capture needs anyway (Q1). CSS can tell them apart with `@media (target: _blank)`, and pages get `onTargetChanged(target, previous)`. (Target; `3-api/media/media-capture`)
+
+### Usable area
+
+- **Full screen (`_blank`): 480 × 352** logical px, the reference for Rokid Glasses 1 and 2. A card inside chat (`_current`) previews at **448 × 150**. (Monochrome; `7-tools/cli`)
+- Panels are a fixed **480 px** wide, between **120 px** and **352 px** tall, and should scroll rather than grow past the cap. (Monochrome)
+- The viewport is also **750 rpx** wide, so 1 rpx = 0.64 px at 480 px. (UI Development)
+- Keep important content inside the comfortable field of view. Don't fix overflow by shrinking text. (`6-design/interaction`; FAQ)
+- **Usable text width:** 480 − 2 × 12 px margins = **456 px**, versus **552 px** on G2.
+
+### Fonts and sizes
+
+(Monochrome)
+
+| Token | Font | Size | Weight | Use in Subtext |
+|---|---|---|---|---|
+| `display` | monospace | **24 px** | 700 | the cue line |
+| `heading` | monospace | 18 px | 700 | the cue line if 24 px doesn't fit |
+| `body` | sans-serif | 15 px | 400 | teammate note |
+| `body-sm` | sans-serif | 13 px | 400 | spare |
+| `label` | sans-serif | 13 px | 600 | the "NEXT · SLIDE 3" label |
+| `caption` | sans-serif | 11 px | 400 | status ("Listening", "20 s left…"). 11 px may be too small; check on the device |
+
+**Rough line lengths in 456 px (my estimate, not from the docs; to measure on the device):**
+- 24 px monospace bold: about 30 characters.
+- 18 px monospace: about 40.
+- 15 px sans-serif: about 55–60.
+
+Our G2 cues are written as two short phrases joined by " · " (for example "First customer · 48 hours", 25 characters), so the 24 px cue line usually fits.
+
+### Colours
+
+(Monochrome; FAQ)
+- One green, **`#40ff5e`**, on **`#000000`** (black, which is see-through).
+- Hierarchy comes from opacity: **100%** (primary), **60%** (secondary text, borders), **40%** (fills, muted), **8%** (input and error backgrounds). Keep visible content at **40% or more**.
+- **No second colour; errors and warnings stay green.** Emphasis comes from weight, an outline or a light fill.
+
+### How fast and how often text can update
+
+- **The docs give no numbers** for screen refresh rate or for the delay between `setData()` and the frame appearing. They only say updating data and the frame appearing "are also different moments: don't assume the new frame has already appeared just because `setData()` was called". `onReady` marks when the first frame was actually shown. (Runtime Mechanism)
+- **Rokid's update rules:** combine fields that change together into **one `setData()`**; update only the changed path (`'cue.text'`); for fast-changing values, keep only the latest and send it **on the next frame** with `requestAnimationFrame`. Every message must still be **processed** in order, even though screen updates can be merged. (Runtime Performance)
+- `requestAnimationFrame` "take[s] advantage of the highest available frame rate on the device". The actual rate isn't given. (Changelog)
+- Animations should use `transform` and `opacity` only. Size and font changes force a layout pass. A `textchange` trigger can replay a short animation when a `<text>`'s content changes, which is handy for a subtle fade-in of a new cue. (WXSS animation)
+- **Compared with G2:** on G2 every text change was a BLE write taking **about 83 ms per slot**, one write at a time (`glasses-app/src/lens/scheduler.ts`). On Rokid, the page renders on the glasses, and our cue arrives over the WebSocket (Q2) and is applied with one local `setData`. **Expect each update to be faster than G2's 4 × 83 ms**, but measure on the device: the time from a cue message arriving to the frame showing, using `performance.now()` around `setData` and `onReady`-style timing.
+- **How often:** cues change at most every few seconds (at pauses), and the status line about once a second (the time countdown). That's far below any frame rate, so **no throttling is needed** beyond "latest value wins" per line.
+
+### Our G2 cue model
+
+The G2 lens draws four one-line slots (`glasses-app/src/lens/layout.ts`), from `LensView` (`glasses-app/src/lens/view.ts`):
+
+| Slot | G2 position, brightness | What goes in it |
+|---|---|---|
+| `label` | y 136, brightness 2 | cue kind and source, e.g. `NEXT · SLIDE 3`, `DECK · SLIDE 4` |
+| `cue` | y 164, brightness 4 (brightest) | the fact, e.g. `Traction · School pilot` |
+| `mate` | y 202, brightness 3 | teammate note, shown as `Sender · text` |
+| `status` | y 248, brightness 2 | timing or connection: `Listening`, `20 s left · move to ask` |
+
+The speech service builds the label as `PREFIX · SOURCE` (`speech-service/src/live/session.ts`, `label()`), where SOURCE is `DECK · SLIDE n`, `DOC · …`, `NOTES · …` or `CORRECTED · …`.
+
+### Mapping each cue onto the Rokid lens
+
+Proposed styles: **label** = `label` token (13 px, 600) at 60%; **cue** = `display` (24 px monospace bold) at 100%; **mate** = `body` (15 px) at 100% with the sender at 60%; **status** = `caption` / `body-sm` at 40–60%. All in one column, **anchored to the bottom** of the 480 × 352 canvas with the top left empty so the room stays visible (as on G2).
+
+| Cue (source in our code) | label line | cue line | Extra treatment on Rokid |
+|---|---|---|---|
+| **NEXT** (`session.ts` next: `label('NEXT', src)`, text `joinTitle(section, point)`) | `NEXT · SLIDE 6` | `The ask · two introductions` | Plain cue style. |
+| **ANSWER** (`label('ANSWER', src)`, `answerText`); no-figure case `ANSWER` + `<subject> · no figure in materials` | `ANSWER · SLIDE 5` | `Up to 30 paying customers` | Same style. The no-figure case stays green, cue text at 60% so it doesn't read as a number. |
+| **CHECK** (contradiction: `label('CHECK', src)`, text `<Deck/Notes/Doc> says · <value>`) | `CHECK · SLIDE 4` | `Deck says · 48 hours` | **No red.** Give the cue line a 2 px green outline (`card-highlight`: 40% fill + green outline) so a correction stands out from a normal cue. |
+| **BACK TO** (resume: `label('BACK TO', src)`, `joinTitle`) | `BACK TO · SLIDE 4` | `First customer · 48 hours` | Plain cue style. |
+| **TIME** (timing: label `TIME`, text `N s left · move to <section>` or `Time up · <section>`) | none (or `TIME`) | none | On G2 this sits on the **status** line. Keep it there at 60%, bold for "Time up". It never replaces the main cue. |
+| **Teammate note** (`mate: { sender, text }`) | none | none | Own line under the cue: `Adhvik` at 60% + `· Slow down, look at the judges` at 100%, 15 px. |
+| **Listening state** (`STATUS.listening = 'Listening'` in `session/derive.ts`; also `Connecting`, `Reconnecting`, `Mic disconnected`, `Cues offline`, `Ended · review on phone`) | none | none | Status line at 40%, `caption` size. With no cue, only this line shows, so the lens is almost empty while you talk. A subtle opacity pulse is optional. |
+
+**Sketch of the cue page** (WXML/WXSS per UI Development, WXSS properties and Monochrome; **not yet built or run**, that's card 11):
+```html
+<page>
+  <view class="lens">
+    <view class="block" ink:if="{{ cue }}">
+      <text class="label">{{ label }}</text>
+      <text class="cue {{ kind === 'check' ? 'check' : '' }}">{{ cue }}</text>
+    </view>
+    <text class="mate" ink:if="{{ mate }}"><text class="who">{{ mate.sender }}</text> · {{ mate.text }}</text>
+    <text class="status" ink:if="{{ status }}">{{ status }}</text>
+  </view>
+</page>
+<style>
+.lens { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px;
+        height: 352px; padding: 0 12px 16px; background: #000; }
+.label, .cue, .mate, .status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label  { font: 600 13px sans-serif; color: rgba(64,255,94,0.6); }
+.cue    { font: 700 24px monospace; color: #40ff5e; }
+.check  { border: 2px solid #40ff5e; border-radius: 12px; padding: 2px 8px; background: rgba(64,255,94,0.08); }
+.mate   { font: 400 15px sans-serif; color: #40ff5e; }
+.who    { color: rgba(64,255,94,0.6); }
+.status { font: 400 13px sans-serif; color: rgba(64,255,94,0.4); }
+</style>
+```
+- Each server message → one `setData({ label, cue, kind, mate, status })` with only the changed fields.
+- A tap hides the cue (`cue: null`) or the note (card 09).
+
+### What changes from the G2 code
+
+1. **Drop the per-pixel slot placement and the BLE scheduler.** Keep `LensView` and `derive.ts` (the state-to-view logic) as they are, and render with WXML + `setData`.
+2. **Line fitting:** set `fit.ts`'s width to about 456 px with Rokid's fonts, or rely on CSS ellipsis plus our meaning-preserving shortening for the cue line. Measure actual glyph widths on the device; the G2 bitmap font metrics (`g2-font.json`) don't apply.
+3. **Brightness 2/3/4 becomes opacity 40/60/100%.**
+4. **CHECK gets an outline, since there's no red.**
+5. Keep the **top of the lens empty** and the cue block at the bottom.
+
+### Still to verify on real glasses
+
+1. Readability of 24 px monospace and 13 px labels at 30° FOV and 1500 nits, indoors and in bright light.
+2. Characters per line at each size.
+3. Delay from WebSocket message to visible text.
+4. Whether `_blank` full screen covers the whole 480 × 352, or the system reserves a status area.
