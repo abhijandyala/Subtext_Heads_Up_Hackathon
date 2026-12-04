@@ -24,7 +24,8 @@ import { onNavKey } from '../../lib/nav.ts'
 
 /** Height the cue block is anchored in. 'viewport' (100vh) follows whatever
  *  full-screen container the host gives: 480 × 352 in aix preview (the docs'
- *  _blank reference), 480 × 640 in Studio's simulator. A number pins it in px,
+ *  _blank reference) and in Studio's simulator, which draws the page at
+ *  480 × 352 mid-way down its 480 × 640 glasses frame. A number pins it in px,
  *  e.g. 352 if the bottom of a taller lens turns out to be uncomfortable to read.
  *  Ink shrinks a too-tall block to the viewport, so a number above the screen
  *  height acts like 'viewport'. (Step 2 card 09; aiui-notes Q3, Layout height.) */

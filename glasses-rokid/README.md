@@ -36,7 +36,7 @@ At the top of `pages/cue/index.ink`:
 | `DEMO` | `true` | Swipes step through the demo frames, and a dim "Tap to hide · double tap to show" hint sits under the status line. Off: the arrows are left to Rokid and there's no hint. |
 | `DEBUG` | `true` | A small line with the frame id and the last key or wake word, to check the real glasses' key mapping. **Turn it off for the demo video.** |
 | `WAKE_GUARD` | `true` | Blocks voice and touch wake on the cue page. |
-| `LENS_HEIGHT` | `'viewport'` | `100vh`: the cue block sits at the bottom of whatever screen height the host gives (352 in aix preview, 640 in Studio's simulator). A number pins it in px. See aiui-notes Q3, "Layout height". |
+| `LENS_HEIGHT` | `'viewport'` | `100vh`: the cue block sits at the bottom of whatever screen height the host gives (352 in aix preview and in Studio's simulator). A number pins it in px. See aiui-notes Q3, "Layout height". |
 | `START_FRAME` | `0` | The demo frame the page opens on. |
 
 ## Files
@@ -95,7 +95,7 @@ Or, over ADB with the dev cable: `npx @yodaos-pkg/aix-cli@0.13.0 install .`
 
 - **AIUI's TypeScript can't mix a type and a value in one import.** `import { a, type B } from '…'` fails at runtime with "Unsupported TypeScript feature: mixed type/value imports". Split it into `import { a }` plus `import type { B }`. `aix check` doesn't catch this; only `aix preview` does.
 - **Rokid's temple gestures, as Studio's simulator sends them:** every gesture sends `GlobalHook` first, then a tap sends `Enter`, a double tap `Backspace`, a forward swipe `ArrowDown` and a backward swipe `ArrowUp`. Still to confirm on real glasses.
-- **Screen height differs by host:** aix preview is 480 × 352, Studio's simulator 480 × 640 (portrait). The cue block uses `100vh`, so it sits at the bottom of either. Ink also shrinks a block taller than the screen to fit.
+- **The page is 480 × 352 in both aix preview and Studio's simulator.** Studio draws that 480 × 352 page mid-way down a 480 × 640 picture of the glasses' screen, so the cue looks mid-screen there, but it's at the bottom of the page. The real lens height is still to check on the glasses. Ink also shrinks a block taller than the screen to fit.
 - **Ink draws a `<text>` nested inside another `<text>` on top of it**, instead of inline. Put differently styled parts side by side as sibling `<text>`s in a flex row (the teammate line does this).
 - **`.DS_Store` and `.gitignore` get packed** unless they're listed in `.aixignore`.
 - **Studio needs the developer account linked to a Hi Rokid account.** Until it is, Rokid's agent list API answers code 40003 "必须绑定海外账号" (must link an overseas account), so Studio shows "No agents yet", import fails with "云端智能体列表尚未就绪" (the cloud agent list isn't ready) and "Create with AIUI Coding" fails with "新建智能体失败". Fix: open `https://account-web.rokid.com/?lang=en&checkbind=1`, then in **Link Hi Rokid Account** enter the Hi Rokid app's email and the 6-digit code it sends.

@@ -634,18 +634,18 @@ Our speech service already takes exactly this audio. The Even G2 audio frame (`g
 - Pages can read the real size from `window.innerWidth` / `innerHeight` (Window), and WXSS supports `vh` (WXSS value types).
 - Keep core content "within the user's comfortable field of view" (Interaction, safe area). There's no pixel safe-area value.
 
-**What Studio's simulator showed (Step 1):** a **480 × 640 portrait** screen. With a fixed 352 px page, the cue sat in the middle of the screen instead of at the bottom.
+**What Studio's simulator showed (Step 1):** a **480 × 640 portrait** frame, with the cue in the middle. **Corrected in card 11:** Studio draws the agent page on a **480 × 352** canvas (960 × 704 at 2×) placed mid-way down that 640 px frame, so the page's own viewport is 352 there too. The cue is at the bottom of the page; Studio puts the page mid-frame.
 
 **What aix preview showed (this card):** I rendered all 26 demo frames with `LENS_HEIGHT` 352 and 640 (`docs/rokid/shots/step2/height-352/` and `height-640/`).
 - **The two sets came out pixel-identical.** The preview screen is 352 tall, and **Ink shrinks a too-tall flex child to fit the viewport**, so a 640 px block is squeezed to 352 and its bottom-anchored lines land in the same place.
 - A 200 px test height moved the block up to y ≈ 200, which confirmed the setting does take effect.
 - `height: 100vh` also matched the 352 shots exactly.
 
-| Setting | aix preview (352 tall) | Studio simulator (640 tall) | Risk |
+| Setting | aix preview (352 tall) | Studio simulator (page 352 tall, card 11) | Risk |
 |---|---|---|---|
-| `352` | bottom | **middle** (as seen in Step 1) | wastes the lower half on a taller screen |
-| `640` | bottom (shrunk to fit) | bottom | depends on Ink's shrinking; harder to reason about |
-| **`100vh` (viewport)** | bottom | bottom (expected) | the bottom of a tall screen might sit outside the comfortable view |
+| `352` | bottom | bottom of the page (page mid-frame) | wastes the lower part if a real lens is taller |
+| `640` | bottom (shrunk to fit) | bottom of the page (shrunk to fit) | depends on Ink's shrinking; harder to reason about |
+| **`100vh` (viewport)** | bottom | bottom of the page (checked in card 11) | the bottom of a tall screen might sit outside the comfortable view |
 
 **Decision for now:** `LENS_HEIGHT = 'viewport'` (`height: 100vh`) in `glasses-rokid/pages/cue/index.ink`. It follows whatever full-screen container the host gives, as the docs ask. A number still pins it (for example `352`) if the bottom of a taller lens turns out to be hard to read.
 
@@ -653,7 +653,7 @@ Our speech service already takes exactly this audio. The Even G2 audio frame (`g
 1. What `window.innerHeight` reports in `_blank`: 352, 640, or something else.
 2. Whether text at the very bottom of the lens is comfortable to read at 30° field of view, or the block should sit higher (a fixed `352`, or extra bottom padding).
 
-Card 11 checks `100vh` in Studio's 640 px simulator.
+Card 11 checked `100vh` in Studio: the page is 352 tall there too, and the block sits at its bottom.
 
 ### Fonts and sizes
 
@@ -897,7 +897,7 @@ Tested December 4, 2026 in AIUI Studio Global **1.4.0** (web bundle `internation
 
 ### How the simulator shows the page
 
-- The simulator screen is **480 × 640, portrait**. Our page is 352 px tall, so the cue sits mid-screen instead of at the bottom. Which height the real lens shows still needs checking on the glasses.
+- The simulator shows a **480 × 640 portrait** frame of the glasses' screen, but draws the agent page on a **480 × 352** canvas placed mid-way down it (corrected in card 11, below). Which height the real lens gives a page still needs checking on the glasses.
 - The page picker lists the page as **"page-Subtext"**. The simulator boots to the glasses' home screen ("Wake the AI assistant by saying 乐奇"), and choosing the page opens it.
 - The cue renders as designed: label at 60 % green, 24 px monospace cue at 100 %, status at 40 %.
 
@@ -915,6 +915,40 @@ From the function that handles the simulator's Temple Controls buttons (in the b
 - **First run, old code:** Click hid the cue (`key Enter` on the debug line). Double-click **closed Subtext** and went back to the home screen, because `Backspace` wasn't handled.
 - **After the fix (commit 592ffa1):** Click hides; Double-click brings the cue back with `key Backspace` on the debug line and **the app stays open**, so `preventDefault()` on `Backspace` works in the simulator; a second Double-click on the visible cue exits to the home screen, as designed.
 - Studio's own system screen treats a double tap as "clear the conversation and reset". On real glasses, `Backspace` (double tap) is probably the system "back" too.
+
+### Step 2 lens in Studio (card 11, December 4, 2026)
+
+**How it got in:** pushed commit 52dbbb9, then New Agent → Import from GitHub with Studio in 中文 (opening `https://aiui-global.rokid.com/?lang=zh-CN` switches it directly), then back to English from the account menu. The import kept working after the switch. Nothing else was uploaded and Submit wasn't used. Then Simulator → page picker → **page-Subtext**, which logs "Subtext started".
+
+**All 26 demo frames** were stepped through with **Swipe forward**, from NEXT to Ended, and each was zoom-screenshotted into `docs/rokid/shots/step2/studio/<frame id>.png` (359 × 264, the size Studio displays). Swipe backward goes back one frame, and Swipe forward on Ended stays on Ended.
+
+**Temple Controls**, checked by reading the page canvas's pixels (one band of green per text line):
+
+| Frame | Action | Result |
+|---|---|---|
+| teammate | Click | label and cue gone; note, status, hint and debug stay |
+| teammate | Click again | note gone |
+| teammate | Double-click | note back |
+| teammate | Double-click | label and cue back: identical to the start |
+| teammate | Double-click with nothing hidden | no change, **Subtext stays open** |
+| teammate-focus | (arrive) | label 60 % (green 153), cue 60 % (153), note **100 % (255)**: the focus swap |
+| teammate-focus | Click | the **note** hides first; the cue goes back to 100 % |
+| ended | Click | no change |
+| ended | Double-click | **Subtext closes**; the log says "Returned to system simulation" |
+
+**aix preview compared with Studio:**
+
+| Aspect | aix preview | Studio simulator | Ours to fix? |
+|---|---|---|---|
+| Page size | 480 × 352 | **480 × 352** canvas (960 × 704 at 2×), drawn mid-way down a 480 × 640 glasses frame | No. `100vh` = 352 in both, and the block sits at the bottom of the page. |
+| Fonts and widths | 24 px mono digit 14.45 px; 15 px sentence 382.7 px | the same, measured in Studio's page | No: both use the host Chrome's fonts. Real glasses may differ. |
+| Opacity | 255 / 153 / 102 for 100 / 60 / 40 % | the same | No |
+| CHECK card | 2 px outline, 8 % fill, rounded | the same | No |
+| Position | block at the bottom of 352 | the same within the page | No |
+| Keys | buttons send the key only (Enter, ←=Backspace, ↑, ↓) | every control sends `GlobalHook` first, then the key; the debug line shows the second | No: `GlobalHook` is swallowed |
+| Exit | double tap on Ended: preview goes blank | double tap on Ended: back to the glasses' home screen | No |
+
+**Fixed:** nothing in the page. Studio rendered the same as the preview, so there was nothing to re-import. Our own docs were wrong, though: they said Studio gives the page 640 px. I corrected the `LENS_HEIGHT` comment in `pages/cue/index.ink`, the README and the Layout height note.
 
 ### Still to check on real glasses
 
