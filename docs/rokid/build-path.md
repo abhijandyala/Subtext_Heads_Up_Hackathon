@@ -1,6 +1,6 @@
 # Subtext on Rokid Glasses: which build path
 
-Decision document for the Rokid Glasses Hackathon (final submission **December 17, 2026, 11:59 PM ET**). Written December 4, 2026, from [aiui-notes.md](aiui-notes.md); every Rokid fact below is cited there with its doc page. **Status: approved by Abhi on December 4, 2026: path A, with B kept as the fallback.**
+Decision document for the Rokid Glasses Hackathon (final submission **December 17, 2026, 11:59 PM ET**). Written December 4, 2026, from [aiui-notes.md](aiui-notes.md); every Rokid fact below is cited there with its doc page. **Status: approved by Abhi on December 4, 2026: path A, with B kept as the fallback. Step 1 finished December 4: the hello-lens skeleton runs in AIUI Studio's simulator.**
 
 ## What has to happen, in any path
 
@@ -105,27 +105,57 @@ To answer on the real glasses (marked ★ = blocks path A):
 2. ★ Does `getRecorderManager().start({ format: 'pcm' })` give **8,000-byte** chunks every 250 ms (s16, 16 kHz, mono)? (Q1)
 3. ★ Can a judge's question from about 3 m away be transcribed? Compare the wx recorder (default mode) with `getUserMedia({ audio: { microphoneMode: 'far-field' } })` → `MediaRecorder` WAV. (Q1)
 4. End-to-end delay: pause → cue visible, over the phone route versus glasses Wi-Fi. Target under 1.5 s. (Q2, Q3)
-5. What `event.code` do a tap, a fast double tap, a forward and a back swipe, and the function key produce? Does `preventDefault()` stop the defaults in `_blank`? (Q4)
+5. What `event.code` do a tap, a fast double tap, a forward and a back swipe, and the function key produce? Does `preventDefault()` stop the defaults in `_blank`? (Q4) **Simulator answer (December 4):** `GlobalHook` first, then tap = `Enter`, double tap = `Backspace`, forward = `ArrowDown`, back = `ArrowUp`; `preventDefault()` on `Backspace` keeps the app open. Still to confirm on the glasses, plus the function key. (aiui-notes: Studio simulator)
 6. Does `onVoiceWakeup` + `preventDefault()` keep Rokid's assistant off the cue page? (Q4)
 7. Readability of 24 px monospace and 13 px labels at 30° FOV and 1500 nits; characters per line. (Q3)
 8. Battery drain over a 5-minute pitch with mic + socket + screen on.
-9. Install route: does Studio import → Package and Save → Hi Rokid "Update glasses resource" deliver our agent? Does `aix install` over ADB work, and with which cable? (Debug and ship)
+9. Install route: does Studio import → Package and Save → Hi Rokid "Update glasses resource" deliver our agent? Does `aix install` over ADB work, and with which cable? (Debug and ship) **Half answered:** the Studio GitHub import works once the account is linked to Hi Rokid; the sync to the glasses is untested.
 
-To ask Rokid (already in the email to Weiqi on December 4, no reply yet): mic format and rate, streaming to our own server versus Agora, lens update latency, touch events, a 5-pin dev cable, and the "新建智能体失败" error.
+To ask Rokid (already in the email to Weiqi on December 4, no reply as of the end of December 4): mic format and rate, streaming to our own server versus Agora, lens update latency, touch events, a 5-pin dev cable, and the "新建智能体失败" error. **That last one is solved:** the account wasn't linked to Hi Rokid (aiui-notes: Debug and ship).
 
-## What Step 2 builds: first lens in the simulator
+## Step 1 result (December 4, 2026)
 
-Same for A and B. **No microphone, no server, no glasses yet.**
+- **Hello-lens skeleton:** `glasses-rokid/` (commits 2d69721, 592ffa1). `aix check` 0 diagnostics, 10 unit tests pass, runs in `aix preview --dev`, packs to a 3.78 KB `subtext.aix`.
+- **AIUI Studio:** imported from GitHub and **runs in Studio's simulator**. Tap hides the cue, double tap brings it back and keeps the app open, and a double tap on a showing cue exits. Two blockers were found and worked around: the account had to be linked to Hi Rokid, and Studio's English mode breaks branch-plus-folder GitHub imports (import in 中文). (aiui-notes: Debug and ship; Studio simulator)
+- **Key mapping corrected:** a Rokid double tap arrives as `Backspace`, and `GlobalHook` comes before every gesture, so it can't be our recall. `lib/taps.ts` follows this now.
+- **Weiqi:** no reply yet. Sihan (loan glasses): no agreement or tracking yet.
 
-1. **`glasses-rokid/`**, a new AIUI project in the repo, scaffolded with `npm create @yodaos-pkg/aiui-agent`. It contains `AGENTS.md` (name "Subtext", what it does), `app.json` (one page `pages/cue/index`, `permissions: ["INTERNET", "RECORD_AUDIO"]`), and `app.js`.
-2. **The cue page** (`pages/cue/index.ink`), styled per Q3: label, cue, teammate and status lines anchored to the bottom of 480 × 352; `#40ff5e` at 100/60/40%; CHECK with a green outline; one line each with an ellipsis.
-3. **A built-in demo script** that steps through real cues from our G2 fixtures (`lens/glance.ts`): NEXT → ANSWER → CHECK → BACK TO → TIME → teammate note → Listening. Fed through `setData`, so we can see every cue type.
-4. **Input per Q4:** `Enter` = hide; two `Enter`s within about 350 ms = recall (instant hide, undone on the second tap); `GlobalHook` = recall; arrows and `Backspace` intercepted. A small on-lens debug line shows the last `event.code`.
-5. **Checked locally:** `aix check`, `aix preview --dev` in a browser at 480 × 352, and `aix pack` → `subtext.aix`. Plus unit tests for the key-to-intent mapping and the double-tap timing (pure TypeScript, like `input/adapter.test.ts`).
-6. **Hand-off:** exact steps for you to **import** `glasses-rokid/` into AIUI Studio Global (Import from local folder, or GitHub) and try it in Studio's simulator with its temple buttons. Nothing is uploaded or deployed by me.
+Step 2 already has its skeleton, page, input and Studio import from Step 1. What's left is below.
 
-After Step 2: Step 3 deploys speech-service to Railway "subtext" (only with your OK), and Step 4 wires A's mic and socket into the cue page.
+## Step 2: the first real lens in the simulator
 
----
+**Goal:** every cue type Subtext can show, drawn correctly on the Rokid lens and driven by temple controls, in `aix preview` and in Studio's simulator. **No microphone, no server, no glasses.** Changes only `glasses-rokid/` (plus a doc note).
 
-**Decision (December 4, 2026): path A approved, B is the fallback.** Next: Step 1 card 11 builds the hello-lens skeleton in `glasses-rokid/`.
+1. **Lens view model.** Add `glasses-rokid/lib/view.ts` with the same `LensView` shape as `glasses-app/src/lens/view.ts` (`label`, `cue`, `mate`, `status`, `focus`, `sim`). Copy it rather than import it: AIUI can't reach outside the agent folder, and our `.ts` must avoid mixed type/value imports.
+2. **Lens lines.** Add `glasses-rokid/lib/lines.ts`: a pure function from `LensView` to the page's lines (label, cue, teammate, status), each with its opacity step (100/60/40 %) and a `check` flag for the CHECK outline. Unit-test it for NEXT, ANSWER, CHECK, BACK TO, TIME, teammate note, Listening and empty.
+3. **Demo script.** Add `glasses-rokid/lib/demo.ts` with the frames from `glasses-app/src/lens/fixtures.ts` (`LENS_FIXTURES`) and `glance.ts` (`GLANCE_FRAMES`), in order: NEXT → ANSWER → CHECK → BACK TO → TIME → teammate note → Listening.
+4. **Cue page.** Draw the label, cue, teammate and status lines from `setData`; CHECK gets a 1 px green border; each line is one line with an ellipsis. In demo mode, **Swipe forward (`ArrowDown`) / Swipe backward (`ArrowUp`)** step through the demo frames, with `preventDefault()`.
+5. **Layout height.** Try anchoring the block to the bottom of 640 px (the simulator's height) versus 352 px (the docs' `_blank` canvas). Keep both behind one constant and pick on the glasses in Step 6. Keep the top of the view clear either way.
+6. **Input.** Keep `lib/taps.ts` as tested: `Enter` hides, `Backspace` on a hidden cue shows it, `Backspace` on a showing cue exits, `GlobalHook` swallowed. A new cue arriving makes the lens visible again, as on G2. Add `onVoiceWakeup` + `preventDefault()` so "Hi Rokid" doesn't cover the cues (to confirm on the device).
+7. **Debug line.** Keep `key <code>` but behind a `DEBUG` constant, on for now, off for the demo video.
+8. **Checks.** `npm test`, `npm run check` (0 diagnostics), `npm run preview` (screenshot each cue type at 480 × 352 and 480 × 640), `npm run pack`.
+9. **Studio check.** Push, re-import from GitHub (Studio in 中文 for the import), pick "page-Subtext", and step through every frame with the Temple Controls. Screenshot each one into `docs/rokid/shots/step2/`.
+10. **Notes.** Add what we learn to `aiui-notes.md`, and commit and push to `abhijandyala`.
+
+**Done when:** all seven cue types show correctly in Studio's simulator, tap, double tap and swipes behave as above, and every check passes.
+
+## Step 3: the backend on Railway "subtext"
+
+**Goal:** speech-service reachable over `https://` and `wss://` from the internet, so the glasses (through the phone) can stream to it in Step 4. Railway project **"subtext"** (id `5eeff2c5-139a-45ce-a301-df9eababe595`, environment `production`). **Nothing is deployed without Abhi's explicit OK, and nothing ever goes to the "speaknow" project.**
+
+What speech-service is today (from the code): a Node HTTP server plus a WebSocket server on the same port (`PORT`, default 8787), started with `npm start` (`tsx src/main.ts`). Routes: `GET /health`, `GET /v0/talks/:id`, `POST /v0/messages`, `POST /v0/voice-correction`, and the WebSocket (`/session` for audio and cues, `/prep` for notes-service). It reads `DEEPGRAM_API_KEY`, `OPENAI_API_KEY` (or the Anthropic keys), `AI_PROVIDER`, `SEMANTIC` and `STATE_DIR`. **It has no authentication.**
+
+1. **Add an access token (code change in `speech-service/`, needs Abhi's OK to touch it).** A public URL with no auth would let anyone stream audio and spend our Deepgram and OpenAI credit. If `SUBTEXT_TOKEN` is set, require it on the WebSocket upgrade (`Authorization: Bearer …`, which `wx.connectSocket` can send, with a `?token=` fallback) and on the `/v0/*` routes. Leave `/health` open. Unset keeps today's local behaviour. Add tests.
+2. **Decide state storage.** `.state` (point IDs, model extractions) is lost on every Railway redeploy. Either use `STATE_DIR=off` for the hackathon, or attach a Railway volume at `/data` and set `STATE_DIR=/data`. Recommendation: a volume, so a prepared talk survives a redeploy.
+3. **Decide notes-service.** The phone setup flow (talks, decks, teammates, Telegram) needs notes-service, which calls speech-service at `NOTES_PREP_URL` (default `ws://localhost:8787/prep`). For the Rokid demo: run notes-service on the laptop pointed at the Railway URL, or deploy it as a second Railway service in "subtext". Recommendation: a second service, so the demo doesn't depend on the laptop.
+4. **Relink the Railway CLI first.** This folder is linked to "speaknow". Run `railway link` and choose project **subtext**, environment **production**, then confirm with `railway status` that it says `subtext` before any other Railway command.
+5. **Create the service** in "subtext" with root directory `speech-service`, start command `npm start`, and Node 22 or later. Railway provides `PORT`.
+6. **Variables.** Check (names only, never values) that the "subtext" variables are present: `DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, plus `TELEGRAM_BOT_TOKEN` for notes-service. Abhi adds `SUBTEXT_TOKEN` in Railway, the same way as the other keys. I never type keys into Railway.
+7. **Ask Abhi for the OK, then deploy** (`railway up` from `speech-service/`, or a GitHub deploy of branch `abhijandyala`) and generate a public domain (`railway domain`).
+8. **Smoke test from the laptop:** `GET https://<domain>/health` shows `stt: deepgram` and the AI provider. Then point the G2 phone app's Rehearse mode at it (`VITE_GATEWAY_URL=wss://<domain>/session`) and speak one pause to get a real cue back. Note the latency.
+9. **Record it:** the domain (not the token) goes in `build-path.md` and memory. The token for the glasses goes in a git-ignored `glasses-rokid/config.local.ts`.
+10. **Costs:** after the smoke test, check usage in Deepgram and OpenAI so a stuck session can't run up a bill unnoticed.
+
+**Done when:** `/health` answers over HTTPS, a `wss://…/session` without the token is refused, and with the token a spoken pause gets a cue back.
+
+After Step 3: Step 4 wires A's mic (`getRecorderManager`, 16 kHz PCM) and the `wss://` socket into the cue page.

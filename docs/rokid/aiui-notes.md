@@ -326,12 +326,12 @@ Reading the user's Rokid account from an agent is **available only on the China 
 
 Publishing to the Hi Rokid Agent Store requires the Build & Review details: name, category, description, opening message, icon, a reason for each permission, and 3–5 preview files with at least one image and one video. Then Submit for Review. Request domains must be on the **developer-console allowlist** before publishing. **Not needed for the hackathon.** (`0-guide/quickstart/quickstart`; `0-guide/bundle/publish`; `0-guide/basic/network/usage`)
 
-### Our `EXECUTION_FAILED: 新建智能体失败` error
+### Our `EXECUTION_FAILED: 新建智能体失败` error (solved December 4)
 
-- The error text appears **nowhere** in the AIUI docs or the AIX CLI source; I searched both repos. Nobody on the Rokid Discord has reported it either.
-- **Best lead:** both Build with AIUI Studio and Web Simulation Debugging say that the **first time you use AIUI CODING, you must download and enable the built-in `aiui-dev` skill** ("Enable the built-in `aiui-dev` skill if prompted"). Our three attempts ("Completed workspace_exists", then failure about 2 seconds in) happened on a brand-new account that had never enabled it.
-- **Other possibilities:** the account isn't linked to Hi Rokid yet (the Discord mentions a "Link Hi Rokid Account" popup), or a Rokid server fault. Weiqi has been asked.
-- **We don't need AIUI CODING.** Local or GitHub import into Studio, or `aix install` over ADB, avoids it entirely.
+- **Cause:** the Rokid developer account wasn't linked to a Hi Rokid account. Rokid's agent-list API (`POST rcs-internal.rokid.com/metis/agent/getAIUIAgentList`) answered code **40003, "必须绑定海外账号"** ("you must link an overseas account"). With no agent list, Studio can't create or import anything. (Tested in Studio Global 1.4.0, December 3–4, 2026.)
+- **Same root cause, three symptoms:** "No agents yet" in the sidebar, "新建智能体失败" (creating an agent failed) from AIUI CODING, and "Directory import failed: 云端智能体列表尚未就绪，无法安全生成新名称" ("the cloud agent list isn't ready, so a new name can't be generated safely").
+- **Fix (Abhi did it):** open `https://account-web.rokid.com/?lang=en&checkbind=1`, then in the **Link Hi Rokid Account** box enter the Hi Rokid app's email and the 6-digit code it sends. After that the same API answered code 1, "success", with an empty list.
+- The error text still appears nowhere in the AIUI docs. The `aiui-dev` skill lead above was wrong.
 
 ### What this means for Subtext
 
@@ -806,6 +806,8 @@ Taps from the right temple, left temple and ring all count the same.
 | Don't let the assistant take over | none | **`onVoiceWakeup`**: `preventDefault()` while a talk is live | Stops "Hi Rokid" or the touch-wake gesture from opening Rokid's assistant over the cues. Check it's allowed and behaves on the device. |
 | Hands-free hide / recall (optional) | none (IMU ignored) | **`onHeadGesture`**: `shake` → hide, `nod` → recall, only with `confidence ≥ 0.8`, `mode: 'normal'` | **Off by default:** presenters nod and shake their heads naturally while speaking, so false triggers are likely. Rokid also warns against using head movement as the only path. Maybe a setting for practice runs. |
 
+**Correction (December 4, from Studio's simulator; see "Studio simulator" below):** the simulator sends **`GlobalHook` before every gesture**, then `Enter` for a tap, **`Backspace` for a double tap**, `ArrowDown` for a forward swipe and `ArrowUp` for a backward swipe. So `GlobalHook` can't mean "recall", and the double tap is `Backspace`, not two `Enter`s. The cue page now uses: `Enter` = hide; `Backspace` on a hidden cue = show (and kept from closing the app); `Backspace` on a showing cue = Rokid's back, which exits; `GlobalHook` swallowed. The "End the pitch" row above needs rethinking, because `Backspace` is now the recall gesture.
+
 ### How the code would change
 
 - **Keep:** the intent vocabulary (`tap`, `double_tap`, `swipe_up`/`swipe_down`) and the session actions (`dismiss`, `recall`, `undoLastDismiss`, the exit flow) in `session/` and `main.ts`. They're already independent of the device.
@@ -835,3 +837,42 @@ Built December 4, 2026 in `glasses-rokid/` (see its README).
 - **Checked in the preview:** the cue renders at the bottom in green; one Enter hides it; a double Enter brings it back; the debug line shows `key Enter`.
 - **Quirk found:** AIUI's TypeScript rejects mixed type/value imports (`import { a, type B }`) at runtime ("Unsupported TypeScript feature: mixed type/value imports"), and `aix check` doesn't catch it. Use separate `import type` lines.
 - **Quirk found:** macOS `.DS_Store` gets packed unless it's in `.aixignore`.
+
+## Studio simulator (Step 1, card 12)
+
+Tested December 4, 2026 in AIUI Studio Global **1.4.0** (web bundle `international-rizon-web` 1.7.12, file `assets/index-7CTBuG8z.js`). These facts come from using Studio and from reading that bundle, not from the AIUI docs, which don't cover them.
+
+### Getting the agent in
+
+- **The account must be linked to Hi Rokid first.** See "Our `EXECUTION_FAILED` error" above.
+- **The GitHub import works**, and it needs no folder picker: New Agent → Import from GitHub → `https://github.com/abhijandyala/Subtext_Heads_Up_Hackathon/tree/abhijandyala/glasses-rokid`. Studio downloads the branch's zip from GitHub and opens the folder as an in-memory project. It's **read-only**: Studio never writes back to GitHub, and new commits need another import.
+- **Studio bug in English mode:** a link with a branch *and* a folder fails with "GitHub ref not found: abhijandyala/glasses-rokid". Studio tries each split of `<ref>/<path>`, longest first, and should move on when a ref isn't found. But it recognises "not found" by comparing the error to the untranslated Chinese text "GitHub 引用不存在：", and in English the error has already been translated, so it stops at the first try. **Workaround:** switch Studio to 中文 (account menu → Language), import, then switch back. A commit hash doesn't work either: Studio only looks up branches and tags.
+- Studio named the imported agent after the repo owner ("abhijandyala…"), with a "Pending" (待上传) badge.
+
+### How the simulator shows the page
+
+- The simulator screen is **480 × 640, portrait**. Our page is 352 px tall, so the cue sits mid-screen instead of at the bottom. Which height the real lens shows still needs checking on the glasses.
+- The page picker lists the page as **"page-Subtext"**. The simulator boots to the glasses' home screen ("Wake the AI assistant by saying 乐奇"), and choosing the page opens it.
+- The cue renders as designed: label at 60 % green, 24 px monospace cue at 100 %, status at 40 %.
+
+### Temple controls: what the simulator sends
+
+From the function that handles the simulator's Temple Controls buttons (in the bundle above), each button sends a key down and key up of **`GlobalHook`**, then:
+
+| Simulator button | Key the page gets |
+|---|---|
+| Click (单击) | `Enter` |
+| Double-click (双击) | `Backspace` |
+| Swipe forward (向前滑动) | `ArrowDown` |
+| Swipe backward (向后滑动) | `ArrowUp` |
+
+- **First run, old code:** Click hid the cue (`key Enter` on the debug line). Double-click **closed Subtext** and went back to the home screen, because `Backspace` wasn't handled.
+- **After the fix (commit 592ffa1):** Click hides; Double-click brings the cue back with `key Backspace` on the debug line and **the app stays open**, so `preventDefault()` on `Backspace` works in the simulator; a second Double-click on the visible cue exits to the home screen, as designed.
+- Studio's own system screen treats a double tap as "clear the conversation and reset". On real glasses, `Backspace` (double tap) is probably the system "back" too.
+
+### Still to check on real glasses
+
+1. Do the glasses send the same keys (`GlobalHook` first, `Backspace` for a double tap)?
+2. Does `preventDefault()` on `Backspace` keep Subtext open on the device, as it does in the simulator?
+3. Where does a 352 px page sit on the real lens, and is 640 px of height usable?
+
