@@ -7,7 +7,7 @@ It talks to the glasses app only through `docs/contract.md`. Answers to Abhi's c
 ```
 cd speech-service
 npm install
-npm test                                         # 85 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket, token, limits
+npm test                                         # 93 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket, token, limits, deploy
 npm run replay -- fixtures/runs/run-a.json       # scripted run: timestamp, event, cue text and source
 npm run listen -- recording.m4a --semantic       # a real recording through Deepgram + OpenAI
 npm start -- --talk fixtures/demo-talk.json      # ws://localhost:8787, the URL the glasses app already uses
@@ -57,6 +57,14 @@ Locally nothing changes: with `SUBTEXT_TOKEN` unset, there is no token and no li
 | `LIMIT_VOICE_PER_MINUTE` | 10 | `/v0/voice-correction` answers 429 |
 
 With a token set, every socket is also pinged every 30 s, and one that doesn't answer is dropped.
+
+## Deploying (Railway)
+`speech-service/railway.json` holds the build and start settings. The service builds from the **repo root**, not this folder, because `src/contract.ts` imports `glasses-app/src/contract/` while it runs. The exact service settings and why each is needed are in [docs/rokid/step3-backend-plan.md](../docs/rokid/step3-backend-plan.md), "Card 04 result".
+- Node 22.12 or newer (`engines`). `tsx` is a runtime dependency, because `npm start` runs it.
+- It listens on `PORT` on every IPv4 and IPv6 address. `HOST` narrows that to one address.
+- SIGTERM closes every socket and the port, then exits 0. If closing hangs, it exits anyway after 5 s.
+- `STATE_DIR` takes an absolute path, such as `/data` on a volume, and creates it if needed.
+- Keep the lockfile installable by npm 10 (Node 22): `tests/deploy.test.ts` checks it. If it fails after an `npm install` with npm 11, regenerate it with npm 10, for example `docker run --rm -v "$PWD":/app -w /app node:22 npm install --package-lock-only --ignore-scripts`.
 
 ## How it works
 | Stage | Where | What |

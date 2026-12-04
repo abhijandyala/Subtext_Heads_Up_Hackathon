@@ -27,6 +27,8 @@ const FORGET_MS = 10 * 60_000
 
 export interface ServerOptions {
   port: number
+  /** Address to listen on. Default: every IPv4 and IPv6 address (Node's default, '::' dual-stack). */
+  host?: string
   /** Fixture(s) with prep messages to load at startup, e.g. fixtures/demo-talk.json */
   preload?: string[]
   /** Override the transcriber (tests). Default: Deepgram if DEEPGRAM_API_KEY is set. */
@@ -378,7 +380,11 @@ export async function startServer(opts: ServerOptions) {
     })
   })
 
-  await new Promise<void>(resolve => http.listen(opts.port, resolve))
+  await new Promise<void>((resolve, reject) => {
+    http.once('error', reject)
+    if (opts.host) http.listen(opts.port, opts.host, resolve)
+    else http.listen(opts.port, resolve)
+  })
   const port = (http.address() as { port: number }).port
   log(`[server] listening on ws://localhost:${port} (ai: ${useAi ? describeProvider() : 'off'}, stt: ${process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none'})`)
   log(`[server] auth: ${token ? 'token required on WebSockets and /v0' : 'off (SUBTEXT_TOKEN unset)'}; limits: ${describeLimits(limits)}`)

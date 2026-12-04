@@ -172,3 +172,51 @@ Abhi chose all five recommended options ("Yes, all recommended"):
   - notes-service connected its `/prep` socket with `NOTES_PREP_TOKEN` and exchanged prep.
   - The phone app in Rehearse mode (plain browser tab, built with `VITE_GATEWAY_TOKEN`) connected and, with `?autostart=1`, started a live session in speech-service. The browser pane blocks the microphone, so no audio went through.
   - The token didn't appear in any of the four logs; speech-service showed it as `token=***`.
+
+## Card 04 result: speech-service is deployable (Dec 4, 2026)
+
+**What changed** (behaviour unchanged locally):
+- `speech-service/package.json`: `"engines": { "node": ">=22.12.0" }`. That's the floor: `openai` needs 22, `--env-file-if-exists` (in `npm start`) 22.9, and vitest 22.12. `tsx` moved from dev to runtime dependencies, because `npm start` runs it.
+- `speech-service/package-lock.json`: regenerated with npm 10, adding `@emnapi/core` and `@emnapi/runtime` (rolldown's optional peers, via vitest). No version changed.
+  - Without them, npm 10's `npm ci` (Node 22's npm) refuses the lockfile ("Missing: @emnapi/core@2.0.0-beta.2 from lock file"), so a Railway build on Node 22 would have failed.
+  - npm 11, the Mac's, accepts either. `tests/deploy.test.ts` guards it.
+- `src/main.ts` / `src/server.ts`:
+  - optional `HOST` (default unchanged: Node listens on `::`, every IPv4 and IPv6 address);
+  - SIGTERM/SIGINT log "shutting down", close every socket and the port, exit 0, with a 5 s fallback exit;
+  - a listen error now rejects instead of hanging.
+- `speech-service/railway.json`: the smallest config-as-code file. It isn't at the repo root, so a later notes-service service in the same repo doesn't pick it up.
+- 8 new tests in `tests/deploy.test.ts` (93 total). `npm run typecheck` is clean.
+
+**Clean-copy check** (outside the repo, no `.env`; tracked files of `speech-service/`, `glasses-app/src/contract/` and the root `package.json`):
+- **Mac, Node 25.2.1 / npm 11:** `npm ci --prefix speech-service`, then `PORT=18787 STATE_DIR=<absolute path> npm start --prefix speech-service`.
+  - `/health` answered on `127.0.0.1` and `[::1]`.
+  - `POST /v0/messages` with the demo talk wrote `point-ids-talk-demo.json` into the absolute state folder.
+  - SIGTERM: "SIGTERM: shutting down", and the process exited.
+- **Linux, Node 22.23.2 / npm 10.9.8** (the `node:22` image already on this Mac), with Railpack's runtime variables `NODE_ENV=production`, `NPM_CONFIG_PRODUCTION=false`, `CI=true`:
+  - `npm ci` failed with the old lockfile (above) and passed with the new one.
+  - `npm start` with `PORT=8080 STATE_DIR=/data` (a mounted volume) listened on `[::]:8080`, answered `/health` from the Mac over IPv4, and wrote `point-ids-talk-demo.json` to `/data`.
+  - `docker stop` (SIGTERM): exit code 0 in under a second.
+
+**Railway service settings for card 07** (nothing created yet). Sources: [Monorepo](https://docs.railway.com/deployments/monorepo), [Config as code](https://docs.railway.com/config-as-code) and its [reference](https://docs.railway.com/config-as-code/reference), [Railpack Node](https://railpack.com/languages/node), [Private networking library configuration](https://docs.railway.com/networking/private-networking/library-configuration), all read on Dec 4, 2026.
+
+| Setting | Value | Why |
+|---|---|---|
+| Project / environment | `subtext` (5eeff2c5-139a-45ce-a301-df9eababe595) / `production` | Never `speaknow` |
+| Service name | `speech-service` | |
+| Source | GitHub `abhijandyala/Subtext_Heads_Up_Hackathon`, branch `abhijandyala` (or `railway up` from the repo root; card 06 decides) | |
+| Root directory | **empty** (repo root) | `src/contract.ts` imports `../../glasses-app/src/contract/*` at run time. Railway's monorepo page: with a root directory set, "Railway will only pull down files from that directory". |
+| Config file path (Settings → Config-as-code) | `/speech-service/railway.json` | "The Railway Config File does not follow the Root Directory path"; a custom file is set "on the service settings page" with its absolute path |
+| Builder | Railpack (`railway.json`) | Railway's default; it detects Node from the root `package.json` |
+| Build command | `npm ci --prefix speech-service` (`railway.json`) | Installs speech-service's own lockfile. Railpack keeps dev dependencies unless `RAILPACK_PRUNE_DEPS` is set; tsx is a runtime dependency anyway. |
+| Start command | `npm start --prefix speech-service` (`railway.json`) | Runs `tsx src/main.ts` in `speech-service/`. npm passes SIGTERM on (checked in Docker). |
+| Watch paths | `/speech-service/**`, `/glasses-app/src/contract/**` (`railway.json`) | Changes elsewhere (evidence, glasses-rokid…) don't redeploy it |
+| Healthcheck | `/health`, 60 s timeout (`railway.json`) | Open without a token; 200 when up |
+| Restart policy | on failure, 5 retries (`railway.json`) | |
+| Variable `RAILPACK_NODE_VERSION` | `22` | Not a secret. Railpack reads it before `engines`. The root `package.json` says `>=22`, which would leave the major open; 22 is the version tested above (Node 22 is in LTS until April 2027). |
+| Variable `SUBTEXT_TOKEN` | **Abhi types it** (`openssl rand -hex 32`) | Turns on the token and the limits |
+| Variables `DEEPGRAM_API_KEY`, `OPENAI_API_KEY` | **Abhi types them** | Without them the service runs degraded (no transcription, no AI) |
+| Variable `STATE_DIR` | `/data` | With the volume below |
+| Volume | mounted at `/data` (card 06 checks the price, card 07 creates it only after Abhi's OK) | Decision 3 |
+| `PORT` | not set; Railway provides it | The service reads `PORT` |
+| `HOST` | not set | The default already listens on IPv4 and IPv6, which Railway's private networking needs |
+| Public domain | generate a `*.up.railway.app` domain after the first deploy (card 07, with OK) | |
