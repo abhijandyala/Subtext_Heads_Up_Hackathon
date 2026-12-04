@@ -7,7 +7,7 @@ It talks to the glasses app only through `docs/contract.md`. Answers to Abhi's c
 ```
 cd speech-service
 npm install
-npm test                                         # 96 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket, token, limits, deploy, remote check
+npm test                                         # 100 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket, token, limits, deploy, remote check, Deepgram reconnects
 npm run replay -- fixtures/runs/run-a.json       # scripted run: timestamp, event, cue text and source
 npm run listen -- recording.m4a --semantic       # a real recording through Deepgram + OpenAI
 npm start -- --talk fixtures/demo-talk.json      # ws://localhost:8787, the URL the glasses app already uses
@@ -57,6 +57,10 @@ Locally nothing changes: with `SUBTEXT_TOKEN` unset, there is no token and no li
 | `LIMIT_VOICE_PER_MINUTE` | 10 | `/v0/voice-correction` answers 429 |
 
 With a token set, every socket is also pinged every 30 s, and one that doesn't answer is dropped.
+
+**When a provider fails** (always on, token or not):
+- **Deepgram drops or refuses the stream:** retries wait 1 s, 2 s, 4 s… up to 30 s. After `DEEPGRAM_MAX_RECONNECTS` (default 8) failures in a row, the session goes on without transcription, with pauses and section cues only; the app gets `service_status: down` ("transcription unavailable"). A connection only counts as recovered after staying up for 10 s, and an ended session never opens a new stream.
+- **OpenAI fails:** at most 1 retry. Calls time out after 8 s for live matching and 90 s for extraction. Cues fall back to exact words and section order (`degraded`, "Cues limited"), and the heuristic outline stands in for extraction.
 
 ## Deploying (Railway)
 `speech-service/railway.json` holds the build and start settings. The service builds from the **repo root**, not this folder, because `src/contract.ts` imports `glasses-app/src/contract/` while it runs. The exact service settings and why each is needed are in [docs/rokid/step3-backend-plan.md](../docs/rokid/step3-backend-plan.md), "Card 04 result".

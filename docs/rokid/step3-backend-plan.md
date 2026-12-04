@@ -434,3 +434,38 @@ There's nothing to point the phone app at yet: `railway status` shows subtext/pr
 - **Microphone:** the built-in browser pane blocks the microphone (seen in card 03), so Rehearse with the laptop mic has to run in Chrome (Claude in Chrome) or your own browser. Abhi speaks; the card says exactly when and what.
 - **notes-service:** the phone's talk setup goes through notes-service. If it's on Railway (card 09), its `NOTES_CORS_ORIGINS` must include the Vite origin (`http://localhost:5173`), and the phone setup link is built from `~/.subtext-notes-owner`. If it stays on the laptop, it's started with `NOTES_PREP_URL=wss://<speech-domain>/prep` and `NOTES_PREP_TOKEN` from `~/.subtext-token`.
 - **Compare with:** the local baseline from card 08: cue 2–62 ms after the pause began, about 1.0–1.06 s after the speaker went quiet.
+
+## Card 11: costs, limits and safety (Dec 4, 2026)
+
+`railway status` says subtext/production, with no services deployed, so there was nothing to redeploy (and no OK to do so).
+
+### What speech-service guards against
+
+| Risk | Guard | Where |
+|---|---|---|
+| A session left running | Ends after 30 min (`LIMIT_SESSION_MINUTES`) | card 02, `src/limits.ts` |
+| A socket that stops sending audio | The live session ends after 120 s with no audio (`LIMIT_IDLE_SECONDS`), which stops Deepgram. Dead sockets are dropped by a 30 s ping. | card 02 |
+| Too many sessions | At most 5 live sessions (`LIMIT_SESSIONS`) and 20 sockets (`LIMIT_SOCKETS`), 1 MB messages, 10 voice corrections a minute | card 02 |
+| Strangers | `SUBTEXT_TOKEN` on every WebSocket and `/v0/*` | card 02 |
+| **Deepgram down, or a bad key** | **Fixed in this card.** Before, a dropped Deepgram stream reconnected every 1 s for as long as the session lived. And if the session ended while a reconnect was waiting, the reconnect still opened a new Deepgram stream that nothing closed (its keep-alive held it open). Now: backoff of 1 s, 2 s, 4 s… up to 30 s; after `DEEPGRAM_MAX_RECONNECTS` (default 8) failures in a row it reports `down` and stops; a link counts as recovered only after 10 s up; `finish()` cancels a waiting retry and closes a socket that's still connecting. | `src/live/transcriber.ts`, 4 tests in `tests/deepgram-reconnect.test.ts` against a local stand-in for Deepgram (refusing, dropping, healthy) |
+| OpenAI down | Already guarded: `maxRetries: 1`, 8 s timeout for live matching and 90 s for extraction, fallback to exact words, section order and the heuristic outline (`degraded`, "Cues limited") | `src/ai/openai.ts`, `src/live/semantic.ts`, `src/prep/extract-model.ts` |
+
+100 tests pass (4 new), stable over five runs. `npm run typecheck` is clean.
+
+### Where to see usage and spending, and what to set (Abhi sets these; nothing here changes billing)
+
+- **Railway.** Workspace → **Usage** (railway.com, account switcher, then the workspace's Usage page).
+  - `railway usage limit status` (read-only) on Dec 4 showed:
+    - **$22.61 used this period** (it ends Dec 25);
+    - a **$60 email alert** and a **$75 hard limit** already set;
+    - the Agent hard limit at $20.
+  - So the $5 Hobby credit is already used, and subtext's estimated $2–3 a month will be billed on top.
+  - Railway's [Cost Control](https://docs.railway.com/pricing/cost-control) page: the hard limit takes **all of the workspace's workloads offline** when it's reached, every project, not just subtext. Keep it comfortably above normal use; the email alert is the safe signal.
+  - **For subtext alone:** once the service exists, set **Settings → Deploy → Replica Limits** on speech-service (suggested 1 vCPU / 1 GB). The same page says limits set too low make the service crash; it idles at about 0.1 GB.
+- **Deepgram.** console.deepgram.com → your project → **Usage** (minutes of audio per day, filterable by API key) and **Billing** (balance and plan).
+  - I didn't find a spending-alert setting in Deepgram's docs (its API reference has Usage and Billing sections only), so the caps are on our side: the 30-minute sessions, 5 sessions at once, and stopping on idle.
+  - **Suggested:** a separate Deepgram API key just for Railway, so its usage shows apart and it can be revoked alone. If the account runs on prepaid credit, that balance is a natural cap; check Billing to see which plan it is.
+  - One remote check spends about 1 minute of audio.
+- **OpenAI.** platform.openai.com → **Usage** (per day, per project and key).
+  - **Suggested:** a separate project, for example "subtext-railway", with its own key for Railway. In that project's **Limits** settings, set a monthly budget with an email alert. I couldn't confirm the exact menu names without signing in, so look for "Limits" or "Budget" under the project's settings.
+  - Live matching uses `gpt-5.4-mini` per sentence and extraction uses `gpt-5.5` once per deck. The extraction cache on the `/data` volume avoids paying twice for the same deck.

@@ -129,6 +129,10 @@ export class DeepgramTranscriber implements Transcriber {
   private lastSend = 0
   private closing = false
   private queue: Uint8Array[] = []
+  /** Failed or dropped connections in a row (reset when one opens). */
+  private failures = 0
+  private retryTimer: NodeJS.Timeout | null = null
+  private openedAt = 0
 
   constructor(
     private apiKey: string,
@@ -136,9 +140,35 @@ export class DeepgramTranscriber implements Transcriber {
     private model = process.env.DEEPGRAM_MODEL ?? 'nova-3',
     /** This talk's names and rare terms (Nova-3 keyterm prompting), so they're heard as written. */
     private keyterms: string[] = [],
+    /** Rokid Step 3 (card 11): reconnect backoff and its limit, and the endpoint (tests). */
+    private opts: { url?: string; retryMs?: number; maxRetryMs?: number; maxRetries?: number; stableMs?: number } = {},
   ) {}
 
+  /** After a drop: wait 1 s, 2 s, 4 s… up to 30 s, and give up after DEEPGRAM_MAX_RECONNECTS (default 8)
+   *  failures in a row, so a broken key or an outage never turns into a reconnect loop for the rest of the
+   *  session. The session goes on without transcription (pauses and section cues still work). Never after
+   *  finish(): a session that has ended must not open a new Deepgram stream. */
+  private scheduleReconnect() {
+    if (this.closing || this.retryTimer) return
+    this.failures += 1
+    const max = this.opts.maxRetries ?? Number(process.env.DEEPGRAM_MAX_RECONNECTS ?? 8)
+    if (this.failures > max) {
+      this.log(`[stt] deepgram: ${max} reconnects failed; giving up for this session`)
+      this.onStatus('down', 'transcription unavailable')
+      return
+    }
+    const delay = Math.min(this.opts.maxRetryMs ?? 30_000, (this.opts.retryMs ?? 1000) * 2 ** (this.failures - 1))
+    this.onStatus('degraded', 'transcription reconnecting')
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      if (this.closing) return
+      void this.start().catch(() => {}) // a failed attempt closes too, and that schedules the next one
+    }, delay)
+    this.retryTimer.unref?.()
+  }
+
   start(): Promise<void> {
+    if (this.closing) return Promise.resolve()
     const params = new URLSearchParams({
       model: this.model,
       encoding: 'linear16',
@@ -161,9 +191,14 @@ export class DeepgramTranscriber implements Transcriber {
     this.streamSamples = 0
     this.nextSessionMs = null
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params}`, { headers: { Authorization: `Token ${this.apiKey}` } })
+      const ws = new WebSocket(`${this.opts.url ?? 'wss://api.deepgram.com/v1/listen'}?${params}`, { headers: { Authorization: `Token ${this.apiKey}` } })
       this.ws = ws
       ws.on('open', () => {
+        if (this.closing) {
+          ws.terminate()
+          return resolve()
+        }
+        this.openedAt = Date.now()
         this.onStatus('ok')
         for (const chunk of this.queue.splice(0)) ws.send(chunk)
         this.keepAlive = setInterval(() => {
@@ -179,11 +214,14 @@ export class DeepgramTranscriber implements Transcriber {
       ws.on('close', code => {
         if (this.keepAlive) clearInterval(this.keepAlive)
         this.keepAlive = null
+        if (this.ws === ws) this.ws = null
+        // Only a connection that stayed up a while counts as recovered; one that opens and drops at once doesn't.
+        if (this.openedAt && Date.now() - this.openedAt >= (this.opts.stableMs ?? 10_000)) this.failures = 0
+        this.openedAt = 0
         if (!this.closing) {
           this.log(`[stt] deepgram closed (${code}); reconnecting`)
-          this.onStatus('degraded', 'transcription reconnecting')
           this.flushUtterance()
-          setTimeout(() => void this.start().catch(() => this.onStatus('down', 'transcription unavailable')), 1000)
+          this.scheduleReconnect()
         }
       })
     })
@@ -213,8 +251,11 @@ export class DeepgramTranscriber implements Transcriber {
 
   async finish() {
     this.closing = true
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
     const ws = this.ws
     if (!ws || ws.readyState !== WebSocket.OPEN) {
+      ws?.terminate() // still connecting: don't leave it to open after the session
       this.flushUtterance()
       return
     }
