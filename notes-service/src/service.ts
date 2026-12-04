@@ -103,7 +103,7 @@ export async function startService(
       },
     }
     // Section 4: the speaker's conflict cards share the correction record with the phone.
-    const prepLink = new PrepLink(config.prepUrl ?? null, db, log)
+    const prepLink = new PrepLink(config.prepUrl ?? null, db, log, undefined, config.prepToken)
     prepForCleanup = prepLink
     let botRef: Bot | null = null
     const speaker = new SpeakerBot({
@@ -204,6 +204,7 @@ export async function startService(
       speaker,
       notion: config.notion ?? null,
       speechHttp: config.prepUrl ? config.prepUrl.replace(/^ws(s?):/, 'http$1:').replace(/\/prep$/, '') : null,
+      speechToken: config.prepToken,
       store: db,
       api: bot.api,
       ownerToken,

@@ -83,6 +83,10 @@ Other flags: `--scenario N` (auto-play), `--speed 2`, `--port`. The app connects
 `VITE_GATEWAY_URL`, else `ws://localhost:8787/session` (the real speech service). Session audio is written to
 `tools/fake-gateway/out/<session>.wav` on End.
 
+If the speech service has an access token (`SUBTEXT_TOKEN`, Rokid Step 3), give the app the same value as
+`VITE_GATEWAY_TOKEN` (or `?gateway_token=`). A browser WebSocket can't send headers, so it's appended to the
+gateway URL as `?token=`, and hidden (`token=…`) in anything the app logs or shows. Unset, nothing changes.
+
 Scenarios live in `tools/fake-gateway/scenarios/NN-name.jsonl`. Each line has a `t_ms` (from session
 start) and one of:
 - `from: "adhvik"` + `msg`: a contract message sent to the app

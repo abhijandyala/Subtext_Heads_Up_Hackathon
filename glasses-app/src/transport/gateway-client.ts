@@ -9,6 +9,7 @@
 // right session. msg_id dedupe survives reconnects.
 import { CONTRACT_VERSION, type AbhiToAdhvik, type AdhvikToAbhi, type TeammateNote } from '../contract/events'
 import { validateInbound, validateMessage } from '../contract/validate'
+import { redactGatewayUrl } from './gateway-url'
 
 export type ConnectionState = 'idle' | 'connecting' | 'open' | 'closed' | 'error'
 
@@ -93,7 +94,7 @@ export class GatewayClient {
         resolve()
       }
       ws.onerror = () => {
-        if (!opened) reject(new Error(`cannot reach gateway at ${this.url}`))
+        if (!opened) reject(new Error(`cannot reach gateway at ${redactGatewayUrl(this.url)}`))
       }
       ws.onclose = () => {
         if (this.ws !== ws) return

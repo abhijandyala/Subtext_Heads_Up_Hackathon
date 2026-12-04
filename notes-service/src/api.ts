@@ -40,6 +40,8 @@ export interface ApiOptions {
   speaker?: SpeakerBot
   /** P13: the speech service's HTTP address (from NOTES_PREP_URL), for spoken corrections. */
   speechHttp?: string | null
+  /** Rokid Step 3: the speech service's token (NOTES_PREP_TOKEN), sent as a Bearer header. */
+  speechToken?: string
   /** P12: Save to Notion, when configured. */
   notion?: NotionConfig | null
 }
@@ -362,7 +364,7 @@ export function phoneApi(opts: ApiOptions) {
         const audio = str(b.audio_base64, 'audio_base64', 4 * 1024 * 1024)
         const res = await fetch(`${opts.speechHttp}/v0/voice-correction`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', ...(opts.speechToken ? { authorization: `Bearer ${opts.speechToken}` } : {}) },
           body: JSON.stringify({ audio_base64: audio, mime: typeof b.mime === 'string' ? b.mime.slice(0, 60) : '', options: (k.options as Array<{ value: string }>).map(o => o.value) }),
           signal: AbortSignal.timeout(20_000),
         }).catch(() => null)

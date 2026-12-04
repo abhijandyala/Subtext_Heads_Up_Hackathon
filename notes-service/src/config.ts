@@ -38,6 +38,9 @@ export interface Config {
    * NOTES_PREP_URL=off disables it.
    */
   prepUrl?: string
+  /** Rokid Step 3: the speech service's SUBTEXT_TOKEN (NOTES_PREP_TOKEN), sent as a Bearer header on the
+   *  prep socket and on spoken corrections. Unset = no header, as before. Never logged. */
+  prepToken?: string
   /** P12: Save to Notion (NOTION_TOKEN + NOTION_PARENT_PAGE_ID; NOTION_API_ROOT for tests). Off when unset. */
   notion?: { token: string; parentPageId: string; apiRoot?: string }
 }
@@ -73,6 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // NOTES_SEED_DEMO=0: no demo talk, as someone opening the app for the first time sees it.
     seedDemo: env.NOTES_SEED_DEMO?.trim() === '0' ? false : undefined,
     prepUrl: env.NOTES_PREP_URL?.trim() === 'off' ? undefined : env.NOTES_PREP_URL?.trim() || 'ws://localhost:8787/prep',
+    prepToken: env.NOTES_PREP_TOKEN?.trim() || undefined,
     notion: env.NOTION_TOKEN?.trim() && env.NOTION_PARENT_PAGE_ID?.trim() ? { token: env.NOTION_TOKEN.trim(), parentPageId: notionPageId(env.NOTION_PARENT_PAGE_ID), apiRoot: env.NOTION_API_ROOT?.trim() || undefined } : undefined,
   }
 }

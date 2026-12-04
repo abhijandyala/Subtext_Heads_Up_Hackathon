@@ -13,7 +13,9 @@ afterEach(async () => {
 
 async function fakeSpeech(reply: (body: Record<string, unknown>) => [number, unknown]) {
   const asked: Array<Record<string, unknown>> = []
+  const auth: Array<string | undefined> = []
   const http = createServer((req, res) => {
+    auth.push(req.headers.authorization)
     let b = ''
     req.on('data', c => (b += c))
     req.on('end', () => {
@@ -29,7 +31,7 @@ async function fakeSpeech(reply: (body: Record<string, unknown>) => [number, unk
   await new Promise<void>(r => http.listen(0, '127.0.0.1', () => r()))
   closers.push(() => new Promise(r => (wss.clients.forEach(c => c.terminate()), wss.close(), http.close(r))))
   const port = (http.address() as { port: number }).port
-  return { url: `ws://127.0.0.1:${port}/prep`, asked, connected: () => sock?.readyState === 1, send: (m: Record<string, unknown>) => sock!.send(JSON.stringify({ v: 0, msg_id: `x-${Math.random()}`, ...m })) }
+  return { url: `ws://127.0.0.1:${port}/prep`, asked, auth, connected: () => sock?.readyState === 1, send: (m: Record<string, unknown>) => sock!.send(JSON.stringify({ v: 0, msg_id: `x-${Math.random()}`, ...m })) }
 }
 
 async function call(r: Running, method: string, path: string, body?: unknown) {
@@ -59,6 +61,24 @@ describe('P13 spoken correction', () => {
     expect(r.logs.join('\n')).not.toContain('RIFF') // the audio is never logged
 
     expect((await call(r, 'POST', '/talks/talk-1/conflicts/cf-nope/voice', { audio_base64: audio })).status).toBe(404)
+  })
+
+  it('sends NOTES_PREP_TOKEN to the speech service as a Bearer header (Rokid Step 3)', async () => {
+    const speech = await fakeSpeech(() => [200, { transcript: 'Use 30.', proposal: null }])
+    const r = await running({ prepUrl: speech.url, prepToken: 'prep-token-abc123', seedDemo: false })
+    await until('prep link', () => speech.connected())
+    await call(r, 'PUT', '/talks/talk-1', { title: 'Pitch', presenters: [{ presenter_id: 'p1', name: 'Abhi', wears_glasses: true }], wearer_presenter_id: 'p1' })
+    await call(r, 'POST', '/talks/talk-1/sources', { source_id: 'deck', name: 'Deck', format: 'pdf', units: [{ ref: 'slide 3', kind: 'slide', text: '13 paying customers', readable: true }] })
+    const options = [
+      { value: '13 customers', source: { source_id: 'deck', revision: 1, ref: 'slide 3' } },
+      { value: '30 customers', source: { source_id: 'deck', revision: 1, ref: 'slide 3' } },
+    ]
+    speech.send({ type: 'conflicts', talk_id: 'talk-1', basis: [{ source_id: 'deck', revision: 1 }], conflicts: [{ conflict_id: 'cf-1', subject: 'Paying customers', options }] })
+    await until('conflict', () => !!r.svc.store.getInbox('talk-1', 'conflicts'))
+    const out = await call(r, 'POST', '/talks/talk-1/conflicts/cf-1/voice', { audio_base64: Buffer.from('clip').toString('base64'), mime: 'audio/webm' })
+    expect(out.status).toBe(200)
+    expect(speech.auth).toEqual(['Bearer prep-token-abc123'])
+    expect(r.logs.join('\n')).not.toContain('prep-token-abc123')
   })
 
   it('passes on "no Deepgram key" plainly', async () => {

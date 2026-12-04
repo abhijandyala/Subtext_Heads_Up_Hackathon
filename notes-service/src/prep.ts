@@ -158,6 +158,8 @@ export class PrepLink {
     private readonly store: Store,
     private readonly log: (line: string) => void,
     private readonly onReview?: (sessionId: string) => void,
+    /** Rokid Step 3: the speech service's token, sent as `Authorization: Bearer`. Unset = no header. */
+    private readonly token?: string,
   ) {
     this.state = url ? 'offline' : 'off'
   }
@@ -199,7 +201,7 @@ export class PrepLink {
 
   private connect() {
     if (this.stopped || !this.url) return
-    const ws = new WebSocket(this.url)
+    const ws = new WebSocket(this.url, this.token ? { headers: { authorization: `Bearer ${this.token}` } } : undefined)
     this.ws = ws
     ws.on('open', () => {
       this.backoff = 250

@@ -159,3 +159,16 @@ Abhi chose all five recommended options ("Yes, all recommended"):
   - **Dead sockets** are instead found by a ping every 30 s.
 - Found and fixed along the way: a WebSocket error (such as a message over the size limit) had no listener, which would have crashed the whole process.
 - Tests: 85 (60 before), including `tests/auth.test.ts` and `tests/limits.test.ts`. `npm run typecheck` is clean.
+
+## Card 03 result (Dec 4, 2026)
+
+- glasses-app: optional `VITE_GATEWAY_TOKEN` (or `?gateway_token=`), appended to the gateway URL as `?token=` by `src/transport/gateway-url.ts`; the gateway client's "cannot reach" error hides it. Unset, the URL is unchanged. 4 new tests (279 total pass).
+- notes-service: optional `NOTES_PREP_TOKEN`, sent as `Authorization: Bearer` on the `/prep` socket and on `/v0/voice-correction`. Unset, no header. 3 new tests (141 total pass).
+- glasses-app's `npm run typecheck` still reports two unused variables in `tools/lens-probe/glyph-atlas.ts` and `pair-table.ts`. They were there before this card (same errors with the change stashed) and aren't touched here.
+- **Local check** with a throwaway token in the shell (deleted afterwards), the fake Telegram, and notes-service on a scratch database (its real `.env` not loaded):
+  - `/health` answered `{"ok":true,"sessions":0,"ai":"off","stt":"none","auth":"token"}`, with no talk ids.
+  - `/v0/talks/talk-demo`: 401 without the token, 200 with the Bearer header.
+  - WebSocket `/session`: refused with 401 and the "missing or wrong token" body without a token and with a wrong one; opened with the Bearer header and with `?token=`.
+  - notes-service connected its `/prep` socket with `NOTES_PREP_TOKEN` and exchanged prep.
+  - The phone app in Rehearse mode (plain browser tab, built with `VITE_GATEWAY_TOKEN`) connected and, with `?autostart=1`, started a live session in speech-service. The browser pane blocks the microphone, so no audio went through.
+  - The token didn't appear in any of the four logs; speech-service showed it as `token=***`.

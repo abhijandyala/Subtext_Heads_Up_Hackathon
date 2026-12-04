@@ -6,6 +6,7 @@ import { DOUBLE_AFTER_TAP_MS, InputAdapter } from './input/adapter'
 import { ExitFlow } from './session/exit'
 import { RESUME_SEQ_MARGIN, SessionStore, type PersistedSession } from './session/persist'
 import { GatewayClient, type DevCommand } from './transport/gateway-client'
+import { withGatewayToken } from './transport/gateway-url'
 import { NotesClient } from './transport/notes-client'
 import type { AdhvikToAbhi, TeammateNote } from './contract/events'
 import { MicCapture } from './audio/capture'
@@ -29,6 +30,9 @@ const GATEWAY_URL =
   gatewayParam && /^ws:\/\/(localhost|127\.0\.0\.1):\d+\//.test(gatewayParam)
     ? gatewayParam
     : (import.meta.env.VITE_GATEWAY_URL ?? 'ws://localhost:8787/session')
+/** Rokid Step 3: the speech service's token, when it has one (`?gateway_token=` or VITE_GATEWAY_TOKEN).
+ *  It rides on the socket URL as ?token=; GATEWAY_URL itself (shown on screen) stays without it. */
+const GATEWAY_TOKEN = params.get('gateway_token') ?? import.meta.env.VITE_GATEWAY_TOKEN
 /** `?autostart=0|1` decides; otherwise a session starts on load only when no phone is set up (glasses-only
  *  dev runs). With a phone, the talk starts from its Start button, after "Before you start" (P7). */
 const AUTOSTART_PARAM = params.get('autostart')
@@ -214,7 +218,7 @@ const panel = mountDevPanel(document.getElementById('dev')!, {
 })
 
 // ---- gateway -----------------------------------------------------------------
-const gateway = new GatewayClient(GATEWAY_URL, { acceptTeammateNotes: true, acceptDevCommands: true })
+const gateway = new GatewayClient(withGatewayToken(GATEWAY_URL, GATEWAY_TOKEN), { acceptTeammateNotes: true, acceptDevCommands: true })
 let wasOpen = false
 gateway.onState(state => {
   // G17: the socket came back mid-session: resend audio that may have died with the old one.

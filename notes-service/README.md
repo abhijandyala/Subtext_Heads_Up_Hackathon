@@ -255,6 +255,9 @@ and files never leave the device. Every source revision is kept. Decisions are v
 **The prep link** (`src/prep.ts`) relays to Adhvik's prep endpoint, `NOTES_PREP_URL`. It defaults to the
 speech service's `ws://localhost:8787/prep` (`npm start` in `speech-service/`); the simulated stand-in is
 `ws://localhost:8786/prep` (`npm run gateway` in `glasses-app/`), and `off` disables it.
+- If the speech service has an access token (`SUBTEXT_TOKEN`, Rokid Step 3), set the same value as
+  `NOTES_PREP_TOKEN`. It's sent as `Authorization: Bearer` on the prep socket and on spoken corrections, and
+  never logged. Unset, no header is sent, as before.
 - It replays each talk on every reconnect, with stable message IDs (`docs/contract.md` §8b).
 - `/health` shows `assistant: connected | offline | off` and `assistant_simulated` (true for the stand-in,
   false for a real assistant, null until it answers). The phone's header pill shows which. It's readable from the phone page (CORS).

@@ -16,8 +16,10 @@ async function fakePrep(port = 0) {
   servers.push(wss)
   await new Promise(r => wss.once('listening', r))
   const got: Msg[] = []
+  const auth: Array<string | undefined> = []
   let sock: WebSocket | null = null
-  wss.on('connection', ws => {
+  wss.on('connection', (ws, req) => {
+    auth.push(req.headers.authorization)
     sock = ws
     ws.on('message', d => got.push(JSON.parse(d.toString()) as Msg))
   })
@@ -27,6 +29,7 @@ async function fakePrep(port = 0) {
     url: `ws://127.0.0.1:${p}/prep`,
     port: p,
     got,
+    auth,
     of: (type: string) => got.filter(m => m.type === type),
     connected: () => sock?.readyState === 1,
     send: (body: Record<string, unknown>) => sock!.send(JSON.stringify({ v: 0, msg_id: `adhvik-${++n}`, ...body })),
@@ -314,5 +317,22 @@ describe('P1 talk store and prep relay', () => {
     const c = await call(r, 'POST', '/talks/talk-1/corrections', { point_id: 'pt-1', resolution: 'exclude', version: 0 })
     expect(c.json).toMatchObject({ status: 'saved' })
     expect((await call(r, 'GET', '/talks/talk-1/prep')).json).toMatchObject({ assistant: 'off' })
+  })
+})
+
+describe('Rokid Step 3: the speech service token', () => {
+  it('sends NOTES_PREP_TOKEN as a Bearer header on the prep socket, and never logs it', async () => {
+    const prep = await fakePrep()
+    const r = await running({ prepUrl: prep.url, prepToken: 'prep-token-abc123', seedDemo: false })
+    await until('prep link', () => prep.connected())
+    expect(prep.auth).toEqual(['Bearer prep-token-abc123'])
+    expect(r.logs.join('\n')).not.toContain('prep-token-abc123')
+  })
+
+  it('sends no header without one, as before', async () => {
+    const prep = await fakePrep()
+    await running({ prepUrl: prep.url, seedDemo: false })
+    await until('prep link', () => prep.connected())
+    expect(prep.auth).toEqual([undefined])
   })
 })
