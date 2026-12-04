@@ -426,3 +426,11 @@ Each step is preceded by `railway status` showing subtext.
 `NOTES_CORS_ORIGINS` (the phone app's origin) is set in card 10, once we know where the phone app is served from.
 
 **Cost:** like speech-service, about 0.1–0.2 GB idle, so roughly **$1–2 a month** more at Railway's prices ([railway.com/pricing](https://railway.com/pricing)), plus a few MB of volume. Hobby allows 10 volumes and 50 services per project.
+
+## Card 10: on hold (Dec 4, 2026)
+
+There's nothing to point the phone app at yet: `railway status` shows subtext/production with no services, and `SUBTEXT_TOKEN` isn't among the shared variables. Notes for when it runs (no code change expected):
+- **Gateway URL:** the phone app's `?gateway=` parameter accepts only local `ws://localhost|127.0.0.1` addresses (`glasses-app/src/main.ts`). For Railway, start Vite with `VITE_GATEWAY_URL=wss://<speech-domain>/session`, plus `VITE_GATEWAY_TOKEN` read from `~/.subtext-token` in the same shell command, so it's never printed (card 03).
+- **Microphone:** the built-in browser pane blocks the microphone (seen in card 03), so Rehearse with the laptop mic has to run in Chrome (Claude in Chrome) or your own browser. Abhi speaks; the card says exactly when and what.
+- **notes-service:** the phone's talk setup goes through notes-service. If it's on Railway (card 09), its `NOTES_CORS_ORIGINS` must include the Vite origin (`http://localhost:5173`), and the phone setup link is built from `~/.subtext-notes-owner`. If it stays on the laptop, it's started with `NOTES_PREP_URL=wss://<speech-domain>/prep` and `NOTES_PREP_TOKEN` from `~/.subtext-token`.
+- **Compare with:** the local baseline from card 08: cue 2–62 ms after the pause began, about 1.0–1.06 s after the speaker went quiet.
