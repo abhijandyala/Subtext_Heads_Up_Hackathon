@@ -162,3 +162,62 @@ Rokid Glasses 1 and 2 use a **monochrome green** display with a full-screen refe
 - **Microphone:** declare `RECORD_AUDIO` and `INTERNET` in `app.json`. Capturing on the glasses must happen in the page, because workers can't capture media. The exact audio API is card 06's job ("Media Capture").
 - **Stay under the 2-second limit:** keep each synchronous step short. Our cue logic is small, and the heavy lifting (speech-to-text, matching) stays on our server.
 - **Test locally first:** use `aix check` / `aix preview` (cards 04 and 11) before touching AIUI Studio.
+
+## Capabilities
+
+**Source:** the AIUI docs are published from GitHub at `yodaos-project/AIUI` (folder `documentation/`; read at commit `c3cd000`, December 4, 2026). Paths below are relative to `documentation/`: guide pages under `0-guide/basic/`, the API reference under `3-api/`, and the framework reference under `1-framework/`. The site's "Core Capabilities" section covers Network, Storage, Modules, Device (Bluetooth, IMU), AI (speech recognition, speech synthesis, LLM), Canvas and Data Prefetch. Media capture, permissions and input events live in the API and framework reference, which I read too because they decide Subtext's design.
+
+### Summary
+
+| Capability | API | Declare in `app.json` | Limits and notes |
+|---|---|---|---|
+| **HTTPS** | `fetch()` (recommended) or `wx.request` | `INTERNET` (not every network API checks it yet) | HTTPS required in production. Set timeouts, because glasses networks can be unstable. Store agents need their request domains on an **allowlist** in the developer console. (`0-guide/basic/network/usage`) |
+| **Server-sent events** | `EventSource`, `wx.createEventSource` | `INTERNET` | For one-way streams pushed by the server. (`3-api/network`) |
+| **WebSocket** | `new WebSocket('wss://…')`, `wx.connectSocket` | `INTERNET` | Two-way, real-time. `ws`/`wss` only. Rokid recommends a typed message format, explicit reconnects, a heartbeat, and closing on page unload. (`3-api/network/websocket`) |
+| **Streams** | Web Streams | none | Reading and writing data in chunks, such as live text or **audio chunks**. (`3-api/network`) |
+| **LAN** | none | none | **Not supported** yet. No talking to devices on the local network. (`0-guide/basic/network/lan`) |
+| **Storage** | `wx.setStorage`/`getStorage`/`removeStorage`/`clearStorage` (plus `…Sync` versions); `localStorage` | none | JSON-serializable data. `getStorageSync` returns `undefined` for a missing key. (`0-guide/basic/storage`) |
+| **Modules** | ES modules (`import`/`export`), dynamic `import()`, npm packages with an ESM entry | none | **No `require()` or `module.exports`.** **No top-level `await`.** Imports without an extension try `.js`, then `.ts`. (`0-guide/basic/module`) |
+| **Canvas** | `<canvas canvas-id>` + `wx.createCanvasContext()` (2D) | none | You must call `ctx.draw()` to render. WebGL and OffscreenCanvas aren't available yet. Keep backgrounds transparent, and draw rarely to save power. (`0-guide/basic/canvas`) |
+| **Bluetooth LE** | `navigator.bluetooth.requestDevice()`, `scanDevices()`, GATT | none listed | Searching and first connection need the screen to be interactive. (`0-guide/basic/device/bluetooth`) |
+| **IMU (motion sensors)** | `Accelerometer`, `Gyroscope`, `AbsoluteOrientationSensor` (`{ frequency: 60 }`, `reading` event) | none listed | The simulator returns fake values. Rates vary by device. Stop the sensor when done, to save power. (`0-guide/basic/device/imu`) |
+| **Microphone recording** | `navigator.mediaDevices.getUserMedia({ audio })` + `MediaRecorder`, or `wx.media.getRecorderManager()` | **`RECORD_AUDIO`** | See "Microphone" below. (`3-api/media/media-capture`) |
+| **Camera** | `getUserMedia({ video })`, `ImageCapture`, `MediaRecorder` | `CAMERA` | Photos, frames, barcode scanning, video. (`3-api/media/media-capture`) |
+| **Permission state** | `navigator.permissions.query({ name: 'microphone' \| 'camera' \| 'geolocation' })` | n/a | Only reads the state; it never shows a dialog. A permission is asked for by calling the real API, such as `getUserMedia`. (`3-api/permissions`) |
+| **Speech recognition (ASR)** | `SpeechRecognition` (simple); `SpeechRecognitionSession` (fed our own audio chunks) | `RECORD_AUDIO` | Built in. `lang: 'en-US'`, interim results, custom phrases, VAD segmentation and context updates. (`0-guide/basic/ai/asr`; `3-api/ai/speech-recognition`) |
+| **Speech synthesis (TTS)** | `speechSynthesis.speak(new SpeechSynthesisUtterance(text))` | none listed | `lang`, `rate`, `pitch`, `volume`, `voice`. (`0-guide/basic/ai/tts`) |
+| **Language model** | `LanguageModel.availability()` / `create()` / `prompt()` / `promptStreaming()`, tools via a `toolcall` event | none listed | One active request per session. Uses a default model if the runtime provides one. (`0-guide/basic/ai/llm`) |
+| **Data prefetch** | none | none | **Not supported.** Start requests early in `onLoad` or `onShow` instead. (`0-guide/basic/prefetch`) |
+
+### Flag: microphone audio
+
+- **Yes, an agent can record the glasses' microphone and stream it out live.** It's a page-level capability: Agent Workers can't capture media. (`3-api/media/media-capture`; `1-framework/.../agent-worker`)
+- **Web style:** `getUserMedia({ audio: true })`, then `new MediaRecorder(stream, { mimeType: 'audio/ogg;codecs=opus' })` and `recorder.start(250)`. A `dataavailable` event fires **every 250 ms** with an encoded `Blob`, which we can send straight up a WebSocket. Supported recording formats: `audio/wav` and `audio/ogg;codecs=opus` (plus two video formats). (`3-api/media/media-capture`)
+- **wx style:** `wx.media.getRecorderManager().start({ sampleRate: 16000, numberOfChannels: 1, format: 'opus', frameSize: 250 })`, which gives **16 kHz mono Opus** frames as `ArrayBuffer`s, with an initialization header from `onHeader()` first. Send the header, then the chunks, in order. (`3-api/media/media-capture`)
+- **Microphone modes:** `microphoneMode: 'wearer'` (the default, focused on the wearer's own voice), `'far-field'`, `'near-field'` or `'omnidirectional'`, plus `echoCancellation`. **This matters for Subtext:** the default `wearer` mode may weaken a judge's voice from across the room, but we need to hear the judge's questions. Try `'far-field'` or `'omnidirectional'` on the real glasses, and read the actual settings with `track.getSettings()`. (`3-api/media/media-capture`)
+- **Conditions:** media capture is available once the agent opens in the `_blank` target (full screen), and **not** when `app.config.lifetime === 'cut'`. If the permission is refused, the call rejects. (`3-api/media/media-capture`)
+- **Built-in speech-to-text:** Rokid's own `SpeechRecognitionSession` takes the same audio chunks, with `lang: 'en-US'`, interim results, **custom phrases** (useful for slide terms) and VAD-based segmentation. We could run it on the glasses as a backup to, or a replacement for, Deepgram. (`3-api/ai/speech-recognition`)
+
+### Flag: fetch and WebSocket to outside servers
+
+- `fetch`, `EventSource` and `WebSocket` (`wss://`) all reach **any internet server**. There's nothing Rokid-only about them. (`3-api/network`; `3-api/network/websocket`)
+- **No Wi-Fi needed:** when the glasses are linked to the Hi Rokid app over Bluetooth, **all requests go out through the phone's connection automatically**, with no extra setup. Rokid's network page mentions this for HTTPS. Whether WebSocket also goes through the phone is likely but not stated, so we'll test it on the device. (`0-guide/basic/network/usage`; `3-api/network`)
+- **HTTPS (and WSS) is required in production.** Our Railway server will provide that.
+- **A domain allowlist is needed only when publishing to the Agent Store**, not for the hackathon's debug builds. (`0-guide/basic/network/usage`)
+- **No LAN**, so the glasses can't reach a server on your laptop's local Wi-Fi address. The backend has to be on the internet, such as Railway. (`0-guide/basic/network/lan`)
+- Agent Workers can use `fetch` and `WebSocket` too, so a `foreground` worker can hold the connection while the page is open. (`1-framework/.../agent-worker`)
+
+### Flag: touch and IMU input
+
+- **Taps on screen elements:** `bindtap` and `catchtap`, or `addEventListener('tap')`. A tap is a completed touch or click; drags of more than 8 logical pixels don't count. (`1-framework/open-agent-format/page-events`)
+- **Keys and buttons:** page-level `onKeyDown(event)` and `onKeyUp(event)` with `event.code`. Some keys have built-in behaviour on `keyup`, such as back, which a page can block with `event.preventDefault()`. The exact codes for the temple touchpad are for card 09. (`page-events`)
+- **Voice or touch wake-up:** `onVoiceWakeup(event)`, where `event.keyword` is `'Hi Rokid'`, `'乐奇'`, or `'clickAiAssist'` for a touch wake. (`page-events`)
+- **Head gestures:** call `this.enableWorldAwareness()` in `onLoad`, then handle **nods and shakes** in `onHeadGesture`, with tracking state in `onHeadGestureStateChange`. (`page-events`)
+- **Raw motion:** `Accelerometer`, `Gyroscope` and `AbsoluteOrientationSensor` at around 30–60 Hz. (`0-guide/basic/device/imu`)
+
+### What this means for Subtext
+
+- **Audio path on the glasses:** `RECORD_AUDIO` → `getUserMedia` (try `far-field` or `omnidirectional` to catch judges) → `MediaRecorder` Ogg/Opus at 250 ms chunks → a `wss://` WebSocket to our speech service on Railway, which feeds Deepgram (Deepgram accepts Ogg/Opus) and the cue engine → cue JSON back on the same socket → `setData` on the cue page.
+- **Plan B for speech-to-text:** Rokid's built-in `SpeechRecognitionSession` (`en-US`, custom phrases from the deck) on the glasses, sending only text to our server.
+- **Hide and recall cues:** a temple tap or key (card 09) can do it, and a **head nod or shake** is a possible hands-free option.
+- **Don't need:** Bluetooth LE, Canvas (text is enough), LAN, prefetch.
