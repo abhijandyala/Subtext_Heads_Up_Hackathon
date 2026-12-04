@@ -1,5 +1,6 @@
 // npm start -- [--port 8787] [--talk fixtures/demo-talk.json]
-// Env (see .env.example): DEEPGRAM_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY, AI_PROVIDER, SEMANTIC=off.
+// Env (see .env.example): DEEPGRAM_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY, AI_PROVIDER, SEMANTIC=off,
+// SUBTEXT_TOKEN (public deployment: token required, limits on) and the LIMIT_* overrides.
 import { startServer } from './server'
 
 const args = process.argv.slice(2)

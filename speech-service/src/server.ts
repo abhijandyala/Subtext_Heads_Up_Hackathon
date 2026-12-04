@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { aiEnabled, describeProvider } from './ai/provider'
+import { configuredToken, isAuthorized, redactUrl, refusalReason, UNAUTHORIZED } from './auth'
+import { describeLimits, RateWindow, resolveLimits, type Limits } from './limits'
 import type { AbhiToAdhvik, AdhvikToAbhi } from './contract'
 import { decodeAudioFrame, validateMessage } from './contract'
 import { LiveSession } from './live/session'
@@ -38,6 +40,21 @@ export interface ServerOptions {
   forgetMs?: number
   /** P13 (tests): stand-in for Deepgram's pre-recorded transcription. */
   transcribeClip?: typeof transcribeClip
+  /** Shared access token. Default: SUBTEXT_TOKEN. Undefined or empty: no auth (local development). */
+  token?: string
+  /** Usage limits (tests). Default: from LIMIT_* variables, with public defaults when a token is set. */
+  limits?: Partial<Limits>
+}
+
+interface SessionEntry {
+  session: LiveSession
+  conn: Conn | null
+  /** The reattach or forget timer. */
+  timer?: NodeJS.Timeout
+  /** Ends the session at the length limit. */
+  maxTimer?: NodeJS.Timeout
+  /** When the last audio frame arrived (or the session started), for the idle limit. */
+  lastAudioAt: number
 }
 
 /** Used when no speech-to-text key is configured: pauses and section cues still work. */
@@ -55,6 +72,8 @@ class NoTranscriber implements Transcriber {
 
 interface Conn {
   ws: WebSocket
+  /** Answered the last heartbeat ping. */
+  alive: boolean
   seen: Set<string>
   talks: Set<string>
   session: LiveSession | null
@@ -63,9 +82,12 @@ interface Conn {
 export async function startServer(opts: ServerOptions) {
   const log = opts.log ?? ((l: string) => console.log(l))
   const useAi = opts.ai ?? aiEnabled()
+  const token = 'token' in opts ? opts.token?.trim() || undefined : configuredToken()
+  const limits: Limits = { ...resolveLimits(process.env, token !== undefined), ...opts.limits }
+  const voiceRate = new RateWindow(limits.voicePerMinute)
   const talks = new Map<string, TalkStore>()
   const subscribers = new Map<string, Set<Conn>>()
-  const sessions = new Map<string, { session: LiveSession; conn: Conn | null; timer?: NodeJS.Timeout }>()
+  const sessions = new Map<string, SessionEntry>()
 
   const talk = (id: string) => {
     let store = talks.get(id)
@@ -129,7 +151,12 @@ export async function startServer(opts: ServerOptions) {
     }
     const store = talk(m.talk_id)
     const transcriber = opts.makeTranscriber?.() ?? (process.env.DEEPGRAM_API_KEY ? new DeepgramTranscriber(process.env.DEEPGRAM_API_KEY, log, undefined, talkKeyterms(store.prepared, store.talk?.title)) : new NoTranscriber())
-    const entry: { session: LiveSession; conn: Conn | null; timer?: NodeJS.Timeout } = { session: null as unknown as LiveSession, conn: c }
+    if (limits.maxSessions && liveSessions() >= limits.maxSessions) {
+      log(`[limits] refused session ${m.session_id}: ${limits.maxSessions} live sessions already`)
+      c.ws.close(1013, 'Too many live sessions; try again later')
+      return
+    }
+    const entry: SessionEntry = { session: null as unknown as LiveSession, conn: c, lastAudioAt: Date.now() }
     entry.session = new LiveSession({
       start: m,
       store,
@@ -139,6 +166,7 @@ export async function startServer(opts: ServerOptions) {
       semantic: useAi && process.env.SEMANTIC !== 'off' ? modelSemanticMatcher(l => log(`[${m.session_id}] ${l}`)) : null,
       onEnded: () => {
         if (entry.timer) clearTimeout(entry.timer)
+        if (entry.maxTimer) clearTimeout(entry.maxTimer)
         entry.timer = setTimeout(() => {
           if (sessions.get(m.session_id) === entry) sessions.delete(m.session_id)
           log(`[session] ${m.session_id} forgotten (transcript dropped from memory)`)
@@ -148,6 +176,14 @@ export async function startServer(opts: ServerOptions) {
     })
     sessions.set(m.session_id, entry)
     c.session = entry.session
+    if (limits.sessionMaxMs) {
+      entry.maxTimer = setTimeout(() => {
+        if (entry.session.ended) return
+        log(`[limits] ${m.session_id} reached ${limits.sessionMaxMs / 60_000} min; ending it`)
+        void entry.session.end()
+      }, limits.sessionMaxMs)
+      entry.maxTimer.unref?.()
+    }
     void entry.session.start()
     log(`[session] ${m.session_id} started for ${m.talk_id} (mic: ${m.mic_source}, stt: ${transcriber.name}, ai: ${useAi ? describeProvider() : 'off'})`)
   }
@@ -188,6 +224,8 @@ export async function startServer(opts: ServerOptions) {
 
   function handleBinary(c: Conn, data: Buffer) {
     if (!c.session) return
+    const entry = sessions.get(c.session.session_id)
+    if (entry) entry.lastAudioAt = Date.now()
     try {
       c.session.handleAudio(decodeAudioFrame(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)))
     } catch (err) {
@@ -198,12 +236,20 @@ export async function startServer(opts: ServerOptions) {
   // ---- HTTP --------------------------------------------------------------
   const http = createServer((req: IncomingMessage, res: ServerResponse) => {
     const json = (status: number, body: unknown) => {
-      res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' })
+      res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': token ? 'content-type, authorization' : 'content-type', ...(status === 401 ? { 'www-authenticate': 'Bearer' } : {}) })
       res.end(JSON.stringify(body))
     }
     if (req.method === 'OPTIONS') return json(204, {})
     const url = new URL(req.url ?? '/', 'http://x')
-    if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true, talks: [...talks.keys()], sessions: sessions.size, ai: useAi ? describeProvider() : 'off', stt: process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none' })
+    // Open without a token. With a token set it leaves out the talk ids, which are the user's own.
+    if (req.method === 'GET' && url.pathname === '/health') {
+      const status = { sessions: sessions.size, ai: useAi ? describeProvider() : 'off', stt: process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none' }
+      return json(200, token ? { ok: true, ...status, auth: 'token' } : { ok: true, talks: [...talks.keys()], ...status })
+    }
+    if (url.pathname.startsWith('/v0/') && !isAuthorized(token, req)) {
+      log(`[auth] refused ${req.method} ${url.pathname}: ${refusalReason(req)}`)
+      return json(401, { error: UNAUTHORIZED })
+    }
     const talkMatch = /^\/v0\/talks\/([^/]+)$/.exec(url.pathname)
     if (req.method === 'GET' && talkMatch) {
       const id = decodeURIComponent(talkMatch[1])
@@ -244,6 +290,7 @@ export async function startServer(opts: ServerOptions) {
       })
       req.on('end', async () => {
         if (size > 3_000_000) return json(413, { error: 'that recording is too long: say just the value' })
+        if (!voiceRate.take()) return json(429, { error: 'too many voice corrections; wait a minute' })
         const key = process.env.DEEPGRAM_API_KEY ?? (opts.transcribeClip ? 'test' : undefined)
         if (!key) return json(503, { error: 'voice needs DEEPGRAM_API_KEY in speech-service/.env' })
         try {
@@ -262,10 +309,61 @@ export async function startServer(opts: ServerOptions) {
     json(404, { error: 'not found' })
   })
 
-  const wss = new WebSocketServer({ server: http })
+  const wss = new WebSocketServer({
+    server: http,
+    ...(limits.maxMessageBytes ? { maxPayload: limits.maxMessageBytes } : {}),
+    verifyClient: (info, cb) => {
+      if (!isAuthorized(token, info.req)) {
+        log(`[auth] refused WebSocket ${redactUrl(info.req.url)}: ${refusalReason(info.req)}`)
+        return cb(false, 401, UNAUTHORIZED, { 'WWW-Authenticate': 'Bearer' })
+      }
+      if (limits.maxSockets && wss.clients.size >= limits.maxSockets) {
+        log(`[limits] refused WebSocket: ${limits.maxSockets} sockets already open`)
+        return cb(false, 503, 'Too many connections; try again later')
+      }
+      cb(true)
+    },
+  })
+  const conns = new WeakMap<WebSocket, Conn>()
+  const liveSessions = () => [...sessions.values()].filter(e => !e.session.ended).length
+
+  // Idle limit: a live session with no audio for limits.idleMs is ended (it stops Deepgram).
+  const idleSweep = limits.idleMs
+    ? setInterval(() => {
+        const now = Date.now()
+        for (const [id, e] of sessions) {
+          if (e.session.ended || now - e.lastAudioAt < limits.idleMs) continue
+          log(`[limits] ${id} had no audio for ${Math.round(limits.idleMs / 1000)} s; ending it`)
+          void e.session.end()
+        }
+      }, Math.max(50, Math.min(10_000, limits.idleMs / 4)))
+    : undefined
+  idleSweep?.unref?.()
+
+  // Heartbeat: drop sockets that stop answering pings (dead phones, dropped Wi-Fi).
+  const heartbeat = limits.heartbeatMs
+    ? setInterval(() => {
+        for (const ws of wss.clients) {
+          const c = conns.get(ws)
+          if (!c) continue
+          if (!c.alive) {
+            ws.terminate()
+            continue
+          }
+          c.alive = false
+          ws.ping()
+        }
+      }, limits.heartbeatMs)
+    : undefined
+  heartbeat?.unref?.()
+
   wss.on('connection', (ws, req) => {
-    const c: Conn = { ws, seen: new Set(), talks: new Set(), session: null }
-    log(`[ws] connected ${req.url ?? ''}`)
+    const c: Conn = { ws, alive: true, seen: new Set(), talks: new Set(), session: null }
+    conns.set(ws, c)
+    ws.on('pong', () => (c.alive = true))
+    // e.g. a message over the size limit: ws closes the socket (1009) itself; without a listener it would crash the process.
+    ws.on('error', err => log(`[ws] socket error: ${err.message}`))
+    log(`[ws] connected ${redactUrl(req.url)}`)
     ws.on('message', (data, isBinary) => (isBinary ? handleBinary(c, data as Buffer) : handleJson(c, String(data))))
     ws.on('close', () => {
       for (const id of c.talks) subscribers.get(id)?.delete(c)
@@ -283,11 +381,18 @@ export async function startServer(opts: ServerOptions) {
   await new Promise<void>(resolve => http.listen(opts.port, resolve))
   const port = (http.address() as { port: number }).port
   log(`[server] listening on ws://localhost:${port} (ai: ${useAi ? describeProvider() : 'off'}, stt: ${process.env.DEEPGRAM_API_KEY ? 'deepgram' : 'none'})`)
+  log(`[server] auth: ${token ? 'token required on WebSockets and /v0' : 'off (SUBTEXT_TOKEN unset)'}; limits: ${describeLimits(limits)}`)
+  if (token && token.length < 24) log('[server] warning: SUBTEXT_TOKEN is short; use at least 32 random characters')
   return {
     port,
     talks,
     async close() {
-      for (const { timer } of sessions.values()) if (timer) clearTimeout(timer)
+      if (idleSweep) clearInterval(idleSweep)
+      if (heartbeat) clearInterval(heartbeat)
+      for (const { timer, maxTimer } of sessions.values()) {
+        if (timer) clearTimeout(timer)
+        if (maxTimer) clearTimeout(maxTimer)
+      }
       for (const client of wss.clients) client.terminate()
       await new Promise<void>(r => wss.close(() => r()))
       await new Promise<void>(r => http.close(() => r()))

@@ -150,3 +150,12 @@ Abhi chose all five recommended options ("Yes, all recommended"):
 3. **State:** a Railway volume at `/data` with `STATE_DIR=/data`, created only after card 06 checks the price and Abhi OKs it.
 4. **notes-service:** a second Railway service in subtext with its own `/data` volume; Abhi adds `TELEGRAM_BOT_TOKEN`, and the laptop copy stays off while it runs. (Card 09.)
 5. **Limits:** 30-minute sessions, 2-minute idle close, 5 sessions and 20 sockets at once, 1 MB per WebSocket message, 10 voice corrections a minute, each overridable by an environment variable; plus spending alerts Abhi sets in the Railway, Deepgram and OpenAI dashboards. (Card 02 for the server side, card 11 for the alerts.)
+
+## Card 02 result (Dec 4, 2026)
+
+- `speech-service/src/auth.ts`: the optional `SUBTEXT_TOKEN` (Bearer header or `?token=`), compared in constant time; refused WebSockets get HTTP 401, refused `/v0/*` calls get 401; `/health` stays open and drops the talk ids when a token is set; tokens never reach the log.
+- `speech-service/src/limits.ts`: the decision-5 limits, on by default only when a token is set, each overridable by a `LIMIT_*` variable (0 = off). Two changes from the wording above:
+  - **Idle** ends a *live session* that gets no audio for 2 minutes, rather than closing any quiet socket. notes-service's `/prep` socket and the phone app sitting at Ready are quiet for long stretches and shouldn't be cut off; what costs money is a session holding Deepgram open.
+  - **Dead sockets** are instead found by a ping every 30 s.
+- Found and fixed along the way: a WebSocket error (such as a message over the size limit) had no listener, which would have crashed the whole process.
+- Tests: 85 (60 before), including `tests/auth.test.ts` and `tests/limits.test.ts`. `npm run typecheck` is clean.

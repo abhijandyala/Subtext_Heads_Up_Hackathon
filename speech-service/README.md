@@ -7,7 +7,7 @@ It talks to the glasses app only through `docs/contract.md`. Answers to Abhi's c
 ```
 cd speech-service
 npm install
-npm test                                         # 38 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket
+npm test                                         # 85 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket, token, limits
 npm run replay -- fixtures/runs/run-a.json       # scripted run: timestamp, event, cue text and source
 npm run listen -- recording.m4a --semantic       # a real recording through Deepgram + OpenAI
 npm start -- --talk fixtures/demo-talk.json      # ws://localhost:8787, the URL the glasses app already uses
@@ -34,6 +34,29 @@ Without keys the service still runs. Pauses, section cues and the review work fr
 If live AI matching fails mid-talk (a timeout or an error), cues continue from your exact words and
 the section order. The app gets `service_status: degraded` ("AI matching unavailable"), which the lens
 shows as "Cues limited". It goes back to `ok` when AI answers again (S6, Nov 28).
+
+## Access token and limits (for a public deployment)
+Locally nothing changes: with `SUBTEXT_TOKEN` unset, there is no token and no limit, as before.
+
+**Token.** Set `SUBTEXT_TOKEN` to a long random string (at least 32 characters), for example the output of `openssl rand -hex 32`. Then:
+- Every WebSocket must carry it, either as the header `Authorization: Bearer <token>` or as `?token=<token>` on the URL (browsers can't set WebSocket headers). Without it, the upgrade is refused with HTTP 401 and the body "Unauthorized: missing or wrong token".
+- Every `/v0/*` route answers 401 without it. Browser preflights (`OPTIONS`) stay open.
+- `GET /health` stays open but leaves out the talk ids (it reports `ok`, `sessions`, `ai`, `stt` and `auth: "token"`).
+- The token is compared in constant time and never logged: a `token=` value in a logged URL shows as `***`, and a refusal logs only "no token" or "wrong token".
+- An empty `SUBTEXT_TOKEN=` counts as unset. The startup log says which mode is on.
+
+**Limits.** With a token set, these are on by default. Each variable overrides its default, and `0` turns that limit off. Without a token they're off unless you set them.
+
+| Variable | Public default | What happens at the limit |
+|---|---|---|
+| `LIMIT_SESSION_MINUTES` | 30 | The session ends and the app gets its review |
+| `LIMIT_IDLE_SECONDS` | 120 | A live session with no audio frames for this long ends (stops Deepgram) |
+| `LIMIT_SESSIONS` | 5 | A new `session_start` beyond it closes that socket with 1013 "try again later" (a reconnect to a running session is still let in) |
+| `LIMIT_SOCKETS` | 20 | A new WebSocket is refused with HTTP 503 |
+| `LIMIT_MESSAGE_MB` | 1 | A larger WebSocket message closes that socket with 1009 |
+| `LIMIT_VOICE_PER_MINUTE` | 10 | `/v0/voice-correction` answers 429 |
+
+With a token set, every socket is also pinged every 30 s, and one that doesn't answer is dropped.
 
 ## How it works
 | Stage | Where | What |
