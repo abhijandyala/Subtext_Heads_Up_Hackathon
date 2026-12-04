@@ -165,3 +165,12 @@ In Step 2 there's no live session, so **demo mode stands in for "live"** until t
    - (b) A thin 1 px outline, no fill. Quieter, but may not stand out at 30° field of view.
 5. **Status line size:** 13 px (`body-sm`, **recommended**) or 11 px (`caption`, the docs' smallest, which may be too small to read; aiui-notes Q3 flags it).
 6. **Demo frame order:** card 04 plans NEXT → ANSWER → CHECK → BACK TO → TIME → teammate note → Listening, then Ready / Connecting / Service offline / Mic disconnected / Ended, then the worst case. Should it also include **SKIPPED, YOUR ANSWER, HANDOFF and the SIM frame** (recommended: yes, at the end, so every case is checked once)?
+
+## Decisions (Abhi, December 4, 2026): all six recommended options
+
+1. **Long lines:** port G2's `fit.ts` rules (never drop numbers, negations or qualifiers) with a width estimate for Rokid's fonts, and keep CSS "…" as a safety net. One line per field.
+2. **Double tap:** during a session, and in demo mode before the last frame, a double tap never closes Subtext. It recalls if something is hidden and otherwise does nothing. Closing works only after the pitch ends (the `Ended · review on phone` frame in the demo).
+3. **One tap:** hides the line in focus, as on G2: the cue first, then the teammate note.
+4. **CHECK:** a 2 px green outline with an 8 % green fill (Rokid's `card-highlight`).
+5. **Status line:** 13 px (`body-sm`).
+6. **Demo frames:** the planned order, plus SKIPPED, YOUR ANSWER, HANDOFF and the SIM frame at the end.
