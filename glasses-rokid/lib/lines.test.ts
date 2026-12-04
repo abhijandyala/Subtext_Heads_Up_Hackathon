@@ -1,0 +1,132 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { EMPTY_VIEW, STATUS } from './view.ts'
+import type { LensView } from './view.ts'
+import { focusOf, lensLines, statusText } from './lines.ts'
+
+// Example strings from docs/rokid/step2-lens-spec.md, Part 1.
+const v = (over: Partial<LensView>): LensView => ({ ...EMPTY_VIEW, ...over })
+const roles = (view: LensView) => lensLines(view).map(l => l.role)
+const get = (view: LensView, role: string) => lensLines(view).find(l => l.role === role)
+
+test('the empty view draws nothing', () => {
+  assert.deepEqual(lensLines(EMPTY_VIEW), [])
+  assert.equal(focusOf(EMPTY_VIEW), null)
+})
+
+test('NEXT: label at 60 %, cue at 100 %, in that order', () => {
+  const view = v({ label: 'NEXT · SLIDE 6', cue: 'The ask · two introductions', status: STATUS.listening, focus: 'cue' })
+  const lines = lensLines(view)
+  assert.deepEqual(lines.map(l => [l.role, l.text, l.opacity]), [
+    ['label', 'NEXT · SLIDE 6', 60],
+    ['cue', 'The ask · two introductions', 100],
+    ['status', 'Listening', 40],
+  ])
+  assert.ok(lines.every(l => !l.check && !l.hidden))
+})
+
+test('ANSWER and the other main-line cues draw the same way', () => {
+  const cases: Array<[string, string]> = [
+    ['ANSWER · SLIDE 5', 'Up to 30 paying customers'],
+    ['BACK TO · SLIDE 4', 'Traction · first customer'],
+    ['SKIPPED · SLIDE 7', 'Pricing · per clinic'],
+    ['YOUR ANSWER · SLIDE 5', 'Up to 30 paying customers'],
+    ['DECK · SLIDE 4', 'First customer · 48 hours'], // finish / recover: source only
+  ]
+  for (const [label, cue] of cases) {
+    const view = v({ label, cue, focus: 'cue' })
+    assert.deepEqual(roles(view), ['label', 'cue'], label)
+    assert.equal(get(view, 'label')!.text, label)
+    assert.equal(get(view, 'cue')!.opacity, 100, label)
+    assert.equal(get(view, 'cue')!.check, false, label)
+  }
+})
+
+test('ANSWER with no figure is dimmed so it does not read as a number', () => {
+  const view = v({ label: 'ANSWER', cue: 'Margin · no figure in materials', focus: 'cue' })
+  assert.equal(get(view, 'cue')!.opacity, 60)
+})
+
+test('CHECK cues are flagged for the highlight card', () => {
+  const view = v({ label: 'CHECK · SLIDE 4', cue: 'Deck says · 48 hours', focus: 'cue' })
+  assert.equal(get(view, 'cue')!.check, true)
+  assert.equal(get(view, 'label')!.check, false)
+})
+
+test('TIME and HANDOFF sit on the status line; "Time up" is bold', () => {
+  const time = v({ label: 'NEXT · SLIDE 6', cue: 'The ask · two introductions', status: '20 s left · move to ask', focus: 'cue' })
+  assert.deepEqual(get(time, 'status'), { role: 'status', text: '20 s left · move to ask', opacity: 40, check: false, bold: false, hidden: false })
+  const up = get(v({ status: 'Time up · ask' }), 'status')!
+  assert.equal(up.bold, true)
+  assert.equal(up.opacity, 60)
+  assert.equal(get(v({ status: "You're next · pricing" }), 'status')!.text, "You're next · pricing")
+})
+
+test('every STATUS state draws one status line; Mic disconnected is bold', () => {
+  for (const text of Object.values(STATUS)) {
+    const lines = lensLines(v({ status: text }))
+    assert.equal(lines.length, 1, text)
+    assert.equal(lines[0].role, 'status')
+    assert.equal(lines[0].text, text)
+    assert.equal(lines[0].bold, text === STATUS.micLost, text)
+  }
+})
+
+test('teammate note reads "Sender · text" with the parts kept for styling', () => {
+  const view = v({ label: 'DECK · SLIDE 4', cue: 'First customer · 48 hours', mate: { sender: 'Adhvik', text: 'Mention the pilot' }, focus: 'cue' })
+  assert.deepEqual(roles(view), ['label', 'cue', 'mate'])
+  const mate = get(view, 'mate')!
+  assert.equal(mate.text, 'Adhvik · Mention the pilot')
+  assert.equal(mate.sender, 'Adhvik')
+  assert.equal(mate.body, 'Mention the pilot')
+  assert.equal(mate.opacity, 60)
+})
+
+test('a note on its own (no AI cue) shows and takes the focus', () => {
+  const view = v({ mate: { sender: 'Sam', text: "Slow down, you're rushing" }, status: STATUS.listening, focus: 'mate' })
+  assert.deepEqual(roles(view), ['mate', 'status'])
+  assert.equal(focusOf(view), 'mate')
+})
+
+test('focus on the teammate swaps brightness, as on G2', () => {
+  const view = v({ label: 'DECK · SLIDE 4', cue: 'Recurring revenue · $30/month', mate: { sender: 'Adhvik', text: 'Mention the pilot' }, focus: 'mate' })
+  assert.equal(get(view, 'cue')!.opacity, 60)
+  assert.equal(get(view, 'mate')!.opacity, 100)
+})
+
+test('SIM prefixes the status line, or stands alone', () => {
+  assert.equal(get(v({ status: STATUS.listening, sim: true }), 'status')!.text, 'SIM · Listening')
+  assert.equal(statusText(v({ sim: true })), 'SIM')
+  assert.equal(statusText(v({ status: STATUS.listening })), 'Listening')
+})
+
+test('hiding the cue hides its label too, and moves the focus to the note', () => {
+  const view = v({ label: 'DECK · SLIDE 4', cue: 'First customer · 48 hours', mate: { sender: 'Adhvik', text: 'Mention the pilot' }, status: STATUS.listening, focus: 'cue' })
+  const hidden = { cue: true, mate: false }
+  const lines = lensLines(view, hidden)
+  assert.deepEqual(lines.map(l => [l.role, l.hidden]), [
+    ['label', true],
+    ['cue', true],
+    ['mate', false],
+    ['status', false],
+  ])
+  assert.equal(focusOf(view, hidden), 'mate')
+  // The note isn't brightened: there is no showing cue to swap with.
+  assert.equal(lines.find(l => l.role === 'mate')!.opacity, 60)
+})
+
+test('with everything hidden only the status shows and nothing is in focus', () => {
+  const view = v({ label: 'DECK · SLIDE 4', cue: 'First customer · 48 hours', mate: { sender: 'Adhvik', text: 'Mention the pilot' }, status: STATUS.listening, focus: 'cue' })
+  const hidden = { cue: true, mate: true }
+  assert.deepEqual(lensLines(view, hidden).filter(l => !l.hidden).map(l => l.role), ['status'])
+  assert.equal(focusOf(view, hidden), null)
+})
+
+test('a label with no cue is still drawn and never hidden', () => {
+  const lines = lensLines(v({ label: 'ANSWER', cue: null }), { cue: true, mate: false })
+  assert.deepEqual(lines.map(l => [l.role, l.hidden]), [['label', false]])
+})
+
+test('blank strings count as empty', () => {
+  assert.deepEqual(lensLines(v({ label: ' ', cue: '', status: '  ' })), [])
+})

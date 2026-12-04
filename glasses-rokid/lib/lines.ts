@@ -1,0 +1,103 @@
+// LensView → the lines the cue page draws, top to bottom: label, cue,
+// teammate, status. Pure, so it can be tested without the Ink renderer.
+//
+// The rules follow the G2 renderer (glasses-app/src/lens/renderer.ts and
+// layout.ts), mapped to Rokid's one-colour lens: G2 brightness 2/3/4 becomes
+// opacity 40/60/100 % of #40ff5e (docs/rokid/aiui-notes.md, Q3 Colours;
+// docs/rokid/step2-lens-spec.md, Part 2 Look). Text fitting comes later
+// (card 03); here a line holds the full text.
+import type { LensView } from './view.ts'
+
+export type LineRole = 'label' | 'cue' | 'mate' | 'status'
+
+/** Opacity steps of #40ff5e. Rokid keeps visible content at 40 % or more. */
+export type Opacity = 100 | 60 | 40
+
+export interface LensLine {
+  role: LineRole
+  /** The whole line as read, e.g. "Adhvik · Mention the pilot". */
+  text: string
+  opacity: Opacity
+  /** CHECK cue: drawn with Rokid's highlight card (2 px outline, 8 % fill). */
+  check: boolean
+  /** Status that needs attention ("Time up …", "Mic disconnected"): bold. */
+  bold: boolean
+  /** Hidden by a tap. The page keeps the line out of view but recall can bring it back. */
+  hidden: boolean
+  /** Teammate line only: the sender (drawn at 60 %) and the note itself. */
+  sender?: string
+  body?: string
+}
+
+/** Which content lines the wearer has hidden with a tap. */
+export interface Hidden {
+  cue: boolean
+  mate: boolean
+}
+
+export const NOTHING_HIDDEN: Hidden = { cue: false, mate: false }
+
+const SEP = ' · '
+const NO_FIGURE = /·\s*no figure in materials$/i
+const ATTENTION = /^(Time up\b|Mic disconnected$)/
+
+const present = (s: string | null): s is string => s !== null && s.trim() !== ''
+
+/** The line a single tap would hide next: the view's focus if it is showing,
+ *  otherwise the other content line, otherwise nothing (G2: the AI cue first,
+ *  then the teammate line). */
+export function focusOf(view: LensView, hidden: Hidden = NOTHING_HIDDEN): 'cue' | 'mate' | null {
+  const cueShown = present(view.cue) && !hidden.cue
+  const mateShown = view.mate !== null && !hidden.mate
+  if (view.focus === 'mate' && mateShown) return 'mate'
+  if (cueShown) return 'cue'
+  if (mateShown) return 'mate'
+  return null
+}
+
+/** The status text as drawn: "SIM · Listening", or "SIM" alone (G2 renderer.ts). */
+export function statusText(view: LensView): string | null {
+  const status = present(view.status) ? view.status : null
+  if (!view.sim) return status
+  return status ? `SIM${SEP}${status}` : 'SIM'
+}
+
+export function lensLines(view: LensView, hidden: Hidden = NOTHING_HIDDEN): LensLine[] {
+  const lines: LensLine[] = []
+  const hasCue = present(view.cue)
+  const hasMate = view.mate !== null && (present(view.mate.sender) || present(view.mate.text))
+  const cueShown = hasCue && !hidden.cue
+  const mateShown = hasMate && !hidden.mate
+  // G2: when the cue and the teammate line are both showing and focus is on
+  // the teammate, the two swap brightness to show what the next tap hides.
+  const mateFocused = cueShown && mateShown && focusOf(view, hidden) === 'mate'
+
+  if (present(view.label)) {
+    // The label belongs to the cue: it hides with it. A label with no cue stays.
+    lines.push(line('label', view.label, 60, { hidden: hasCue && hidden.cue }))
+  }
+  if (hasCue) {
+    const check = present(view.label) && /^CHECK\b/.test(view.label)
+    // An honest "no figure" answer must not read as a number (spec, Part 2).
+    const dim = mateFocused || NO_FIGURE.test(view.cue!)
+    lines.push(line('cue', view.cue!, dim ? 60 : 100, { check, hidden: hidden.cue }))
+  }
+  if (hasMate) {
+    const { sender, text } = view.mate!
+    lines.push({
+      ...line('mate', `${sender}${SEP}${text}`, mateFocused ? 100 : 60, { hidden: hidden.mate }),
+      sender,
+      body: text,
+    })
+  }
+  const status = statusText(view)
+  if (status !== null) {
+    const bold = ATTENTION.test(view.status ?? '')
+    lines.push(line('status', status, bold ? 60 : 40, { bold }))
+  }
+  return lines
+}
+
+function line(role: LineRole, text: string, opacity: Opacity, opts: { check?: boolean; bold?: boolean; hidden?: boolean } = {}): LensLine {
+  return { role, text, opacity, check: opts.check ?? false, bold: opts.bold ?? false, hidden: opts.hidden ?? false }
+}
