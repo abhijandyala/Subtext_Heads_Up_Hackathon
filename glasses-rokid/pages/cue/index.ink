@@ -22,9 +22,13 @@ import { lensLines, pageRows } from '../../lib/lines.ts'
 import { DEMO_FRAMES } from '../../lib/demo.ts'
 import { onNavKey } from '../../lib/nav.ts'
 
-/** Height the cue block is anchored in: the docs' _blank canvas is 480 × 352,
- *  Studio's simulator shows 480 × 640. Card 09 picks one. */
-const LENS_HEIGHT = 352
+/** Height the cue block is anchored in. 'viewport' (100vh) follows whatever
+ *  full-screen container the host gives: 480 × 352 in aix preview (the docs'
+ *  _blank reference), 480 × 640 in Studio's simulator. A number pins it in px,
+ *  e.g. 352 if the bottom of a taller lens turns out to be uncomfortable to read.
+ *  Ink shrinks a too-tall block to the viewport, so a number above the screen
+ *  height acts like 'viewport'. (Step 2 card 09; aiui-notes Q3, Layout height.) */
+const LENS_HEIGHT: number | 'viewport' = 'viewport'
 /** Demo mode: swipes step through lib/demo.ts frames and a hint line shows.
  *  Off: arrows are left to Rokid and there's no hint. */
 const DEMO = true
@@ -39,7 +43,7 @@ const START_FRAME = 0
 
 export default {
   data: {
-    lensHeight: LENS_HEIGHT,
+    lensStyle: LENS_HEIGHT === 'viewport' ? 'height: 100vh' : `height: ${LENS_HEIGHT}px`,
     hint: DEMO ? 'Tap to hide · double tap to show' : '',
     debug: DEBUG,
     rows: [] as unknown[],
@@ -101,7 +105,7 @@ export default {
 </script>
 
 <page>
-  <view class="lens" style="height: {{ lensHeight }}px" bindtap="handleTap">
+  <view class="lens" style="{{ lensStyle }}" bindtap="handleTap">
     <block ink:for="{{ rows }}" ink:key="key">
       <!-- Ink draws a <text> nested in a <text> on top of it, so the sender and
            the note are two texts side by side in a row. -->

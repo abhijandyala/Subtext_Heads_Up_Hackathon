@@ -624,6 +624,37 @@ Our speech service already takes exactly this audio. The Even G2 audio frame (`g
 - Keep important content inside the comfortable field of view. Don't fix overflow by shrinking text. (`6-design/interaction`; FAQ)
 - **Usable text width:** 480 − 2 × 12 px margins = **456 px**, versus **552 px** on G2.
 
+### Layout height: 352, 640 or the viewport (Step 2, card 09)
+
+**What the docs say:**
+- The full-screen (`_blank`) **reference** is **480 × 352**, and `aix preview`'s blank target is 480 × 352. (Monochrome; `7-tools/cli`)
+- `352px` is the monochrome **`height-max`** token for a card panel. Content past it should scroll, not grow. (Monochrome, Canvas and layout)
+- But the docs repeatedly say **adapt to the actual container instead of fixing a height**: "Adapt layouts to the actual container width and height; do not fix card height to 352." (Full Color; FAQ)
+- `target` "should not replace … the exact viewport size". (Target)
+- Pages can read the real size from `window.innerWidth` / `innerHeight` (Window), and WXSS supports `vh` (WXSS value types).
+- Keep core content "within the user's comfortable field of view" (Interaction, safe area). There's no pixel safe-area value.
+
+**What Studio's simulator showed (Step 1):** a **480 × 640 portrait** screen. With a fixed 352 px page, the cue sat in the middle of the screen instead of at the bottom.
+
+**What aix preview showed (this card):** I rendered all 26 demo frames with `LENS_HEIGHT` 352 and 640 (`docs/rokid/shots/step2/height-352/` and `height-640/`).
+- **The two sets came out pixel-identical.** The preview screen is 352 tall, and **Ink shrinks a too-tall flex child to fit the viewport**, so a 640 px block is squeezed to 352 and its bottom-anchored lines land in the same place.
+- A 200 px test height moved the block up to y ≈ 200, which confirmed the setting does take effect.
+- `height: 100vh` also matched the 352 shots exactly.
+
+| Setting | aix preview (352 tall) | Studio simulator (640 tall) | Risk |
+|---|---|---|---|
+| `352` | bottom | **middle** (as seen in Step 1) | wastes the lower half on a taller screen |
+| `640` | bottom (shrunk to fit) | bottom | depends on Ink's shrinking; harder to reason about |
+| **`100vh` (viewport)** | bottom | bottom (expected) | the bottom of a tall screen might sit outside the comfortable view |
+
+**Decision for now:** `LENS_HEIGHT = 'viewport'` (`height: 100vh`) in `glasses-rokid/pages/cue/index.ink`. It follows whatever full-screen container the host gives, as the docs ask. A number still pins it (for example `352`) if the bottom of a taller lens turns out to be hard to read.
+
+**To confirm on the real glasses:**
+1. What `window.innerHeight` reports in `_blank`: 352, 640, or something else.
+2. Whether text at the very bottom of the lens is comfortable to read at 30° field of view, or the block should sit higher (a fixed `352`, or extra bottom padding).
+
+Card 11 checks `100vh` in Studio's 640 px simulator.
+
 ### Fonts and sizes
 
 (Monochrome)

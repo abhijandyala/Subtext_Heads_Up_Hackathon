@@ -21,7 +21,7 @@ Temple controls, as on the G2 app (`lib/taps.ts`, `lib/nav.ts`; [step2-lens-spec
 - Switches at the top of `pages/cue/index.ink`:
   - `DEMO`: swipes step through the demo frames, and a dim "Tap to hide · double tap to show" hint sits at the bottom.
   - `DEBUG`: a small line with the frame id and the last key or wake word, to check the real glasses' key mapping. Turn it off for the demo video.
-  - `WAKE_GUARD`, `LENS_HEIGHT` and `START_FRAME`.
+  - `WAKE_GUARD`, `LENS_HEIGHT` (`'viewport'` by default: the cue block sits at the bottom of whatever screen height the host gives) and `START_FRAME`.
 
 There's no microphone or server yet; those come in Step 4.
 
