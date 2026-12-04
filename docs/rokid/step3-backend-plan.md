@@ -220,3 +220,49 @@ Abhi chose all five recommended options ("Yes, all recommended"):
 | `PORT` | not set; Railway provides it | The service reads `PORT` |
 | `HOST` | not set | The default already listens on IPv4 and IPv6, which Railway's private networking needs |
 | Public domain | generate a `*.up.railway.app` domain after the first deploy (card 07, with OK) | |
+
+## Card 05 result: the CLI points at subtext (Dec 4, 2026)
+
+- **Before:** the repo folder had no Railway link of its own. It inherited the link on the home folder (`/Users/abhijandyala` → speaknow). That home link is untouched, so **outside this repo the CLI still points at speaknow**.
+- **Relink:** `railway link --project 5eeff2c5-139a-45ce-a301-df9eababe595 --environment production` (non-interactive). `railway status`, at the repo root and in `speech-service/`, now says: Project **subtext** (5eeff2c5-139a-45ce-a301-df9eababe595), Environment **production** (44d00309-0175-4f0e-9cec-e2a710a84a4f), no linked service.
+- **What's in subtext** (names only):
+  - Services: none. Volumes: none. Environments: `production`.
+  - Shared variables (production), read from `railway environment config --json` filtered to names: `DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`.
+  - `railway variable list` can't list anything until a service exists ("Project has no services").
+- Shared variables don't reach a service on their own: per Railway's [Variables](https://docs.railway.com/variables) page, a service gets one when it is shared with it, or through a reference variable `${{ shared.NAME }}`. Card 07 adds the references, which are names, not values.
+
+### What Abhi adds in the dashboard (Project Settings → Shared Variables → production)
+
+| Variable | Status | How |
+|---|---|---|
+| `SUBTEXT_TOKEN` | **missing: add it** | Generate it on your Mac (see below) and paste it as the value. Sealing it is optional: sealed values never show in the UI or the API. |
+| `DEEPGRAM_API_KEY` | already there | — |
+| `OPENAI_API_KEY` | already there | — |
+| `TELEGRAM_BOT_TOKEN` | already there | Only used if notes-service moves to Railway (card 09). Only one copy may poll a bot, so the laptop's notes-service must not run with the same bot while Railway's does. |
+
+Generating `SUBTEXT_TOKEN` without anyone seeing it, in your own Terminal:
+
+```bash
+openssl rand -hex 32 > ~/.subtext-token && chmod 600 ~/.subtext-token && pbcopy < ~/.subtext-token
+```
+
+That makes 64 random hex characters (256 bits), keeps a copy only your user can read in `~/.subtext-token` (outside the repo, so it can't be committed), and copies it to the clipboard for pasting into Railway. Later cards (the remote check, the phone app and the Rokid agent) read it from that file without printing it.
+
+### Set in card 07 with your OK (none of these is a secret)
+
+- **On the speech-service service:**
+  - `DEEPGRAM_API_KEY=${{ shared.DEEPGRAM_API_KEY }}`
+  - `OPENAI_API_KEY=${{ shared.OPENAI_API_KEY }}`
+  - `SUBTEXT_TOKEN=${{ shared.SUBTEXT_TOKEN }}`
+  - `RAILPACK_NODE_VERSION=22`
+  - `STATE_DIR=/data` (with the volume)
+  - Probably `PORT=8080`, so notes-service can reach it at a fixed private address. Card 06 decides.
+- **On notes-service, if card 09 goes ahead:**
+  - `TELEGRAM_BOT_TOKEN=${{ shared.TELEGRAM_BOT_TOKEN }}`
+  - `NOTES_PREP_URL=ws://speech-service.railway.internal:8080/prep`
+  - `NOTES_PREP_TOKEN=${{ shared.SUBTEXT_TOKEN }}`
+  - `NOTES_DB=/data/notes.db`
+  - `NOTES_HOST=::` and `NOTES_PORT=${{ PORT }}`. notes-service listens on `127.0.0.1` by default, which Railway can't reach.
+  - `NOTES_CORS_ORIGINS`: the phone app's origin.
+  - `NOTES_APP_TOKEN` and `NOTES_OWNER_TOKEN`, if pinned. Those two are secrets for you to generate the same way.
+- **Optional and left at their defaults:** `AI_PROVIDER`, the `OPENAI_MODEL_*` overrides, `SEMANTIC`, `DEEPGRAM_MODEL`, `DEEPGRAM_MIP_OPT_OUT` (opted out by default), `VAD_*`, the `LIMIT_*` limits (public defaults apply because a token is set), and `ANTHROPIC_API_KEY` (not needed with OpenAI).
