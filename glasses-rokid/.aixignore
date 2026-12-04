@@ -1,0 +1,6 @@
+# Not part of the agent package
+*.aix
+*.test.ts
+README.md
+node_modules/
+.DS_Store

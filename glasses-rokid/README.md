@@ -1,0 +1,68 @@
+# Subtext for Rokid Glasses (AIUI agent)
+
+The lens side of Subtext on Rokid Glasses, built as an AIUI agent. See [docs/rokid/build-path.md](../docs/rokid/build-path.md) for the plan (path A) and [docs/rokid/aiui-notes.md](../docs/rokid/aiui-notes.md) for the Rokid facts behind it.
+
+**Right now it's the hello-lens skeleton:** one full-screen page that shows
+
+```
+NEXT · SLIDE 3
+Traction · School pilot
+```
+
+at the bottom of the 480 × 352 lens, in Rokid's monochrome green (`#40ff5e`, with opacity for hierarchy).
+- **Temple tap** (`Enter`) hides the cue.
+- **Double tap** (two taps within 350 ms) brings it back.
+- **Temple button** (`GlobalHook`) also brings it back.
+- A small debug line shows the last key code, so we can check the real glasses' key mapping.
+
+There's no microphone or server yet; those come in Step 4.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `AGENTS.md` | The agent's identity and description (how Rokid's assistant knows to open it) |
+| `app.json` | Registers the one page, `pages/cue/index` |
+| `app.js` | App lifecycle (nothing yet) |
+| `pages/cue/index.ink` | The cue page: markup, styles and key handling |
+| `lib/taps.ts` | Tap / double-tap / button logic, kept pure so it can be tested |
+| `lib/taps.test.ts` | Tests for it (Node's built-in runner) |
+| `.aixignore` | Keeps tests, README and build output out of the package |
+
+## Commands
+
+Needs Node 20+. The AIX CLI runs through `npx`, so nothing is installed globally.
+
+```bash
+npm test          # tap-logic tests
+npm run check     # aix check: structure, JS/TS syntax, permissions
+npm run preview   # aix preview --dev --launch: local browser preview with simulated temple keys
+npm run pack      # aix pack -> subtext.aix (git-ignored)
+```
+
+In the preview, the buttons on the right are the simulated temple controls: **←** (back), **Enter** (tap), **↑ / ↓** (swipes). Press Enter once to hide the cue, and twice quickly to bring it back.
+
+## Import into AIUI Studio Global (you do this; nothing has been uploaded)
+
+**Option 1: Import from local folder**
+1. Open **https://aiui-global.rokid.com** and sign in with abhijandyala@gmail.com. The address must say **aiui-global**.
+2. Click the green **New Agent** button at the top left, then **Import from local folder**.
+3. Pick this folder: `Desktop/Dorahacks_HeadsUpHackathon/glasses-rokid` (the one that contains `app.json`).
+4. If the browser asks for folder access, allow it.
+5. When **subtext** appears in the left list, open **Simulator**. Use its temple controls to tap once (cue hides) and twice (cue comes back).
+
+**Option 2: Import from GitHub**
+1. Same sign-in, then **New Agent → Import from GitHub**.
+2. Repository: `https://github.com/abhijandyala/Subtext_Heads_Up_Hackathon`. Branch: `abhijandyala`. Folder: `glasses-rokid`.
+
+**Later, on real glasses** (Step 6, after the glasses arrive):
+1. In Studio: **Build & Review** → package the AIX → **Save** (fill in name "Subtext" and a category first).
+2. Phone: **Hi Rokid → Settings → Developer Options → AIUI → Update glasses resource**, and wait for "Agent resource package downloaded successfully".
+3. Say "Hi Rokid, open Subtext".
+
+Or, over ADB with the dev cable: `npx @yodaos-pkg/aix-cli@0.13.0 install .`
+
+## Known Rokid quirks hit so far
+
+- **AIUI's TypeScript can't mix a type and a value in one import.** `import { a, type B } from '…'` fails at runtime with "Unsupported TypeScript feature: mixed type/value imports". Split it into `import { a }` plus `import type { B }`. `aix check` doesn't catch this; only `aix preview` does.
+- **macOS `.DS_Store` files get packed** unless they're listed in `.aixignore`.

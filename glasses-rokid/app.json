@@ -1,0 +1,8 @@
+{
+  "pages": [
+    "pages/cue/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "Subtext"
+  }
+}

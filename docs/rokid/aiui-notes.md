@@ -825,3 +825,13 @@ Taps from the right temple, left temple and ring all count the same.
 3. That `preventDefault()` on `Enter`, `ArrowUp`/`ArrowDown` and `Backspace` really stops the defaults in `_blank`.
 4. Whether `onVoiceWakeup` + `preventDefault()` keeps Rokid's assistant from covering the cue page.
 5. False-trigger rate for nod and shake during a real pitch, if we offer it.
+
+## Hello-lens skeleton (Step 1, card 11)
+
+Built December 4, 2026 in `glasses-rokid/` (see its README).
+
+- Scaffolded with `npx @yodaos-pkg/create-aiui-agent@2.1.3`, which gives `AGENTS.md`, `app.js`, `app.json`, `package.json` and `pages/index/index.ink`. The starter template itself handles `Enter` and `GlobalHook` in `onKeyUp`, which matches Q4.
+- `aix check` (CLI 0.13.0): **0 diagnostics**. `aix pack` → `subtext.aix`, **3.78 KB**. `aix preview --dev` ran on **Ink runtime 0.21.1**, with simulated temple keys **← (back), Enter, ↑, ↓** on the right.
+- **Checked in the preview:** the cue renders at the bottom in green; one Enter hides it; a double Enter brings it back; the debug line shows `key Enter`.
+- **Quirk found:** AIUI's TypeScript rejects mixed type/value imports (`import { a, type B }`) at runtime ("Unsupported TypeScript feature: mixed type/value imports"), and `aix check` doesn't catch it. Use separate `import type` lines.
+- **Quirk found:** macOS `.DS_Store` gets packed unless it's in `.aixignore`.

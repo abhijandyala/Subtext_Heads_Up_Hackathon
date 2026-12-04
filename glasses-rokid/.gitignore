@@ -1,0 +1,4 @@
+subtext.aix
+*.aix
+node_modules/
+.DS_Store
