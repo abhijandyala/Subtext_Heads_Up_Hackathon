@@ -338,3 +338,113 @@ Publishing to the Hi Rokid Agent Store requires the Build & Review details: name
 1. **Build and test on the laptop first:** scaffold with `npm create @yodaos-pkg/aiui-agent`, then `aix check` and `aix preview --dev`. No Studio or glasses needed.
 2. **When the glasses arrive:** try **both** install routes the same day. If `aix install` works over ADB, use that for fast iteration. Keep the Studio import plus Hi Rokid sync as the path judges' setups would use.
 3. **Audio streaming:** cap the queue, send binary, watch `bufferedAmount`, and release everything in `onUnload`.
+
+## Glasses
+
+**Sources:**
+- **YodaOS-Sprite page** (Chinese): `https://open.rokid.com/sprite`, which loads `https://developerdoc.rokid.com/sprite`. The "硬件参数" (hardware specs) panel has the spec table below.
+- **SDK page:** `https://open.rokid.com/sdk`, which loads `https://developerdoc.rokid.com/sdk`.
+- **AIUI design docs** (`documentation/6-design/visual/index`, `visual/monochrome`, `interaction`) and `0-guide/framework/full-color`, from the `yodaos-project/AIUI` repo.
+- **Rokid's workshop slides** (December 2026 recording).
+
+### Rokid Glasses hardware (YodaOS-Sprite hardware specs)
+
+| Item | Rokid Glasses |
+|---|---|
+| Chip | Qualcomm **AR1** |
+| Memory | **2 GB RAM**, 32 GB storage |
+| Display | **Micro LED + glass diffractive waveguide, binocular, single green** ("双目单绿色") |
+| Field of view | **30°**, focal distance at infinity |
+| Brightness | **1500 nits** |
+| Panel resolution | **480 × 640** (physical) |
+| Microphones | **4-mic directional array** ("4 麦克风定向阵列") |
+| Speakers | **2** "super-linear" speakers |
+| Camera | Sony IMX681, **12 MP** (3024 × 4032), f/2.25, 109° diagonal, with a camera indicator light |
+| Sensors | **6-axis IMU**, proximity sensor, **wear detection** |
+| Controls | **1 function key + 1 touchpad** ("功能键*1，触摸板*1"), on the temple |
+| Wireless | **Wi-Fi 6**, **Bluetooth 5.3** |
+| Battery | 210 mAh, charged through 5 V 1 A contacts |
+| Size, rating | 143 × 44 × 160.5 mm, IPX4 splash resistance, 0–35 °C |
+
+From Rokid's workshop slides: **49 g**; 24 h standby and about 6 h typical use (2 h of continuous translation, 4 h of calls, 6 h of music); a **magnetic battery pack** clips onto the arm.
+
+### Display: what we actually design for
+
+- **Logical canvas: 480 × 352.** Design in logical units, **not** the 480 × 640 physical panel. Rokid Glasses 1 and 2 (single green) and Rokid Color (full colour) share the 480 × 352 full-screen reference. Inside a chat card, the area is **448 × 150** (`aix preview --launch-target current`). (`6-design/visual/index`; `0-guide/framework/full-color`; `7-tools/cli`)
+- **Panel layout:** fixed width **480 px**, height from **120 px** minimum to **352 px** maximum. Past that, content should scroll rather than grow. (`6-design/visual/monochrome`)
+- **One colour, green:**
+  - `primary` **`#40ff5e`** for titles and key data.
+  - Opacity steps for hierarchy: **100% / 60% / 40% / 8%**. `primary-60` is secondary text and default borders, `primary-40` is light fills and muted dividers, `primary-08` is input and error backgrounds.
+  - Background **`#000000`**, which shows as **see-through**.
+  - **No second colour; errors stay green**, marked by weaker borders and fills.
+  - Outlines rather than shadows. Cards are a black surface with a 2 px green outline and a 12 px corner radius.
+
+  (`6-design/visual/monochrome`)
+- **Fonts (monochrome type scale):**
+
+  | Role | Font | Size | Weight |
+  |---|---|---|---|
+  | `display` (panel titles) | `monospace` | 24 px | 700 |
+  | `heading` | `monospace` | 18 px | 700 |
+  | `body` | `sans-serif` | 15 px | 400 |
+  | `body-sm` | `sans-serif` | 13 px | 400 |
+  | `label` (buttons, fields) | `sans-serif` | 13 px | 600 |
+  | `caption` | `sans-serif` | 11 px | 400 |
+
+  Monospace headings over sans-serif body copy is Rokid's recommended pairing. Spacing steps are 4, 8, 12, 18, 24 and 32 px. (`6-design/visual/monochrome`) Custom fonts can be bundled as assets (`1-framework/open-agent-format/assets/custom-fonts`).
+- **Readability:** pure black is see-through and dark colours don't show, so keep visible content at **40% opacity or more**. Don't fix overflow by shrinking text; use a summary, pagination or scrolling. (`0-guide/faq`)
+
+### Touchpad, button and head input
+
+- The glasses have **one temple touchpad** and **one function key** (hardware specs).
+- Rokid's interaction modes (`6-design/interaction`):
+  - **Voice**, the core mode.
+  - **Temple slide** for scrolling, switching pages or adjusting a value.
+  - **Temple tap or click** to confirm or trigger an action.
+  - **Head tracking**.
+  - **Head gestures: nod and shake**, in a `normal` or `micro` (smaller movement) mode.
+- Pages receive these as `bindtap` and `tap` events, `onKeyDown` / `onKeyUp` with `event.code`, `onVoiceWakeup` (`'Hi Rokid'`, or `'clickAiAssist'` for a touch wake), and `onHeadGesture` after `enableWorldAwareness()`. Exact key codes and whether a double tap exists: card 09. (`1-framework/open-agent-format/page-events`)
+- Rokid's guidance: give clear feedback for every input, keep a non-head-gesture alternative, and **don't use ordinary head movement to authorize high-impact actions**. (`6-design/interaction`)
+
+### Microphone, speakers and camera
+
+- **Microphone:** a 4-mic directional array, exposed to agents through `getUserMedia` with modes `wearer` (default), `far-field`, `near-field` or `omnidirectional`. See the Capabilities section. The directional array explains the `wearer` default: it's tuned to the wearer's mouth, so **a judge's question across the room is the case to test**.
+- **Speakers:** 2, reached through text-to-speech (`speechSynthesis`) and audio players. Subtext stays silent, so we don't use them during a pitch.
+- **Camera:** 12 MP with an indicator light. Subtext doesn't need it.
+
+### How the glasses talk to the phone and the internet
+
+- **Bluetooth 5.3** to the phone app (**Hi Rokid**, or Rokid AI App in China). With Wi-Fi off, the glasses' `fetch` and `wx.request` calls are **automatically sent through the phone's data connection**, with no setup. (`0-guide/basic/network/usage`)
+- **Wi-Fi 6** on the glasses themselves, which costs battery. (Hardware specs; `0-guide/basic/network/usage`)
+- **The Hi Rokid app** handles pairing, **Developer Options › AIUI › Update glasses resource** (loading our agent), developer-mode logs, and the network proxy. (`0-guide/debug/real_device_debug`)
+- **ADB** (for `aix install`) needs the 5-pin dev cable or wireless ADB. See Debug and ship.
+
+### Other ways to build for these glasses (not our path, for reference)
+
+From the SDK page (`developerdoc.rokid.com/sdk`):
+
+| Kit | Runs on | Needs Rokid AI App | Access | Latest |
+|---|---|---|---|---|
+| **CXR-L SDK** | phone (Android + iOS) | yes | **public**, via the Rokid Maven repo | 1.1.2 (Sept 8, 2026) |
+| **CXR-M SDK** | phone (Android) | no | **business contact only** (Glasses.BD@rokid.com) | 1.1.0 |
+| **Bare-metal ("裸机") app** | the glasses | no | public | 1.0.0 |
+
+- **CXR-L** lets a phone app use the glasses' **image, audio, display and key** features through the Rokid AI App, and exchange commands with it.
+- **CXR-M** adds a live audio/video stream, Wi-Fi P2P, custom glasses screens, TTS and notifications. It **can't run alongside the Rokid AI App** on the same phone.
+- **Bare metal** is a standard Android project that runs on the glasses directly. YodaOS-Sprite is **AOSP Android Go, API 31**.
+- Weiqi said the hackathon uses **AIUI**, and that CXR-M/L are for commercial work. We stay on AIUI. CXR-L would only matter if we later wanted a native phone app.
+
+### What changes from Even Realities G2 to Rokid Glasses for our cue layout
+
+Our G2 lens (`glasses-app/src/lens/layout.ts`) is four one-line text slots on a **576 × 288** canvas. Each slot is **552 px** wide (12 px side margins), with a 27 px line pitch, sitting in the lower part of the lens (y 136–276) to keep the room visible. Brightness runs 2–4, and there's a custom bitmap font (`g2-font.png`). A firmware "capture" container receives taps.
+
+| | Even G2 | Rokid Glasses | What we change |
+|---|---|---|---|
+| Canvas | 576 × 288 | **480 × 352** logical (480 × 640 panel, but don't design to it) | Narrower and taller: **552 → about 456 px** of text width with 12 px margins, so roughly 17% fewer characters per line. Re-tune `fit.ts`'s width, or let CSS ellipsis do it. |
+| Layout engine | Firmware text containers placed by pixel coordinates, text fitted by us | WXML/WXSS (flexbox), CSS-like | Rebuild the four slots as a flex column of `<text>` elements. Keep "one line each, no wrapping" with `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`, and keep our own fitting for meaning-preserving shortening. |
+| Hierarchy | Brightness levels 2 / 3 / 4 | Opacity **100 / 60 / 40%** of `#40ff5e` | label → 60%, cue → 100%, mate → 60–100%, status → 40%. Stay at 40% or more so nothing disappears. |
+| Font | Custom G2 bitmap font, about 27 px line | Platform `monospace` and `sans-serif`; body 15 px, heading 18 px, display 24 px | Cue line as `display` (24 px monospace bold) or `heading` (18 px); label and status as `body-sm`/`caption`. Check legibility at 30° FOV on the real glasses. |
+| Position | Lower half (y 136–276), top kept clear | Free layout inside 480 × 352 | Keep the same idea: a cue block anchored to the **lower part of the canvas**, with the top left empty so the room stays visible. |
+| Colour | Green, brightness only | Green only (`#40ff5e`), opacity ladder | Same idea. No red for CHECK or TIME warnings; use an outline or bold weight instead. |
+| Taps | Ring or temple → firmware capture container → our `normalize.ts` | Temple touchpad + function key → `onKeyDown`/`onKeyUp`, `tap`; head nod/shake via `onHeadGesture` | Map in card 09. Tap = hide, double tap = recall if a double tap exists; nod and shake as a hands-free option. |
+| Phone link | Even's own app and bridge | Hi Rokid over Bluetooth 5.3; network goes through the phone automatically | Our backend must be reachable on the **internet over HTTPS/WSS** (Railway), not on the laptop's local network. |
