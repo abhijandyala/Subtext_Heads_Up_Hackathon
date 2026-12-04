@@ -728,3 +728,100 @@ Proposed styles: **label** = `label` token (13 px, 600) at 60%; **cue** = `displ
 2. Characters per line at each size.
 3. Delay from WebSocket message to visible text.
 4. Whether `_blank` full screen covers the whole 480 × 352, or the system reserves a status area.
+
+## Q4 Input
+
+**Question:** which touch, tap, swipe, button and head-gesture events can an agent read, and how? How do they map to Subtext (tap hides the cue, double tap brings it back), and how does that compare with `glasses-app/src/input/normalize.ts` on G2?
+
+**Sources:**
+- From `documentation/` in `yodaos-project/AIUI` (commit `c3cd000`): `1-framework/open-agent-format/page-events` (Events, including its "Rokid Glasses" key section), `1-framework/open-agent-format/focus` (Focus / Navigation mode), `1-framework/open-agent-format/target` (Target), `3-api/framework/page` (Page API), `6-design/interaction` (Interaction Design), `7-tools/editor` (AIUI Editor), `0-guide/performance/full-color`, `0-guide/basic/device/imu`, and the YodaOS-Sprite hardware specs.
+- Rokid's samples in the same repo: `samples/realtime-voice-intelligence`, `samples/nes`, `samples/capabilities`.
+- Our code: `glasses-app/src/input/normalize.ts`, `input/adapter.ts`, `main.ts`.
+
+### What the glasses have
+
+- **One temple touchpad and one function key** (hardware specs). There's **no ring** like Even's R1; the docs don't mention a Rokid Ring for these glasses.
+- Rokid's interaction modes: **voice**; **temple slide** (scroll, switch page, adjust a value); **temple click or tap** (confirm or trigger); **head tracking**; **head gestures** (nod or shake). (Interaction Design)
+- AIUI Studio's simulator has buttons for "**back, single click, and forward/backward swipes**". (AIUI Editor)
+
+### Events a page can read
+
+| Event | How | What it is | Built-in behaviour if not intercepted |
+|---|---|---|---|
+| **`Enter`** | `onKeyDown` / `onKeyUp`, `event.code === 'Enter'` | "confirming or activating the current target", the **temple click or tap** | On `keyup`: enters navigation mode or activates the focused element |
+| **`ArrowUp` / `ArrowDown`** | same | up and down, the **temple swipes** | On `keyup`: scrolls the root view |
+| **`Backspace`** | same | "a back action" | On `keyup`: goes back one level, or **asks to close the app** |
+| **`GlobalHook`** | same | "a touch event from the **button on the glasses temple**" (the function key) | None documented: "suitable for device-specific shortcut interactions" |
+| **`tap`** | `bindtap` / `catchtap` on an element, or `addEventListener('tap')` | a completed touch or click, or navigation activation on an element. Drags of more than 8 px don't count | Activates the control |
+| **Voice or touch wake** | `onVoiceWakeup(event)`; `event.keyword` is `'Hi Rokid'`, `'乐奇'` or `'clickAiAssist'` (touch wake) | the system wake word or the assistant touch gesture | Starts Rokid's assistant. The docs' example calls `event.preventDefault()` here to take it over |
+| **Head gesture** | `this.enableWorldAwareness({ mode: 'normal' \| 'micro' })` in `onLoad`, then `onHeadGesture(event)` | **`nod`** or **`shake`**, with `confidence` from 0 to 1, `duration`, and `dominantAxis` `pitch`/`yaw` | None. Turns off automatically when the page unloads |
+| Head gesture progress | `onHeadGestureStateChange(event)` | `start`, `update`, `end`, `cancel`, plus `displacement`, `peakVelocity`, `stable` | None |
+| Raw motion | `Accelerometer`, `Gyroscope`, `AbsoluteOrientationSensor` at around 30–60 Hz | raw IMU data | None |
+
+(Events; Focus; Target; `0-guide/basic/device/imu`)
+
+- **Taking over a built-in behaviour:** call **`event.preventDefault()` in `onKeyUp`**, and the host skips its default action. Listeners can also be added with `addEventListener('keydown' | 'keyup', fn, { capture, signal })`. (Events)
+- **Focus matters:** keys and navigation reach the page only while it **has host focus**. Unfocused pages are limited. (Focus)
+- **Rokid's warnings:**
+  - "Do not assume that temple input mappings match another model. Verify interaction on the target device." (`0-guide/performance/full-color`)
+  - Don't treat ordinary head movement as authorization for a high-impact action, and always offer a non-head alternative. (Interaction Design)
+
+### What the docs do *not* say
+
+- **The exact physical mapping.** Which temple gesture produces which `event.code` isn't spelled out. The usual reading, supported by the simulator's "back, single click, forward/backward swipes" and the Focus page, is: **click/tap → `Enter`**, **swipe forward/back → `ArrowDown`/`ArrowUp`** (which way is which isn't stated), **back gesture → `Backspace`**, **function key → `GlobalHook`**. **Log `event.code` on the device** to confirm.
+- **There's no double-tap event for pages.** The only double tap in the docs is the host's: double-tapping a card in chat opens the page full screen (`_blank`). (Target) **There's no long-press event** either. A long press may be what fires the touch wake (`'clickAiAssist'`), but that isn't stated.
+- **Not documented:** whether the function key sends `keydown`/`keyup` pairs on every host ("Some host integrations also report" `GlobalHook`), and key-repeat timing.
+
+### How Rokid's own samples handle keys
+
+From the samples:
+- `realtime-voice-intelligence` (a live-listening agent, the closest to Subtext): page-level **`onKeyUp`**, where "arrows move the cursor, **Enter confirms**, `preventDefault()` when handled", and **"Enter exits"** the live screen. It listens with **far-field** by default.
+- `nes`: `onKeyUp` for `ArrowUp`/`ArrowDown` (move selection) and `Enter` (open). `Escape`/`Backspace` → `wx.navigateBack()` with `preventDefault()`.
+- `capabilities/recorder` and `scanner`: `onKeyDown` with **`Enter`** to start or stop recording, or capture.
+
+So **Enter is the main "do it" key** in practice, and the arrows are for moving.
+
+### Our G2 input today
+
+`glasses-app/src/input/normalize.ts` maps the Even Hub SDK's raw events to intents:
+- **Event types** mirrored from `OsEventTypeList`: `CLICK`→`tap`, `DOUBLE_CLICK`→`double_tap`, `SCROLL_TOP`→`swipe_up`, `SCROLL_BOTTOM`→`swipe_down`, `LONG_PRESS`/`LONG_PRESS_RELEASE`, foreground enter/exit, and system or abnormal exit. IMU samples are ignored.
+- **Sources:** `TEMPLE_R` (1), `RING` (2), `TEMPLE_L` (3).
+- **Quirks:** a missing `eventType` means CLICK (protobuf drops zeros), and taps are read from `sysEvent`, `textEvent` or `listEvent`.
+
+`input/adapter.ts` drops duplicates, and when a `double_tap` arrives right after a `tap` it marks `rollbackTap`. Hardware sends a click before the double click, so the first tap's hide is undone. `main.ts` then applies:
+- **`tap` → `session.dismiss()`** (hide the focused line).
+- **`double_tap` → `session.recall()`**, undoing that preceding dismiss if needed. In the end phase, it opens the exit dialog instead.
+
+Taps from the right temple, left temple and ring all count the same.
+
+### Proposed mapping for Subtext on Rokid
+
+| Subtext action | G2 (today) | Rokid (proposed) | Notes |
+|---|---|---|---|
+| **Hide the cue or note** | `tap` | **`Enter` on `keyup`**, single press. Call `preventDefault()`. | Keeps our "one tap hides". Without `preventDefault()`, Enter would start Rokid's navigation mode. |
+| **Bring it back** | `double_tap` | **Two `Enter` presses within about 350 ms**, detected by us | No platform double tap, so we time it ourselves. Apply the hide on the first press (instant), and undo it plus recall on the second, like G2's `rollbackTap`. One tap never feels delayed. |
+| Bring it back (backup) | none | **`GlobalHook`** (temple button) | A one-press recall with no timing involved. Handy if double taps are unreliable. |
+| Previous / next cue (optional) | `swipe_up`/`swipe_down` (unused) | **`ArrowUp`/`ArrowDown`** with `preventDefault()` | Could step back to the last cue. Our page doesn't scroll, so take these over to stop Rokid scrolling the root view. Leave them out of v1 unless they're useful. |
+| End the pitch, back out | double tap in the end phase → exit dialog | **`Backspace`**: `preventDefault()`, then our own "End talk?" confirm on the lens (second Backspace = yes) | Stops a stray back swipe from closing Subtext mid-pitch. |
+| Don't let the assistant take over | none | **`onVoiceWakeup`**: `preventDefault()` while a talk is live | Stops "Hi Rokid" or the touch-wake gesture from opening Rokid's assistant over the cues. Check it's allowed and behaves on the device. |
+| Hands-free hide / recall (optional) | none (IMU ignored) | **`onHeadGesture`**: `shake` → hide, `nod` → recall, only with `confidence ≥ 0.8`, `mode: 'normal'` | **Off by default:** presenters nod and shake their heads naturally while speaking, so false triggers are likely. Rokid also warns against using head movement as the only path. Maybe a setting for practice runs. |
+
+### How the code would change
+
+- **Keep:** the intent vocabulary (`tap`, `double_tap`, `swipe_up`/`swipe_down`) and the session actions (`dismiss`, `recall`, `undoLastDismiss`, the exit flow) in `session/` and `main.ts`. They're already independent of the device.
+- **Replace `normalize.ts` for Rokid** with a small `normalizeRokidKey(event)`:
+  - `Enter` → `tap`
+  - `GlobalHook` → `double_tap` (the explicit recall)
+  - `ArrowUp`/`ArrowDown` → `swipe_up`/`swipe_down`
+  - `Backspace` → a new `back` intent
+  - Then a Rokid adapter turns two `tap`s within the window into a `double_tap` with `rollbackTap`, mirroring `input/adapter.ts`.
+- Source becomes `'temple'` (one touchpad and one key) instead of `temple_r`/`temple_l`/`ring`.
+- Handle input in **`onKeyUp`** (where `preventDefault()` cancels the defaults), plus a quick `onKeyDown` for instant feedback if needed.
+
+### Still to verify on real glasses
+
+1. Log every `event.code` (`onKeyDown` and `onKeyUp`) for a tap, a double tap, a forward and a back swipe, a long press, and a press of the function key.
+2. Whether a fast double tap arrives as two `Enter`s, or the host swallows or merges them.
+3. That `preventDefault()` on `Enter`, `ArrowUp`/`ArrowDown` and `Backspace` really stops the defaults in `_blank`.
+4. Whether `onVoiceWakeup` + `preventDefault()` keeps Rokid's assistant from covering the cue page.
+5. False-trigger rate for nod and shake during a real pitch, if we offer it.
