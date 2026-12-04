@@ -174,3 +174,13 @@ In Step 2 there's no live session, so **demo mode stands in for "live"** until t
 4. **CHECK:** a 2 px green outline with an 8 % green fill (Rokid's `card-highlight`).
 5. **Status line:** 13 px (`body-sm`).
 6. **Demo frames:** the planned order, plus SKIPPED, YOUR ANSWER, HANDOFF and the SIM frame at the end.
+
+## Review decisions (Abhi, December 4, 2026, after card 12): all five recommended options
+
+Made after reviewing all 26 demo frames in AIUI Studio's simulator (`docs/rokid/shots/step2/studio/`). Card 13 applies them.
+
+1. **Labels:** always shortened to "KIND · REF" (for example `SCRIPT · PARA 6`), even when the full label fits.
+2. **Something-hidden marker:** a small, dim marker at the end of the status line while any line is hidden.
+3. **Double tap with nothing to bring back:** briefly flash the status line (about half a second), so the student knows the tap registered. It still never closes Subtext mid-pitch.
+4. **Leaving before the pitch starts:** a double tap also closes Subtext on the before-Start frames (Ready, Connecting, Service offline), as the G2 app does. During the pitch it still never closes. This updates decision 2 above.
+5. **Faint lines** (label 60 %, status 40 %, both 13 px): unchanged for now; judge them on the real glasses.
