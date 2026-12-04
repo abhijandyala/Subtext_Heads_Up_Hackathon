@@ -1,6 +1,6 @@
 # Subtext on Rokid Glasses: which build path
 
-Decision document for the Rokid Glasses Hackathon (final submission **December 17, 2026, 11:59 PM ET**). Written December 4, 2026, from [aiui-notes.md](aiui-notes.md); every Rokid fact below is cited there with its doc page. **Status: waiting for Abhi's approval.**
+Decision document for the Rokid Glasses Hackathon (final submission **December 17, 2026, 11:59 PM ET**). Written December 4, 2026, from [aiui-notes.md](aiui-notes.md); every Rokid fact below is cited there with its doc page. **Status: approved by Abhi on December 4, 2026: path A, with B kept as the fallback.**
 
 ## What has to happen, in any path
 
@@ -128,4 +128,4 @@ After Step 2: Step 3 deploys speech-service to Railway "subtext" (only with your
 
 ---
 
-**Approve path A (with B as fallback)?** Reply "approve A", or pick B or C. The queue is paused here until you do.
+**Decision (December 4, 2026): path A approved, B is the fallback.** Next: Step 1 card 11 builds the hello-lens skeleton in `glasses-rokid/`.
