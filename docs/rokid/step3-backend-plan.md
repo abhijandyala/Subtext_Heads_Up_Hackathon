@@ -266,3 +266,71 @@ That makes 64 random hex characters (256 bits), keeps a copy only your user can 
   - `NOTES_CORS_ORIGINS`: the phone app's origin.
   - `NOTES_APP_TOKEN` and `NOTES_OWNER_TOKEN`, if pinned. Those two are secrets for you to generate the same way.
 - **Optional and left at their defaults:** `AI_PROVIDER`, the `OPENAI_MODEL_*` overrides, `SEMANTIC`, `DEEPGRAM_MODEL`, `DEEPGRAM_MIP_OPT_OUT` (opted out by default), `VAD_*`, the `LIMIT_*` limits (public defaults apply because a token is set), and `ANTHROPIC_API_KEY` (not needed with OpenAI).
+
+## Card 06: the deploy plan for Abhi's OK (Dec 4, 2026)
+
+**Checks first:**
+- `railway status` says Project **subtext**, Environment **production**.
+- Shared variables in production, by name: `DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`. **`SUBTEXT_TOKEN` isn't there yet.** `~/.subtext-token` exists (65 bytes, mode 600; not read), so it was generated but not saved in Railway. Railway stages dashboard changes until you press **Deploy** on the canvas, so it may be waiting there.
+- Card 07 stops at its first step if `SUBTEXT_TOKEN` is still missing: without it, the public service would run with no lock.
+
+### What card 07 will do, in order
+
+Each step starts with `railway status` showing subtext. Every command names `--service speech-service` (and `up` also `--environment production`), so nothing depends on a default.
+
+1. **Create one empty service named `speech-service`** in subtext/production, with no source yet so nothing builds early. It gets these variables (names; none holds a secret, and the three keys are references to the shared variables you typed):
+   - `DEEPGRAM_API_KEY=${{ shared.DEEPGRAM_API_KEY }}`
+   - `OPENAI_API_KEY=${{ shared.OPENAI_API_KEY }}`
+   - `SUBTEXT_TOKEN=${{ shared.SUBTEXT_TOKEN }}`
+   - `RAILPACK_NODE_VERSION=22`
+   - `STATE_DIR=/data`
+   - `PORT=8080`. A fixed port, so the domain and a later notes-service know where it is.
+
+   Command: `railway add --service speech-service --variables …` (one `--variables` per pair).
+   **Undo:** `railway service delete --service speech-service`, which also removes its deployments and domain.
+2. **Add one volume mounted at `/data`** on speech-service. It holds point ids and the AI extraction cache (decision 3).
+   Command: `railway volume add --service speech-service --mount-path /data`.
+   **Undo:** `railway volume delete --volume <name>`. This deletes what's on it; nothing there is irreplaceable, because it gets rebuilt on the next prep.
+3. **Deploy by uploading a prepared folder, not the whole repo.**
+   - Card 07 builds a folder in the scratchpad from the committed files that the service needs: `git archive HEAD package.json speech-service glasses-app/src/contract`, about 0.5 MB. It copies `speech-service/railway.json` to the folder's top level, where Railway reads it without any dashboard setting.
+   - From the repo (linked to subtext) it runs: `railway up <folder> --path-as-root --service speech-service --environment production --ci`.
+   - Railway builds it with Railpack on Node 22:
+     - **root directory**: the uploaded folder's top level, which is the repo's layout;
+     - **build**: `npm ci --prefix speech-service`;
+     - **start command**: `npm start --prefix speech-service`;
+     - **health check**: `/health`, which must answer within 60 s;
+     - **restart**: on failure, 5 retries.
+   - No `.env` is uploaded. It isn't committed, and `git archive` only takes committed files.
+   - Why not GitHub: connecting the repo would redeploy on every push to `abhijandyala`, including mid-demo. `railway up` deploys only when a card does it.
+   - **Undo:** `railway down --service speech-service` removes the latest deployment; redeploying the previous one is a click in the dashboard's Deployments list.
+4. **Generate a public domain**: `railway domain --service speech-service --port 8080` creates `https://speech-service-<something>.up.railway.app`, which serves `wss://…/session` and `wss://…/prep`.
+   **Undo:** `railway domain delete --service speech-service <domain>`.
+5. **First look:** `GET https://<domain>/health` should answer `{"ok":true,…,"auth":"token"}`. Card 08 does the full remote check over wss.
+
+Not in card 07: notes-service (card 09), GitHub auto-deploys, custom domains, and any billing change.
+
+### Expected cost and plan limits
+
+Source: [railway.com/pricing](https://railway.com/pricing), read Dec 4, 2026.
+- **Plan:** the workspace has 27 projects, and Free allows 1, so it's on **Hobby** ($5 minimum, with "$5 of monthly usage credits"; after that, "you'll only be charged for extra resource usage") or Pro. The CLI doesn't show which; the dashboard's billing page does.
+- **Prices:** memory $0.00000386 per GB-second, CPU $0.00000772 per vCPU-second, volumes $0.00000006 per GB-second, egress $0.05 per GB.
+- **Measured locally:** speech-service idles at about 95 MB and 0 % CPU; with npm and the tsx launcher, call it 0.2 GB.
+- **Estimate:**
+
+  | Item | Per month |
+  |---|---|
+  | Memory, 0.2 GB × 2,592,000 s | about $2.00 |
+  | CPU while pitches run | cents |
+  | Volume (a few MB) | under $0.01 |
+  | Egress (cue messages are tiny) | under $0.01 |
+  | **Total** | **about $2–3**, about $1 through Dec 17 |
+
+- **Who pays:** the $5 Hobby credit is for the whole workspace. If your other projects' running services already use it, these $2–3 are billed to the card on file. Check Workspace → Usage. The pricing page lists "Hard and soft limits" if you want a cap; that's your call in the dashboard, and I won't change billing.
+- **Hobby limits that matter here:**
+  - always-on compute, so no sleeping between rehearsals (Free sleeps when idle);
+  - up to 5 GB volume storage and 10 volumes per project;
+  - 50 services per project;
+  - 4 service domains;
+  - 40-minute build timeout;
+  - 7-day log history.
+- **Not Railway:** Deepgram (live speech-to-text, per minute of audio) and OpenAI (prep and live matching) bill separately on their own dashboards. The limits from card 02 cap how long and how many sessions can run.
