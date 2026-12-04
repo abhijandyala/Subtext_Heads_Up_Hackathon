@@ -6,8 +6,8 @@
 
 <script setup lang="ts">
 // The lens during a pitch: one cue at the bottom, the top kept clear so the
-// room stays visible. A temple tap (Enter) hides it; a double tap or the temple
-// button (GlobalHook) brings it back. See docs/rokid/aiui-notes.md, Q3 and Q4.
+// room stays visible. A temple tap (Enter) hides it; a double tap
+// brings it back (Rokid sends it as Backspace). See lib/taps.ts and docs/rokid/aiui-notes.md, Q3 and Q4.
 // AIUI's TypeScript can't mix type and value names in one import, so they're split.
 import { initialTaps, onKey } from '../../lib/taps.ts'
 import type { TapState } from '../../lib/taps.ts'
@@ -34,8 +34,8 @@ export default {
   },
 
   onKeyUp(event: { code: string; preventDefault(): void }) {
-    // Take over Enter and GlobalHook so Rokid doesn't also run its
-    // navigation-mode default. Back and arrows keep Rokid's behaviour for now.
+    // Take over the keys taps.ts handles (Enter, GlobalHook, Backspace on a hidden cue)
+    // so Rokid does not also run its default. Swipes keep Rokid behaviour for now.
     if (this.press(event.code)) event.preventDefault()
   },
 

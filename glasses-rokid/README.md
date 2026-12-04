@@ -11,8 +11,8 @@ Traction · School pilot
 
 at the bottom of the 480 × 352 lens, in Rokid's monochrome green (`#40ff5e`, with opacity for hierarchy).
 - **Temple tap** (`Enter`) hides the cue.
-- **Double tap** (two taps within 350 ms) brings it back.
-- **Temple button** (`GlobalHook`) also brings it back.
+- **Double tap** (Rokid sends it as `Backspace`) brings a hidden cue back. On a cue that's already showing, it falls through to Rokid's "back", which closes Subtext.
+- `GlobalHook` arrives before every gesture, so it's swallowed and changes nothing. Two `Enter`s within 350 ms also bring the cue back, in case real glasses send a double tap that way.
 - A small debug line shows the last key code, so we can check the real glasses' key mapping.
 
 There's no microphone or server yet; those come in Step 4.
@@ -53,7 +53,9 @@ In the preview, the buttons on the right are the simulated temple controls: **�
 
 **Option 2: Import from GitHub**
 1. Same sign-in, then **New Agent → Import from GitHub**.
-2. Repository: `https://github.com/abhijandyala/Subtext_Heads_Up_Hackathon`. Branch: `abhijandyala`. Folder: `glasses-rokid`.
+2. Paste `https://github.com/abhijandyala/Subtext_Heads_Up_Hackathon/tree/abhijandyala/glasses-rokid` and click **Confirm Import**.
+3. **Switch Studio to 中文 first** (account menu, bottom left → Language). In English, Studio 1.4.0 has a bug: a branch-plus-folder URL fails with "GitHub ref not found", because its fallback compares against the untranslated Chinese error text. Switch back to English after the import.
+4. A GitHub import is read-only. To pick up new commits, import it again.
 
 **Later, on real glasses** (Step 6, after the glasses arrive):
 1. In Studio: **Build & Review** → package the AIX → **Save** (fill in name "Subtext" and a category first).
@@ -65,5 +67,7 @@ Or, over ADB with the dev cable: `npx @yodaos-pkg/aix-cli@0.13.0 install .`
 ## Known Rokid quirks hit so far
 
 - **AIUI's TypeScript can't mix a type and a value in one import.** `import { a, type B } from '…'` fails at runtime with "Unsupported TypeScript feature: mixed type/value imports". Split it into `import { a }` plus `import type { B }`. `aix check` doesn't catch this; only `aix preview` does.
+- **Rokid's temple gestures, as Studio's simulator sends them:** every gesture sends `GlobalHook` first, then a tap sends `Enter`, a double tap `Backspace`, a forward swipe `ArrowDown` and a backward swipe `ArrowUp`. Still to confirm on real glasses.
+- **The simulator screen is 480 × 640 (portrait).** The cue page is laid out for 480 × 352, so the cue sits mid-screen. Check this on real glasses.
 - **macOS `.DS_Store` files get packed** unless they're listed in `.aixignore`.
 - **Studio needs the developer account linked to a Hi Rokid account.** Until it is, Rokid's agent list API answers code 40003 "必须绑定海外账号" (must link an overseas account), so Studio shows "No agents yet", import fails with "云端智能体列表尚未就绪" (the cloud agent list isn't ready) and "Create with AIUI Coding" fails with "新建智能体失败". Fix: open `https://account-web.rokid.com/?lang=en&checkbind=1`, then in **Link Hi Rokid Account** enter the Hi Rokid app's email and the 6-digit code it sends.

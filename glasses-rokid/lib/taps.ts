@@ -1,11 +1,16 @@
-// Temple input for the cue page: one tap hides the cue, a double tap (or the
-// temple button) brings it back.
+// Temple input for the cue page: one tap hides the cue, a double tap brings it back.
 //
-// Rokid Glasses send a temple tap as the `Enter` key and the temple button as
-// `GlobalHook` (AIUI docs: 1-framework/open-agent-format/page-events). There is
-// no double-tap event, so we time it ourselves, the same way the G2 app does in
-// glasses-app/src/input/adapter.ts: the first tap hides at once (no waiting), and
-// a second tap within the window undoes that and shows the cue instead.
+// How Rokid delivers temple gestures (from AIUI Studio's simulator, Dec 4, 2026):
+// every gesture first sends `GlobalHook`, then a tap sends `Enter`, a double tap
+// sends `Backspace` (Rokid's "back", which closes the agent by default), a forward
+// swipe sends `ArrowDown` and a backward swipe `ArrowUp`.
+//
+// So: `Enter` hides. `Backspace` shows a hidden cue and is kept from closing the
+// app; on a cue that is already showing it falls through to Rokid's back, which is
+// how the student leaves Subtext. `GlobalHook` is consumed but changes nothing,
+// because it arrives before every gesture. Two `Enter`s within 350 ms also show
+// the cue, in case real glasses send a double tap as two taps (the G2 app's way,
+// glasses-app/src/input/adapter.ts).
 
 export const DOUBLE_TAP_MS = 350
 
@@ -28,8 +33,13 @@ export function onKey(state: TapState, code: string, now: number): { state: TapS
     }
     return { state: { visible: false, lastTapAt: now }, action: state.visible ? 'hide' : 'none', consumed: true }
   }
+  if (code === 'Backspace') {
+    if (state.visible) return { state, action: 'none', consumed: false }
+    return { state: { visible: true, lastTapAt: Number.NEGATIVE_INFINITY }, action: 'show', consumed: true }
+  }
   if (code === 'GlobalHook') {
-    return { state: { visible: true, lastTapAt: Number.NEGATIVE_INFINITY }, action: state.visible ? 'none' : 'show', consumed: true }
+    // Sent ahead of every gesture: swallow it, and keep any pending tap pairing.
+    return { state, action: 'none', consumed: true }
   }
   return { state, action: 'none', consumed: false }
 }
