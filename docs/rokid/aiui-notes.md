@@ -524,3 +524,78 @@ Our speech service already takes exactly this audio. The Even G2 audio frame (`g
 3. End-to-end delay from glasses to phone to Railway to Deepgram to cue.
 4. Battery drain over a 5-minute pitch.
 5. What `SpeechRecognitionSession.getCapabilities()` reports, for the fallback.
+
+## Q2 Server
+
+**Question:** can an AIUI agent call our own HTTPS server and keep a WebSocket open to it, both from the glasses and through the phone? Are there allowlist, manifest permission, CORS, timeout or background limits?
+
+**Sources:** `documentation/` in `yodaos-project/AIUI` (commit `c3cd000`): `3-api/network` (Network), `3-api/network/https` (HTTPS), `3-api/network/websocket` (WebSocket), `3-api/network/event-source` (Event Source), `3-api/navigator` (Navigator), `0-guide/basic/network/usage` (Network Usage Guide), `0-guide/basic/network/lan`, `1-framework/open-agent-format/page-events` (Events), `1-framework/open-agent-format/app-json`, `1-framework/open-agent-format/agent-worker`, `0-guide/performance/runtime`, and `4-tutorials/data/connect-a-websocket`.
+
+### Short answer
+
+**Yes to both.**
+- A page or an Agent Worker can call any internet **HTTPS** server with `fetch` or `wx.request`.
+- It can keep a **WebSocket** (`wss://`) open for the life of the page, sending binary (`ArrayBuffer`) and text both ways.
+- When the glasses have no Wi-Fi but are paired to the phone app, requests are **automatically routed through the phone's connection** with no code changes.
+- Nothing in the docs says a hackathon debug build needs a domain allowlist or a CORS setup.
+- The real limits: **HTTPS/WSS only in production**, an **allowlist only for the Agent Store**, **no background running**, **no LAN**, and **connections can drop when the network route changes**.
+
+### HTTPS to our server
+
+- **`fetch(input, options)`** supports `method`, `headers`, `body` (string, `Blob`, `FormData`, `URLSearchParams`, `ArrayBuffer`, typed array or `ReadableStream`), **`timeout`** (per request, in ms) and **`signal`** (`AbortController`).
+- `fetch()` resolves once the **headers** arrive. Bodies can be read whole (`json`, `text`, `arrayBuffer`) or streamed with `response.body.getReader()` or `response.textStream()`. (HTTPS)
+- **`wx.request(options)`** offers the same in callback style, with `timeout`. Its `RequestTask` has `abort()`, `onHeadersReceived` and **`onChunkReceived`** for streamed replies. (HTTPS)
+- **Our auth fits:** custom headers like `Authorization: Bearer …` are allowed. "Some headers are protected" and can't be changed. The docs recommend handling authentication consistently in headers. (HTTPS)
+- The runtime sends its own **`User-Agent`** header, the same value as `navigator.userAgent`, which is useful in our server logs. (Navigator)
+- **HTTPS is required in production.** (Network Usage Guide)
+
+### WebSocket to our server
+
+- **Web style:** `new WebSocket('wss://…', protocols?)`. Only `ws:` and `wss:` URLs are allowed. It supports `open`, `message`, `close` and `error` events, `send(string | binary)`, `close(code, reason)`, `readyState` and **`bufferedAmount`**. **`binaryType` is fixed to `arraybuffer`.** (WebSocket)
+- **wx style:** `wx.connectSocket({ url, header })` returns a `SocketTask` with `onOpen`, `onMessage`, `onClose`, `onError`, `send` (String, `ArrayBuffer` or `Uint8Array`) and `close`. **It can send connection headers** (except `Referer`). The Web `WebSocket` constructor can't set headers, so **to authenticate the socket, either use `wx.connectSocket` with an `Authorization` header, or put a short-lived token in the URL or the first message.** (WebSocket)
+- Rokid's guidance: send only after `open`; use a typed message format (`type`, `payload`, `sessionId`); plan reconnects; add a **heartbeat** for long connections; close on page unload; tell auth failures apart from network errors. (WebSocket; Connect a WebSocket tutorial)
+- **Backpressure:** check `socket.bufferedAmount` before each send (Rokid's example cap is 256 KB). Send audio as an `ArrayBuffer`, not base64. Reconnect with growing, randomized delays, and don't retry auth failures forever. (Runtime performance)
+- **Server-sent events** (`new EventSource(url)`, or `wx.createEventSource({ url, header })` with headers) are also available for one-way pushes, but our audio goes up and cues come down, so WebSocket fits. (Event Source)
+
+### Through the phone versus from the glasses
+
+- **Phone route:** "When Rokid glasses are connected to a mobile app such as Rokid AI App or Hi Rokid through Bluetooth, the glasses can use the phone's data connection to access the internet." When Wi-Fi is off and the app is online, "all network requests (`fetch` / `wx.request`) are automatically forwarded through the link between the glasses and the phone". It's "transparent to developers". (Network Usage Guide)
+- **Direct route:** the glasses' own Wi-Fi (Wi-Fi 6 per the hardware specs) when it's on.
+- **Seeing which route is in use:** `navigator.connection.transport` is **`'direct'`** (the device's own network) or **`'proxy'`** (through the phone). Requests over Bluetooth can report connection `type: 'bluetooth'`. `navigator.onLine` and the `connection` `change` event give status. (Navigator)
+- **Pages also get `onNetworkStatus(event)`** with `online`, `networkType`, `validated` and `transport`. (Events)
+- **Route switches break live connections:** "a change can interrupt pending requests, WebSockets, or EventSource connections. Handle each operation's failure or close event and recreate needed connections". (Events; Navigator)
+- **Not stated in the docs:** whether **WebSocket** traffic goes through the phone the same way. The phone-route text names `fetch` and `wx.request`. The network overview says "HTTPS requests can travel through the phone's Bluetooth connection". The Navigator page says new remote operations, which would include sockets, use the current route. **Test on the device** by opening our `wss://` socket with Wi-Fi off and reading `navigator.connection.transport` and `.type`. (Network Usage Guide; Network; Navigator)
+- **No LAN:** "AIUI does not currently expose a stable public LAN communication capability." The glasses can't reach a server on the laptop's local Wi-Fi, so **our backend must be on the public internet** (the Railway "subtext" project). (`0-guide/basic/network/lan`)
+
+### Rules and limits
+
+| Topic | What the docs say | Source |
+|---|---|---|
+| **Manifest permission** | Declare `INTERNET` for network features. "Not every network API currently checks this declaration." Declare it anyway. | app.json |
+| **Domain allowlist** | Needed **before publishing to the Agent Store**: register request domains in the developer console, like WeChat mini-programs. **Not mentioned for debug or development builds.** | Network Usage Guide |
+| **CORS** | **Not mentioned anywhere** in the docs: no rules on Origin, preflight or Access-Control. The agent is a native runtime, not a browser page. Whether it sends an `Origin` header or enforces CORS isn't documented. | none (searched the whole `documentation/` folder) |
+| **HTTPS / WSS** | Required in production. WebSocket URLs must be `ws:` or `wss:`. | Network Usage Guide; WebSocket |
+| **Timeouts** | Per-request `timeout` (ms) on `fetch` and `wx.request`, plus `AbortSignal`. **No default timeout value is documented.** WebSocket has no built-in timeout, so use our own heartbeat. | HTTPS; WebSocket |
+| **Background running** | Agent Workers can hold `fetch` and `WebSocket`, but only with `lifetime: 'foreground'`, meaning **while a page or widget is open**. `background` is reserved and unsupported. When the cue page closes, the socket goes. | agent-worker |
+| **Long synchronous code** | Over 2,000 ms of blocking JavaScript kills the instance. Network waits don't count. | `0-guide/runtime/js` |
+| **Route changes** | A switch between direct and proxy can drop sockets. Reconnect. | Events; Navigator |
+
+### What our servers need
+
+- **speech-service** (`speech-service/src/server.ts`): a Node HTTP server with a WebSocket server on the same port (`new WebSocketServer({ server: http })`), and JSON responses sent with `access-control-allow-origin: *`. **Fine as is** for the glasses, behind Railway's HTTPS (giving `wss://`).
+- **notes-service** (`notes-service/src/api.ts`): allows CORS only for configured origins (`NOTES_CORS_ORIGINS`) and needs `Authorization: Bearer <owner token>`. **The glasses agent shouldn't need notes-service directly**: cues and teammate notes can come down the speech-service WebSocket, as in our G2 design. If the agent ever calls notes-service, log the `Origin` the glasses send (if any), because CORS behaviour isn't documented.
+- **Socket auth on glasses:** use `wx.connectSocket({ url, header: { Authorization: 'Bearer …' } })`, or a one-time session token in the URL query that our server checks and expires.
+
+### Plan for Subtext
+
+1. Deploy speech-service to the Railway "subtext" project (HTTPS, so `wss://` works). Only with the user's OK.
+2. Cue page: `wx.connectSocket({ url: 'wss://<subtext>.up.railway.app/…', header: { Authorization } })`. Send our binary audio frames up; receive cue JSON down; `setData`.
+3. Heartbeat every few seconds; reconnect with backoff when the socket closes or `onNetworkStatus` reports a route change; cap the send queue with `bufferedAmount`.
+4. Declare `INTERNET` and `RECORD_AUDIO`. No allowlist needed for the hackathon build; register the domain only if we ever publish to the Agent Store.
+
+### Still to verify on real glasses
+
+1. A `wss://` socket to Railway **stays open with Wi-Fi off** (phone route), with `transport === 'proxy'`.
+2. Round-trip time over the phone route versus the glasses' Wi-Fi.
+3. Whether the glasses send an `Origin` header (log it on the server).
+4. What happens to the socket when the phone briefly loses signal, and how fast we can reconnect.
