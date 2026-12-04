@@ -829,12 +829,18 @@ Taps from the right temple, left temple and ring all count the same.
 - Source becomes `'temple'` (one touchpad and one key) instead of `temple_r`/`temple_l`/`ring`.
 - Handle input in **`onKeyUp`** (where `preventDefault()` cancels the defaults), plus a quick `onKeyDown` for instant feedback if needed.
 
+### Voice and touch wake on the cue page (Step 2, card 08)
+
+- **What the docs say:** `onVoiceWakeup(event)` runs for **voice wake** (`event.keyword` `'乐奇'` or `'Hi Rokid'`) **and touch wake** (`'clickAiAssist'`), and "to intercept the host's default behavior, call `event.preventDefault()`". The page doesn't need to check the keyword. Nothing on the page limits this to a target, so it should work in our full-screen `_blank` page. If the page doesn't stop it, the event also reaches the App-level `onVoiceWakeup`. (Events, https://open.rokid.com/aiui/framework/open-agent-format/page/events, read December 4, 2026; `3-api/framework/page`; `3-api/framework/app`)
+- **What Subtext does:** the cue page calls `event.preventDefault()` on every wake while it's open (`WAKE_GUARD` in `pages/cue/index.ink`), so "Hi Rokid" or a touch wake can't cover the cues mid-pitch. With `DEBUG` on, the debug line shows `key wake <keyword>`.
+- **Not tested yet:** aix preview has no wake button, and the Studio simulator's voice input wasn't tried. **Still to verify on the glasses** that `preventDefault()` really keeps the assistant away in `_blank`, for the voice and the touch wake.
+
 ### Still to verify on real glasses
 
 1. Log every `event.code` (`onKeyDown` and `onKeyUp`) for a tap, a double tap, a forward and a back swipe, a long press, and a press of the function key.
 2. Whether a fast double tap arrives as two `Enter`s, or the host swallows or merges them.
 3. That `preventDefault()` on `Enter`, `ArrowUp`/`ArrowDown` and `Backspace` really stops the defaults in `_blank`.
-4. Whether `onVoiceWakeup` + `preventDefault()` keeps Rokid's assistant from covering the cue page.
+4. Whether `onVoiceWakeup` + `preventDefault()` keeps Rokid's assistant from covering the cue page (built in card 08, `WAKE_GUARD`; see above).
 5. False-trigger rate for nod and shake during a real pitch, if we offer it.
 
 ## Hello-lens skeleton (Step 1, card 11)

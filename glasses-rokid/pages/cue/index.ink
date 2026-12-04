@@ -25,14 +25,23 @@ import { onNavKey } from '../../lib/nav.ts'
 /** Height the cue block is anchored in: the docs' _blank canvas is 480 × 352,
  *  Studio's simulator shows 480 × 640. Card 09 picks one. */
 const LENS_HEIGHT = 352
-/** Demo mode: swipes step through lib/demo.ts frames. Off: arrows are left to Rokid. */
+/** Demo mode: swipes step through lib/demo.ts frames and a hint line shows.
+ *  Off: arrows are left to Rokid and there's no hint. */
 const DEMO = true
+/** Debug line with the frame id and the last key (or wake word). Off for the demo video. */
+const DEBUG = true
+/** Keep "Hi Rokid" / "乐奇" and the touch wake from opening Rokid's assistant over
+ *  the cues (docs: Events, 1-framework/open-agent-format/page/events,
+ *  "To intercept the host's default behavior, call event.preventDefault()"). */
+const WAKE_GUARD = true
 /** The demo frame the page opens on. */
 const START_FRAME = 0
 
 export default {
   data: {
     lensHeight: LENS_HEIGHT,
+    hint: DEMO ? 'Tap to hide · double tap to show' : '',
+    debug: DEBUG,
     rows: [] as unknown[],
     frameId: '',
     lastKey: '',
@@ -75,6 +84,15 @@ export default {
     if (this.press(event.code)) event.preventDefault()
   },
 
+  // Voice wake ("Hi Rokid", "乐奇") or touch wake ("clickAiAssist") while the cue page
+  // is open: keep Rokid's assistant from covering the cues. Still to verify on the
+  // glasses that this works in the full-screen _blank page (aiui-notes Q4).
+  onVoiceWakeup(event: { keyword?: string; preventDefault(): void }) {
+    if (!WAKE_GUARD) return
+    event.preventDefault()
+    this.draw(`wake ${event.keyword ?? '?'}`)
+  },
+
   // A click in the browser preview or Studio's simulator counts as a temple tap.
   handleTap() {
     this.press('Enter')
@@ -93,7 +111,8 @@ export default {
       </view>
       <text ink:else class="line {{ item.cls }}">{{ item.text }}</text>
     </block>
-    <text class="debug" ink:if="{{ lastKey }}">{{ frameId }} · key {{ lastKey }}</text>
+    <text class="hint" ink:if="{{ hint }}">{{ hint }}</text>
+    <text class="debug" ink:if="{{ debug && lastKey }}">{{ frameId }} · key {{ lastKey }}</text>
   </view>
 </page>
 
@@ -111,6 +130,7 @@ export default {
 /* One line each, never wrapping. lib/fit.ts already fits the text; the
    ellipsis is a safety net for device fonts wider than the preview's. */
 .line,
+.hint,
 .debug {
   white-space: nowrap;
   overflow: hidden;
@@ -176,6 +196,14 @@ export default {
 }
 
 .bold { font-weight: 600; }
+
+/* Demo only: how to drive it. Small and dim so the frame still reads as a real lens. */
+.hint {
+  font-family: sans-serif;
+  font-size: 11px;
+  color: rgba(64, 255, 94, 0.4);
+  margin-top: 8px;
+}
 
 .debug {
   font-family: monospace;

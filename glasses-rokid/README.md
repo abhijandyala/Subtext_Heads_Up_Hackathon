@@ -17,7 +17,11 @@ Temple controls, as on the G2 app (`lib/taps.ts`, `lib/nav.ts`; [step2-lens-spec
 - **Swipe forward / back** (`ArrowDown` / `ArrowUp`), demo mode only: next / previous demo frame. A new frame shows every line again.
 - `GlobalHook` (sent before every gesture) is swallowed, and the same key twice within 100 ms is ignored as a repeat.
 - **To revisit on real glasses:** if they send a double tap as two quick `Enter`s instead of `Backspace`, that will hide two lines instead of recalling.
-- A small debug line shows the last key code, so we can check the real glasses' key mapping.
+- **"Hi Rokid", "乐奇" or a touch wake** don't open Rokid's assistant while the cue page is open: `onVoiceWakeup` calls `preventDefault()` (`WAKE_GUARD`). Still to verify on the glasses.
+- Switches at the top of `pages/cue/index.ink`:
+  - `DEMO`: swipes step through the demo frames, and a dim "Tap to hide · double tap to show" hint sits at the bottom.
+  - `DEBUG`: a small line with the frame id and the last key or wake word, to check the real glasses' key mapping. Turn it off for the demo video.
+  - `WAKE_GUARD`, `LENS_HEIGHT` and `START_FRAME`.
 
 There's no microphone or server yet; those come in Step 4.
 
