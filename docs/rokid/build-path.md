@@ -196,3 +196,66 @@ What speech-service is today (from the code): a Node HTTP server plus a WebSocke
 **Done when:** `/health` answers over HTTPS, a `wss://…/session` without the token is refused, and with the token a spoken pause gets a cue back.
 
 After Step 3: Step 4 wires A's mic (`getRecorderManager`, 16 kHz PCM) and the `wss://` socket into the cue page.
+
+## Step 3 result (December 4, 2026)
+
+**Deployed: nothing yet.** The Railway project **subtext** has no services, volumes or domains. Abhi gave the OK for card 07's four steps (create `speech-service`, add a `/data` volume, deploy, generate a `*.up.railway.app` domain). Card 07 stopped before step 1 because the shared variable `SUBTEXT_TOKEN` isn't saved in subtext yet: there are only `DEEPGRAM_API_KEY`, `OPENAI_API_KEY` and `TELEGRAM_BOT_TOKEN`. `~/.subtext-token` exists on the Mac, so it's generated but not entered. Deploying without it would publish the service with no lock. **There is no domain to record yet.** The Railway CLI in this folder points at subtext/production (relinked in card 05); outside the repo it still follows the home folder's link to speaknow.
+
+**Built and tested** (all pushed to `abhijandyala`; details in [step3-backend-plan.md](step3-backend-plan.md)):
+- **Access token (card 02).** Optional `SUBTEXT_TOKEN` on every WebSocket (`Authorization: Bearer` or `?token=`) and `/v0/*` (401 without it). It's compared in constant time and never logged. `/health` stays open without talk ids. Unset, everything behaves as before.
+- **Limits (cards 02 and 11),** on by default when a token is set: 30-minute sessions; a session with no audio for 2 minutes ends; 5 sessions and 20 sockets at once; 1 MB messages; 10 voice corrections a minute; a 30 s ping. Deepgram reconnects now back off and give up after 8 failures, and an ended session can no longer leave a Deepgram stream open (a real bug, fixed in card 11). Card 02 also fixed a crash on an oversized WebSocket message.
+- **Clients (card 03).** glasses-app `VITE_GATEWAY_TOKEN` (sent as `?token=`) and notes-service `NOTES_PREP_TOKEN` (Bearer), both optional. Local end-to-end with a throwaway token: refusals, `/prep`, and a Rehearse-mode session all worked.
+- **Deployable (card 04).** `engines` node >=22.12; tsx is a runtime dependency. The lockfile was regenerated with npm 10, because Node 22's `npm ci` refused the npm 11 lockfile. Clean SIGTERM shutdown, optional `HOST`, and `speech-service/railway.json`. Clean copies ran on Node 25 (Mac) and Node 22 (Linux, Docker) with `PORT`, `STATE_DIR=/data` and `docker stop`.
+- **Remote check (card 08).** `npm run remote-check -- <domain>` streams `talk.wav` in real time as contract frames over wss. In a keyless local dry run, cues arrived **2–62 ms after the pause began (median 22 ms), about 1.0–1.06 s after the speaker went quiet**, which is the 1 s pause rule plus processing with no network. The Railway numbers come after card 07.
+- **Tests:** speech-service 100 (60 before Step 3), notes-service 141, glasses-app 279, all passing. speech-service typecheck is clean.
+
+**Cost so far: $0 for subtext,** since nothing runs.
+- **Railway:** the estimate once deployed is about **$2–3 a month** for speech-service (0.2 GB idle at the [pricing page](https://railway.com/pricing)'s $0.00000386 per GB-second), plus $1–2 if notes-service joins. The workspace has used $22.61 of its billing period (to Dec 25), so the Hobby credit is spent and this would be billed. It has a $60 email alert and a $75 hard limit, and the hard limit stops every project in the workspace.
+- **Deepgram and OpenAI** bill per use. One remote check is about 1 minute of audio.
+
+**Waiting on Abhi:**
+1. Save `SUBTEXT_TOKEN` in subtext's Shared Variables (production) and apply it.
+2. Then card 07 runs with the OK already given, followed by card 08's one Railway run (it records the wss delays).
+3. Card 09 (notes-service on Railway) needs its own OK and a `NOTES_OWNER_TOKEN` shared variable.
+4. Card 10 (the phone app against Railway) needs Chrome for the microphone.
+
+**Unknown until the glasses arrive:**
+- whether the agent's `wss://` socket goes through the phone with Wi-Fi off (`navigator.connection.transport`);
+- whether Rokid's socket answers WebSocket pings, since the server drops sockets that don't (30 s ping when a token is set);
+- the real temple keys, and whether `preventDefault` on Backspace and the wake guard hold;
+- the device font, lens height and readability;
+- `getRecorderManager` PCM on the device (rate, frame size, mic mode for far-field);
+- the install route (Hi Rokid sync or `aix install`).
+
+## Step 4: the glasses' microphone and real cues on the cue page
+
+**Goal:** the `glasses-rokid` cue page records the glasses' mic, streams it to the deployed speech-service over `wss://` with the token, and shows the server's real cues, with the Step 2 demo frames kept as a fallback. Start once card 07 has deployed and card 08 has passed on Railway.
+
+1. **Config, never committed.**
+   - A git-ignored `glasses-rokid/config.local.ts` exports `SERVER` (`wss://<speech-domain>`) and `TOKEN`, written from `~/.subtext-token` by a small script, never typed or printed.
+   - It sits next to a committed `config.example.ts` (empty values) so `aix check` and tests run without it.
+   - The page imports it through one module that falls back to demo mode when it's missing.
+2. **Socket.**
+   - `wx.connectSocket({ url: SERVER + '/session', header: { Authorization: 'Bearer ' + TOKEN } })` (aiui-notes, WebSocket). If the header doesn't reach the server, use `?token=`; the server accepts both.
+   - On open, send `session_start` (`talk_id` from config, `mic_source: 'glasses'`, `audio: s16le / 16000 / 1`).
+   - Reconnect with backoff and re-send `session_start` with `resumed: 'reconnect'`, as the G2 gateway client does. Close on page unload.
+   - Send `session_end` on the End gesture (or after the 30-minute server limit).
+3. **Microphone.**
+   - `wx.media.getRecorderManager().start({ sampleRate: 16000, numberOfChannels: 1, format: 'pcm', frameSize: 250 })`, only in the `_blank` target. It returns `undefined` when `lifetime === 'cut'`, so show "Mic unavailable".
+   - In `onFrameRecorded({ frameBuffer })`, prepend the 32-byte contract header: `source` glasses, `seq` +1 per frame, `sample_offset` advancing by the samples sent, `segment_id` +1 after any gap, `captured_ms`. Then `socket.send(ArrayBuffer)`.
+   - Port `encodeAudioFrame` from `glasses-app/src/contract/audio-frame.ts` into `glasses-rokid/lib/` with a test that its bytes match the original. 250 ms of 16 kHz s16le is 8,000 bytes, far under the 1 MB message limit.
+   - Report gaps with `capture_gap` / `capture_status`, as the contract says.
+4. **Cues.**
+   - Parse `cue_show` / `cue_update` / `cue_clear` / `pause_start` / `pause_end` / `service_status` / `session_review` into the same `LensView` the demo frames use. Port the G2 `session/derive.ts` mapping into `lib/`, with tests that feed recorded server messages, such as those from card 08's run, and check the lines.
+   - The cue arrives just before its `pause_start`, without a `pause_id`.
+   - Status lines: "Listening", "Connecting", "Reconnecting", "Mic disconnected", "Cues offline" (`service_status: down`), "Cues limited" (`degraded`).
+5. **Fallback.** Keep `DEMO` and the 26 frames. With no config, or `DEMO=true`, the page behaves exactly as in Step 2. Live mode turns swipes off (as `DEMO=false` does today) and keeps tap, double tap and recall.
+6. **Testing:**
+   - **Unit tests:** frame encoding, message → `LensView`, reconnect state.
+   - **aix preview** (`npm run preview`): check whether the preview offers a microphone and `wx.connectSocket`. If not, test the socket path with recorded server messages, and the mic path on the device.
+   - **Studio simulator:** a GitHub import does **not** include the git-ignored `config.local.ts` (Studio downloads the branch from GitHub). So for the live socket, use **New Agent → Import from local folder** (`glasses-rokid/`) or `aix install` over ADB. Never commit the token to make the GitHub import work. The GitHub import stays demo-only.
+   - **On the glasses:**
+     - Say "Hi Rokid, open Subtext", then speak a 30 s pitch with pauses, and compare the delays with card 08's numbers.
+     - Repeat with the phone's Wi-Fi off, to check the Bluetooth route.
+     - Check the server's 30 s ping doesn't drop the socket. If it does, make the heartbeat configurable and turn it off for the glasses.
+7. **Record:** `docs/rokid/step4-result.md` with shots and delays; update `aiui-notes.md` and memory with device facts.

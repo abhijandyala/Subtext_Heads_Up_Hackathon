@@ -965,3 +965,15 @@ Checked in aix preview and again in Studio's simulator, re-imported from GitHub 
 2. Does `preventDefault()` on `Backspace` keep Subtext open on the device, as it does in the simulator?
 3. Where does a 352 px page sit on the real lens, and is 640 px of height usable?
 
+
+## Backend facts for the agent (Step 3, Dec 4, 2026)
+
+From building and testing the Railway backend (details in [step3-backend-plan.md](step3-backend-plan.md)):
+- **Token:** speech-service accepts `SUBTEXT_TOKEN` as `Authorization: Bearer <token>` on the WebSocket upgrade, which suits `wx.connectSocket({ header })`, or as `?token=<token>`, which suits the Web `WebSocket`, since it can't set headers. Without it the upgrade gets HTTP 401 with the body "Unauthorized: missing or wrong token". `/health` is open and leaks no talk ids.
+- **Limits with a token set:**
+  - At most 1 MB per WebSocket message; 250 ms of 16 kHz s16le is 8,000 bytes plus the 32-byte header.
+  - A live session that gets no audio frames for 120 s is ended, so the agent must keep streaming (silence included) while a talk runs.
+  - 30-minute sessions; 5 sessions at once.
+  - A WebSocket ping every 30 s, and sockets that don't answer are dropped. **Unknown:** whether Rokid's socket (`wx.connectSocket` / `WebSocket`) answers protocol pings. Check on the device.
+- **Cue timing:** the server sends `cue_show` at the moment of a pause, just before `pause_start` and without a `pause_id`. Locally the cue reaches the client 2–62 ms after the pause began, which is about 1.0–1.06 s after the speaker went quiet (the 1 s pause rule plus processing). The Railway numbers come with card 08's run.
+- **Studio import:** a git-ignored config file (server URL and token) is **not** in a Studio GitHub import. Use a local-folder import or `aix install` for anything that needs the token.
