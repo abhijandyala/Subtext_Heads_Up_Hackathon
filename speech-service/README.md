@@ -7,7 +7,7 @@ It talks to the glasses app only through `docs/contract.md`. Answers to Abhi's c
 ```
 cd speech-service
 npm install
-npm test                                         # 93 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket, token, limits, deploy
+npm test                                         # 96 tests: prep, pause rule, PRD runs A/B/C, end-to-end socket, token, limits, deploy, remote check
 npm run replay -- fixtures/runs/run-a.json       # scripted run: timestamp, event, cue text and source
 npm run listen -- recording.m4a --semantic       # a real recording through Deepgram + OpenAI
 npm start -- --talk fixtures/demo-talk.json      # ws://localhost:8787, the URL the glasses app already uses
@@ -64,6 +64,7 @@ With a token set, every socket is also pinged every 30 s, and one that doesn't a
 - It listens on `PORT` on every IPv4 and IPv6 address. `HOST` narrows that to one address.
 - SIGTERM closes every socket and the port, then exits 0. If closing hangs, it exits anyway after 5 s.
 - `STATE_DIR` takes an absolute path, such as `/data` on a volume, and creates it if needed.
+- **Remote check** (Rokid Step 3, card 08): `SUBTEXT_TOKEN_FILE=~/.subtext-token npm run remote-check -- <domain>` checks a deployed service from the laptop. It checks `/health`, makes sure a WebSocket with no token or a wrong one is refused, sends `fixtures/subtext-pitch.json`, streams `glasses-app/tools/rehearse-run-out/talk.wav` in real time as 100 ms contract frames, prints every cue with its time, and reports how long after each pause the cue arrived. The token comes from `SUBTEXT_TOKEN` or the file and is never printed. One run spends a little Deepgram and OpenAI credit on the deployed service.
 - Keep the lockfile installable by npm 10 (Node 22): `tests/deploy.test.ts` checks it. If it fails after an `npm install` with npm 11, regenerate it with npm 10, for example `docker run --rm -v "$PWD":/app -w /app node:22 npm install --package-lock-only --ignore-scripts`.
 
 ## How it works

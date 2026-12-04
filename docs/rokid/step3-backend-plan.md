@@ -334,3 +334,40 @@ Source: [railway.com/pricing](https://railway.com/pricing), read Dec 4, 2026.
   - 40-minute build timeout;
   - 7-day log history.
 - **Not Railway:** Deepgram (live speech-to-text, per minute of audio) and OpenAI (prep and live matching) bill separately on their own dashboards. The limits from card 02 cap how long and how many sessions can run.
+
+## Card 07: on hold (Dec 4, 2026)
+
+Abhi gave the OK for all four steps (service, volume, deploy, domain). At the first check, `railway environment config --json` showed the shared variables `DEEPGRAM_API_KEY`, `OPENAI_API_KEY` and `TELEGRAM_BOT_TOKEN`, with **no `SUBTEXT_TOKEN`**, so card 07 stopped before creating anything. Nothing exists in subtext yet: no services, no volumes, no domain. Once `SUBTEXT_TOKEN` is saved (and applied, if the dashboard staged it), card 07 runs as planned in card 06.
+
+## Card 08: remote check tool (Dec 4, 2026)
+
+`speech-service/tools/remote-check.ts` (`npm run remote-check`), with its pure parts in `tools/remote-check-lib.ts` (3 tests in `tests/remote-check.test.ts`; 96 tests in all) and the outline that goes with the recording in `fixtures/subtext-pitch.json`.
+
+Run it against the deployed service once card 07 has run:
+
+```bash
+cd speech-service
+SUBTEXT_TOKEN_FILE=~/.subtext-token npm run remote-check -- <speech-service-….up.railway.app>
+```
+
+What it does:
+1. `GET /health`: expects 200, `auth: "token"`, and no talk ids.
+2. A WebSocket with no token, and one with a wrong token: both must be refused with 401.
+3. `POST /v0/messages?wait=model` with `fixtures/subtext-pitch.json`, the six-slide Subtext outline. Slide 5, "The ask", is never said in the recording.
+4. Opens `wss://…/session` with `Authorization: Bearer`, sends `session_start` for `talk-remote-check`, then streams `glasses-app/tools/rehearse-run-out/talk.wav` (59.1 s, 48 kHz mono, made with macOS `say`, with pauses of 0.9–8 s) in real time. That's 100 ms frames of 16 kHz mono PCM s16le, each with the contract's 32-byte header (`glasses-app/src/contract/audio-frame.ts`). Each frame is sent when its last sample would have been captured.
+5. Prints every cue, update, clear, pause and status with its time on the audio clock, sends `session_end`, and waits for `session_review`.
+6. Reports, for each cue shown at a pause, how long after the pause began (1 s of silence, `pause_start.at_ms`) and after the speaker went quiet (`at_ms − 1000`) it reached the laptop. The service sends a cue at the moment of the pause, just before `pause_start` and without a `pause_id`, so the two are paired when they arrive within 250 ms of each other.
+
+The token comes from `SUBTEXT_TOKEN` or `SUBTEXT_TOKEN_FILE` and is never printed: any error text has it replaced with `***`.
+
+**Local dry run** (Dec 4, 2026; speech-service on this laptop with a throwaway token and **no keys**, so no Deepgram or OpenAI credit was spent): all checks passed.
+- `/health` answered 200 with `auth: "token"` and no talk ids. A WebSocket with no token, and one with a wrong token, were both refused with 401. One with the token opened.
+- Without speech-to-text, only outline-order and timing cues fire:
+  - "NEXT · SLIDE 1 · Intro…" at 3.20 s;
+  - "TIME · 80 s left · move to how it works" at 33.9 s;
+  - its update to "60 s left" at 52.0 s.
+- Then the session review arrived after End.
+- **Cue after the pause began: median 22 ms (2–62 ms, n=3). After the speaker went quiet: median 1022 ms (1002–1062 ms).** That's the 1 s pause rule plus processing, with no network. It's the baseline for the Railway run.
+- The throwaway token didn't appear in either log.
+
+**Railway run: pending** until card 07 deploys. It's one short run that spends a little Deepgram (59 s of audio) and OpenAI (one extraction and live matching) credit. The numbers go here.

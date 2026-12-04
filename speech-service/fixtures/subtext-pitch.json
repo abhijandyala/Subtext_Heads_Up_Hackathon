@@ -1,0 +1,14 @@
+{
+  "note": "Rokid Step 3 card 08: the outline that goes with glasses-app/tools/rehearse-run-out/talk.wav (macOS `say`, written by glasses-app/tools/rehearse-run.ts). Slides 1-4 and 6 are spoken; slide 5, the ask, is never said, so it's the point the service should cue.",
+  "messages": [
+    { "v": 0, "type": "talk_upsert", "msg_id": "rc-1", "talk_id": "talk-remote-check", "title": "Subtext pitch (remote check)", "time_limit_s": 120, "team": [{ "presenter_id": "p-abhi", "name": "Abhi", "sections": ["intro", "problem", "how it works", "team pitch", "the ask", "after the talk"] }], "wearer_presenter_id": "p-abhi" },
+    { "v": 0, "type": "source_upsert", "msg_id": "rc-2", "talk_id": "talk-remote-check", "source_id": "deck", "revision": 1, "name": "Subtext deck.pdf", "format": "pdf", "units": [
+      { "ref": "slide 1", "kind": "slide", "text": "Intro: Subtext is a presentation companion that gives Rokid Glasses users the right cue at the right moment.", "readable": true },
+      { "ref": "slide 2", "kind": "slide", "text": "Problem: Even speakers who know their material lose their place, look down and break eye contact.", "readable": true },
+      { "ref": "slide 3", "kind": "slide", "text": "How it works: Subtext checks the outline for a skipped point and shows one cue in the lens. The cue disappears once you keep going.", "readable": true },
+      { "ref": "slide 4", "kind": "slide", "text": "Team pitch: A partner can send a short reminder straight to your glasses.", "readable": true },
+      { "ref": "slide 5", "kind": "slide", "text": "The ask: Try Subtext at your next demo day with Rokid Glasses and your phone.", "readable": true },
+      { "ref": "slide 6", "kind": "slide", "text": "After the talk: The phone shows a summary and compares what you said with the outline.", "readable": true }
+    ] }
+  ]
+}
