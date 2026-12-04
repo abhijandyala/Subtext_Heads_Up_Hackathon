@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { onNavKey } from './nav.ts'
 import { initialTaps, onKey } from './taps.ts'
+import { EMPTY_VIEW } from './view.ts'
 
 test('swipe forward (ArrowDown) shows the next frame', () => {
   assert.deepEqual(onNavKey(0, 5, 'ArrowDown', true), { index: 1, changed: true, consumed: true })
@@ -27,8 +28,9 @@ test('other keys are not navigation', () => {
 })
 
 test('a real swipe (GlobalHook, then ArrowDown) moves exactly one frame and leaves the taps alone', () => {
-  const taps = onKey(initialTaps(true), 'Enter', 0).state // cue hidden
-  const hook = onKey(taps, 'GlobalHook', 1000)
+  const ctx = { view: { ...EMPTY_VIEW, cue: 'First customer · 48 hours', focus: 'cue' as const }, phase: 'live' as const }
+  const taps = onKey(initialTaps(), 'Enter', 0, ctx).state // cue hidden
+  const hook = onKey(taps, 'GlobalHook', 1000, ctx)
   assert.deepEqual(hook.state, taps)
   assert.equal(onNavKey(2, 5, 'GlobalHook', true).index, 2)
   assert.equal(onNavKey(2, 5, 'ArrowDown', true).index, 3)

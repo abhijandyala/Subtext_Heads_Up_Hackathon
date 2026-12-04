@@ -10,9 +10,13 @@ Traction · School pilot
 ```
 
 at the bottom of the 480 × 352 lens, in Rokid's monochrome green (`#40ff5e`, with opacity for hierarchy).
-- **Temple tap** (`Enter`) hides the cue.
-- **Double tap** (Rokid sends it as `Backspace`) brings a hidden cue back. On a cue that's already showing, it falls through to Rokid's "back", which closes Subtext.
-- `GlobalHook` arrives before every gesture, so it's swallowed and changes nothing. Two `Enter`s within 350 ms also bring the cue back, in case real glasses send a double tap that way.
+Temple controls, as on the G2 app (`lib/taps.ts`, `lib/nav.ts`; [step2-lens-spec.md](../docs/rokid/step2-lens-spec.md)):
+- **Tap** (`Enter`): hides the line in focus, the cue first, then the teammate note, one line per tap. When the focus is on the note (the note is drawn brighter), the note goes first. Before Start and after End, a tap does nothing.
+- **Double tap** (Rokid sends `Backspace`): brings back the most recently hidden line; another double tap brings back the one before. If a tap came less than 350 ms earlier, it was probably half of the double tap, so it's undone first. With nothing hidden it does nothing. **It never closes Subtext during a pitch or before Start.**
+- **Double tap on the Ended frame** (`Ended · review on phone`): left to Rokid's back, which closes Subtext. That's the only way a double tap exits.
+- **Swipe forward / back** (`ArrowDown` / `ArrowUp`), demo mode only: next / previous demo frame. A new frame shows every line again.
+- `GlobalHook` (sent before every gesture) is swallowed, and the same key twice within 100 ms is ignored as a repeat.
+- **To revisit on real glasses:** if they send a double tap as two quick `Enter`s instead of `Backspace`, that will hide two lines instead of recalling.
 - A small debug line shows the last key code, so we can check the real glasses' key mapping.
 
 There's no microphone or server yet; those come in Step 4.

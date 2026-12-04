@@ -10,10 +10,11 @@
 // from lib/lines.ts (the G2 rules, fitted to the 456 px line by lib/fit.ts);
 // for now the view is a demo frame from lib/demo.ts.
 //
-// Input (lib/taps.ts): a temple tap (Enter) hides the cue; a double tap
-// (Rokid sends Backspace) brings a hidden cue back. In demo mode, swipe
-// forward (ArrowDown) and back (ArrowUp) step through the demo frames
-// (lib/nav.ts). Hiding one line at a time comes in card 07.
+// Input, as on G2 (lib/taps.ts): a temple tap (Enter) hides the line in focus,
+// the cue first, then the teammate note; a double tap (Rokid sends Backspace)
+// brings back the last hidden line, and never closes Subtext except on the
+// Ended frame. In demo mode, swipe forward (ArrowDown) and back (ArrowUp) step
+// through the demo frames (lib/nav.ts).
 // AIUI's TypeScript can't mix type and value names in one import, so they're split.
 import { initialTaps, onKey } from '../../lib/taps.ts'
 import type { TapState } from '../../lib/taps.ts'
@@ -38,7 +39,7 @@ export default {
   },
 
   onLoad() {
-    this.taps = initialTaps(true) as TapState
+    this.taps = initialTaps() as TapState
     this.frame = START_FRAME
     this.draw('')
   },
@@ -47,8 +48,7 @@ export default {
    *  (docs: 0-guide/performance/runtime). */
   draw(lastKey: string) {
     const frame = DEMO_FRAMES[this.frame]
-    const hidden = { cue: !this.taps.visible, mate: !this.taps.visible }
-    this.setData({ rows: pageRows(lensLines(frame.view, hidden)), frameId: frame.id, lastKey })
+    this.setData({ rows: pageRows(lensLines(frame.view, this.taps.hidden)), frameId: frame.id, lastKey })
   },
 
   press(code: string) {
@@ -57,20 +57,21 @@ export default {
       if (nav.changed) {
         this.frame = nav.index
         // A new frame is like a new cue arriving on G2: the lens shows again.
-        this.taps = initialTaps(true)
+        this.taps = initialTaps()
       }
       this.draw(code)
       return true
     }
-    const r = onKey(this.taps, code, Date.now())
+    const frame = DEMO_FRAMES[this.frame]
+    const r = onKey(this.taps, code, Date.now(), { view: frame.view, phase: frame.phase })
     this.taps = r.state
     this.draw(code)
     return r.consumed
   },
 
   onKeyUp(event: { code: string; preventDefault(): void }) {
-    // Take over the keys we handle (Enter, GlobalHook, Backspace on a hidden cue,
-    // and the arrows in demo mode) so Rokid does not also run its default.
+    // Take over the keys we handle (Enter, GlobalHook, Backspace except on the
+    // Ended frame, and the arrows in demo mode) so Rokid does not also run its default.
     if (this.press(event.code)) event.preventDefault()
   },
 

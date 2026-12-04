@@ -1,45 +1,104 @@
-// Temple input for the cue page: one tap hides the cue, a double tap brings it back.
+// Temple input for the cue page: hide and recall, as on the Even G2 app.
 //
-// How Rokid delivers temple gestures (from AIUI Studio's simulator, Dec 4, 2026):
-// every gesture first sends `GlobalHook`, then a tap sends `Enter`, a double tap
-// sends `Backspace` (Rokid's "back", which closes the agent by default), a forward
-// swipe sends `ArrowDown` and a backward swipe `ArrowUp`.
+// Rokid's temple gestures (AIUI Studio simulator, Dec 4, 2026): every gesture
+// sends GlobalHook first, then a tap sends Enter, a double tap Backspace
+// (Rokid's "back", which closes the agent unless we preventDefault), and the
+// swipes ArrowDown / ArrowUp (lib/nav.ts handles those).
 //
-// So: `Enter` hides. `Backspace` shows a hidden cue and is kept from closing the
-// app; on a cue that is already showing it falls through to Rokid's back, which is
-// how the student leaves Subtext. `GlobalHook` is consumed but changes nothing,
-// because it arrives before every gesture. Two `Enter`s within 350 ms also show
-// the cue, in case real glasses send a double tap as two taps (the G2 app's way,
-// glasses-app/src/input/adapter.ts).
+// Behaviour, from glasses-app/src/session/model.ts and input/adapter.ts as
+// described in docs/rokid/step2-lens-spec.md, with Abhi's decisions:
+//   - Tap (Enter), during a pitch: hide the line in focus, the AI cue first,
+//     then the teammate note, one line per tap (G2 dismiss(), decision 3).
+//     Before Start and after End a tap does nothing.
+//   - Double tap (Backspace), during a pitch: bring back the most recently
+//     hidden line (G2 recall()). If a tap landed within 350 ms before it, that
+//     tap was probably half of the double tap: undo it first (G2 adapter's
+//     rollbackTap + undoLastDismiss), then recall. With nothing to recall it
+//     does nothing. It never closes Subtext mid-pitch, and not before Start
+//     either (decision 2).
+//   - Double tap after End: left to Rokid's back, which closes Subtext. That
+//     is the only way a double tap exits (decision 2; the demo's last frame).
+//   - GlobalHook: swallowed, changes nothing (it comes before every gesture).
+//   - The same key twice within 100 ms is a firmware repeat: ignored (G2 adapter).
+//
+// Changes from the hello-lens version: one tap no longer hides the whole
+// block, and two quick Enters no longer mean "show". If real glasses send a
+// double tap as two Enters instead of Backspace, revisit this on the device.
+import { focusOf } from './lines.ts'
+import type { Hidden } from './lines.ts'
+import type { DemoPhase } from './demo.ts'
+import type { LensView } from './view.ts'
 
-export const DOUBLE_TAP_MS = 350
+export const DOUBLE_AFTER_TAP_MS = 350
+export const DUPLICATE_MS = 100
+
+export type LineKey = 'cue' | 'mate'
 
 export interface TapState {
-  visible: boolean
-  /** When the last single tap landed, or -Infinity when the next tap can't pair. */
-  lastTapAt: number
+  hidden: Hidden
+  /** Hidden lines, oldest first: recall takes the last one. */
+  stack: LineKey[]
+  /** The line the last tap hid and when, so a double tap right after can undo it. */
+  lastTap: { line: LineKey; at: number } | null
+  /** The last key seen and when, to drop firmware repeats. */
+  lastKey: { code: string; at: number } | null
 }
 
-export type TapAction = 'hide' | 'show' | 'none'
+export type TapAction = 'hide-cue' | 'hide-mate' | 'recall-cue' | 'recall-mate' | 'undo-and-recall' | 'none'
 
-export const initialTaps = (visible = true): TapState => ({ visible, lastTapAt: Number.NEGATIVE_INFINITY })
+export interface TapContext {
+  view: LensView
+  phase: DemoPhase
+}
 
-/** What a key does. `consumed` means the page handled it and should call preventDefault(). */
-export function onKey(state: TapState, code: string, now: number): { state: TapState; action: TapAction; consumed: boolean } {
+export interface TapResult {
+  state: TapState
+  action: TapAction
+  /** The page should call preventDefault(). */
+  consumed: boolean
+}
+
+export const initialTaps = (): TapState => ({ hidden: { cue: false, mate: false }, stack: [], lastTap: null, lastKey: null })
+
+const withHidden = (state: TapState, line: LineKey, value: boolean): Hidden => ({ ...state.hidden, [line]: value })
+
+export function onKey(state: TapState, code: string, now: number, ctx: TapContext): TapResult {
+  if (code !== 'Enter' && code !== 'Backspace' && code !== 'GlobalHook') return { state, action: 'none', consumed: false }
+  if (code === 'GlobalHook') return { state, action: 'none', consumed: true }
+
+  // A firmware repeat of the same key: drop it, but keep it from Rokid too.
+  const prev = state.lastKey
+  if (prev && prev.code === code && now - prev.at < DUPLICATE_MS) return { state, action: 'none', consumed: true }
+  const seen: TapState = { ...state, lastKey: { code, at: now } }
+
   if (code === 'Enter') {
-    if (now - state.lastTapAt <= DOUBLE_TAP_MS) {
-      // Second tap of a double tap: show, and don't let a third tap pair with it.
-      return { state: { visible: true, lastTapAt: Number.NEGATIVE_INFINITY }, action: 'show', consumed: true }
+    // Consumed in every phase, so Rokid's navigation mode never starts on our page.
+    if (ctx.phase !== 'live') return { state: seen, action: 'none', consumed: true }
+    const line = focusOf(ctx.view, state.hidden)
+    if (line === null) return { state: { ...seen, lastTap: null }, action: 'none', consumed: true }
+    return {
+      state: { ...seen, hidden: withHidden(state, line, true), stack: [...state.stack.filter(l => l !== line), line], lastTap: { line, at: now } },
+      action: line === 'cue' ? 'hide-cue' : 'hide-mate',
+      consumed: true,
     }
-    return { state: { visible: false, lastTapAt: now }, action: state.visible ? 'hide' : 'none', consumed: true }
   }
-  if (code === 'Backspace') {
-    if (state.visible) return { state, action: 'none', consumed: false }
-    return { state: { visible: true, lastTapAt: Number.NEGATIVE_INFINITY }, action: 'show', consumed: true }
+
+  // Backspace: Rokid's double tap.
+  if (ctx.phase === 'ended') return { state: seen, action: 'none', consumed: false }
+  if (ctx.phase !== 'live') return { state: seen, action: 'none', consumed: true }
+
+  let next: TapState = { ...seen, lastTap: null }
+  let undid = false
+  // The tap just before was half of this double tap: put its line back exactly as it was.
+  const tap = state.lastTap
+  if (tap && now - tap.at <= DOUBLE_AFTER_TAP_MS && state.hidden[tap.line]) {
+    next = { ...next, hidden: withHidden(next, tap.line, false), stack: next.stack.filter(l => l !== tap.line) }
+    undid = true
   }
-  if (code === 'GlobalHook') {
-    // Sent ahead of every gesture: swallow it, and keep any pending tap pairing.
-    return { state, action: 'none', consumed: true }
-  }
-  return { state, action: 'none', consumed: false }
+  // Recall: the most recently hidden line that is still hidden.
+  const line = next.stack[next.stack.length - 1]
+  // Only the undo had anything to bring back: to the wearer that is a recall of that line.
+  if (line === undefined) return { state: next, action: undid && tap ? (tap.line === 'cue' ? 'recall-cue' : 'recall-mate') : 'none', consumed: true }
+  next = { ...next, hidden: withHidden(next, line, false), stack: next.stack.slice(0, -1) }
+  return { state: next, action: undid ? 'undo-and-recall' : line === 'cue' ? 'recall-cue' : 'recall-mate', consumed: true }
 }
