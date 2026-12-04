@@ -221,3 +221,120 @@ Rokid Glasses 1 and 2 use a **monochrome green** display with a full-screen refe
 - **Plan B for speech-to-text:** Rokid's built-in `SpeechRecognitionSession` (`en-US`, custom phrases from the deck) on the glasses, sending only text to our server.
 - **Hide and recall cues:** a temple tap or key (card 09) can do it, and a **head nod or shake** is a possible hands-free option.
 - **Don't need:** Bluetooth LE, Canvas (text is enough), LAN, prefetch.
+
+## Debug and ship
+
+**Sources:** AIUI docs on GitHub (`yodaos-project/AIUI`, `documentation/`, commit `c3cd000`): `0-guide/debug/*` (intro, web_debug, real_device_debug, cli_device_debug, sourcemap), `0-guide/bundle/*` (index, aix, cli, publish), `0-guide/account/index`, `0-guide/performance/*`, `0-guide/faq`, `4-tutorials/delivery/install-an-aix-on-glasses`, and the CLI reference `7-tools/cli`. The AIX CLI's source is `yodaos-project/aix` (a Rust tool, published to npm). Checked on December 4, 2026: `@yodaos-pkg/aix-cli` is at **0.13.0** and `@yodaos-pkg/create-aiui-agent` at **2.1.3**. This Mac has Node 25 (the docs need 20+) and **no `adb` yet**.
+
+### Two ways to get an agent onto the glasses
+
+| | AIUI Studio route | Command-line route |
+|---|---|---|
+| Where the code lives | Imported into AIUI Studio Global (local folder or GitHub) | Our own repo folder |
+| Simulator | Studio's **Preview** panel (temple controls, voice, lighting) | `aix preview` in a local browser |
+| Install on glasses | Studio **Build & Review** → package the AIX → **save** → Hi Rokid app › Settings › Developer Options › AIUI › **Update glasses resource** → open by voice | `aix install ./my-agent` over **ADB** |
+| Needs | Hi Rokid app paired, same Rokid account | ADB connection to the glasses (cable or wireless), Developer Mode |
+| Risks | The phone sync silently fails for many people on the Rokid Discord | Needs the 5-pin dev cable or wireless ADB |
+
+(`0-guide/debug/intro`; `real_device_debug`; `cli_device_debug`)
+
+### Simulator (no glasses needed)
+
+**In AIUI Studio:** open the project, open the device simulation panel and select **Preview**. Wait for the first screen. Then use the simulated inputs, temple controls and lighting settings, and check the console and network log when something fails. (`0-guide/debug/web_debug`)
+
+**On our own laptop, with no Studio at all:** (`7-tools/cli`; `0-guide/bundle/index`)
+```bash
+npm install -g @yodaos-pkg/aix-cli        # Node 20+
+aix check ./my-agent                       # validate (app.json, missing pages)
+aix preview ./my-agent --dev --launch      # local server, live reload, opens the browser
+aix preview ./my-agent --launch-target current   # card-sized viewport
+```
+- `aix preview` serves a project folder or `.aix` file. The default viewport (`blank`, meaning full screen) is **480 × 352**; `current` (the in-chat card) is **448 × 150**.
+- `--dev` adds live reload over WebSocket, and `--html-out file.html` exports a static page instead.
+- `aix runtime versions | current | select` picks which runtime version the preview uses.
+- Browser preview **doesn't** reproduce device input, sensors or performance. Rokid stresses checking those on real glasses. (`7-tools/cli`; `0-guide/debug/web_debug`)
+
+### Packaging an `.aix` locally
+
+**What an AIX file is:** a self-contained package following the Open Agent Format. It holds all the WXML/WXSS/JS, the JSON settings and the assets, gets a unique `VERSION` UUID each time it's packed, and can optionally compress images and JSON. (`0-guide/bundle/aix`)
+
+```bash
+aix pack ./my-agent -o my-agent.aix        # add --optimize / -O --opt-level 1-3 to compress assets
+aix list ./my-agent.aix                    # check app.json and every page are inside
+aix show ./my-agent                        # print the effective agent definition
+aix preview ./my-agent.aix                 # preview the packaged build
+```
+- A `.aixignore` file (same syntax as `.gitignore`) keeps files out of the package. (`0-guide/bundle/cli`)
+- The runtime version a package targets is set by `app.json.engine`. If the glasses report an incompatible runtime, change it or install with `--engine '<range>'`. (`0-guide/debug/cli_device_debug`)
+
+### Importing into AIUI Studio Global
+
+From Build with AIUI Studio (`0-guide/quickstart/quickstart`):
+- **Local import:** New Agent → **Import from local folder** → pick the folder that contains `app.json`, and let the browser have access to it.
+- **GitHub import:** New Agent → **Import from GitHub** → repository URL, branch or tag, and the folder holding `app.json`. Our repo is public, so a `glasses-rokid/` folder in it would work.
+- Neither route uses AIUI CODING, the step that fails for us.
+
+### Studio → Hi Rokid → glasses
+
+From real_device_debug:
+1. **Build & Review** → AIX packaging. Wait for the upload. If it fails, fix what the error says and package again.
+2. **Save** the agent information. The app only downloads a build that Studio has packaged **and** saved. Studio assigns the version number.
+3. Phone: **Hi Rokid › Settings › Developer Options › AIUI › Update glasses resource**. Wait for "**Agent resource package downloaded successfully**".
+4. Glasses: ask for the agent **by name**. If you see the old build, re-check that the new one was uploaded and saved, then update again.
+
+From the Rokid Discord (memory note `rokid-dev-findings`): many developers see the update button do nothing. What helped them was **Global** Studio rather than China, the **same account** in Studio and Hi Rokid, linking the Hi Rokid account when Studio asks, and filling in the **name and category** before Package and Save. **Deleting an agent in Studio doesn't remove it from the glasses.**
+
+### Command line → glasses over ADB
+
+From cli_device_debug and install-an-aix-on-glasses:
+```bash
+npm install -g @yodaos-pkg/aix-cli
+adb devices                    # the glasses must show as "device" (allow debugging if "unauthorized")
+aix device                     # shows Developer Mode, widget status, installed agents
+aix device set-dev             # turn on Developer Mode if it's off
+aix install ./my-agent         # packs and installs in one step (or: aix install ./bundle.aix)
+aix launch-page ./my-agent pages/cue/index     # open a page; --params '{"talkId":"…"}' passes data
+```
+- `aix install` checks that the device applied the package and that the phone upload worked. A success message doesn't mean cloud indexing has finished.
+- `launch-page` only **asks** the glasses to open the page. Look at the glasses to confirm it rendered.
+- With several devices connected, add `--serial <id>`.
+- **ADB needs a connection.** The Discord says the glasses ship with a 3-pin charging cable and **ADB needs the 5-pin magnetic dev cable** (we asked Weiqi for one). The starter kit's Support page also links a "**Wireless ADB for macOS**" guide, which may avoid the cable. We'll install `adb` (`brew install android-platform-tools`) when the glasses arrive.
+
+### Reading logs and debugging
+
+- **Simulator:** the console and network log in Studio's preview, or the browser DevTools for `aix preview`. (`0-guide/debug/web_debug`)
+- **On the device:** the Hi Rokid app's developer mode gives logs (Weiqi, at the workshop). The docs say to check the console and network log during on-device self-tests. (`real_device_debug`)
+- **Source maps** are generated automatically, so DevTools shows our original line numbers. (`0-guide/debug/sourcemap`)
+- **Performance panel** in DevTools: FPS, memory and how long `setData` takes. (`0-guide/performance/tool`)
+- What to measure: startup time, first render, JavaScript time, network latency, and **memory that keeps growing during long sessions**. (`0-guide/performance/data`)
+
+### Performance rules that apply to Subtext
+
+From `0-guide/performance/runtime` and `network`:
+- **Stream mic chunks as they arrive. Never keep the whole recording in memory.** Cap the upload queue (Rokid's example: 8 pending chunks) and stop or report when it's full.
+- **Watch WebSocket backlog** with `socket.bufferedAmount` (Rokid's example cap: 256 KB) and don't keep sending when the network is slow.
+- **Send audio as binary `ArrayBuffer`**, never base64.
+- **Reconnect with growing, randomized delays.** Don't retry forever after an auth failure.
+- **Release on unload:** in `onUnload`, `socket.close()` and stop every media track. In `onHide`, pause timers.
+- Show loading and error states early, and set timeouts and retries for important requests.
+
+### Account and identity
+
+Reading the user's Rokid account from an agent is **available only on the China platform**, not Global. Subtext doesn't need it: we keep our own talk ID and phone pairing. (`0-guide/account/index`)
+
+### Publishing
+
+Publishing to the Hi Rokid Agent Store requires the Build & Review details: name, category, description, opening message, icon, a reason for each permission, and 3–5 preview files with at least one image and one video. Then Submit for Review. Request domains must be on the **developer-console allowlist** before publishing. **Not needed for the hackathon.** (`0-guide/quickstart/quickstart`; `0-guide/bundle/publish`; `0-guide/basic/network/usage`)
+
+### Our `EXECUTION_FAILED: 新建智能体失败` error
+
+- The error text appears **nowhere** in the AIUI docs or the AIX CLI source; I searched both repos. Nobody on the Rokid Discord has reported it either.
+- **Best lead:** both Build with AIUI Studio and Web Simulation Debugging say that the **first time you use AIUI CODING, you must download and enable the built-in `aiui-dev` skill** ("Enable the built-in `aiui-dev` skill if prompted"). Our three attempts ("Completed workspace_exists", then failure about 2 seconds in) happened on a brand-new account that had never enabled it.
+- **Other possibilities:** the account isn't linked to Hi Rokid yet (the Discord mentions a "Link Hi Rokid Account" popup), or a Rokid server fault. Weiqi has been asked.
+- **We don't need AIUI CODING.** Local or GitHub import into Studio, or `aix install` over ADB, avoids it entirely.
+
+### What this means for Subtext
+
+1. **Build and test on the laptop first:** scaffold with `npm create @yodaos-pkg/aiui-agent`, then `aix check` and `aix preview --dev`. No Studio or glasses needed.
+2. **When the glasses arrive:** try **both** install routes the same day. If `aix install` works over ADB, use that for fast iteration. Keep the Studio import plus Hi Rokid sync as the path judges' setups would use.
+3. **Audio streaming:** cap the queue, send binary, watch `bufferedAmount`, and release everything in `onUnload`.
