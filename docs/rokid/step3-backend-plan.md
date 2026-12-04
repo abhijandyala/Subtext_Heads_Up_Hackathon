@@ -371,3 +371,58 @@ The token comes from `SUBTEXT_TOKEN` or `SUBTEXT_TOKEN_FILE` and is never printe
 - The throwaway token didn't appear in either log.
 
 **Railway run: pending** until card 07 deploys. It's one short run that spends a little Deepgram (59 s of audio) and OpenAI (one extraction and live matching) credit. The numbers go here.
+
+## Card 09: notes-service on Railway, the plan for Abhi's OK (Dec 4, 2026)
+
+Card 01 decision 4 chose **a second Railway service**. The card 06 OK named only speech-service's four steps, so this card needs its own OK, and it also needs speech-service deployed first (card 07 is on hold until `SUBTEXT_TOKEN` is saved). Nothing was created. `railway status` says subtext/production, with no services.
+
+**What notes-service needs** (checked, no code change):
+- It imports nothing from outside `notes-service/`, so unlike speech-service it can build with its **root directory** set to `/notes-service`.
+- It has no `start` script; its run command is `npm run dev` (`tsx --disable-warning=ExperimentalWarning src/main.ts`). tsx is a dev dependency, which Railpack keeps (it prunes only with `RAILPACK_PRUNE_DEPS`).
+- `engines: node >=24` (it uses `node:sqlite`), so Railway needs `RAILPACK_NODE_VERSION=24`. Node 24 ships npm 11, the same as the Mac, so its lockfile is fine.
+- It listens on `NOTES_HOST` (default `127.0.0.1`, which Railway can't reach) and `NOTES_PORT` (default 8790). It doesn't read `PORT`.
+- Without `NOTES_OWNER_TOKEN` it makes one and keeps it in its database. On Railway that would be stuck on the server, and the phone setup link needs it, so Abhi sets it.
+- It reaches speech-service through `NOTES_PREP_URL` (the `/prep` socket, and `/v0/voice-correction` derived from it) and sends `NOTES_PREP_TOKEN` (card 03).
+
+**Private address:** Railway's [How Private Networking Works](https://docs.railway.com/networking/private-networking/how-it-works), read Dec 4, 2026, says:
+- "Every service in a project and environment gets an internal DNS name under the railway.internal domain", following "<service-name>.railway.internal".
+- In new environments it resolves to IPv4 and IPv6.
+- Internally, use plain `http://` (here `ws://`), because traffic "is already encrypted via Wireguard" and "never leaves Railway's infrastructure".
+
+So: `NOTES_PREP_URL=ws://speech-service.railway.internal:8080/prep`. That's why speech-service gets `PORT=8080` in card 07; speech-service listens on `::`, so both address families work.
+
+### What Abhi adds first (dashboard, Project Settings → Shared Variables → production)
+
+| Variable | Status | How |
+|---|---|---|
+| `SUBTEXT_TOKEN` | still missing (card 07 waits on it too) | `openssl rand -hex 32 > ~/.subtext-token && chmod 600 ~/.subtext-token && pbcopy < ~/.subtext-token` |
+| `NOTES_OWNER_TOKEN` | **new: add it** | `openssl rand -hex 24 > ~/.subtext-notes-owner && chmod 600 ~/.subtext-notes-owner && pbcopy < ~/.subtext-notes-owner`. The phone setup link is built from this file later; it's never printed. |
+| `TELEGRAM_BOT_TOKEN` | already there | **Make sure it's the bot you want on Railway** (dev or demo). While Railway's copy runs, no laptop notes-service may run with the same bot (one `getUpdates` poller per bot). |
+
+### What card 09 will do after the OK (and after speech-service is up)
+
+Each step is preceded by `railway status` showing subtext.
+1. **Create the service `notes-service`** with these variables (names; the three secrets are references to shared variables Abhi typed):
+   - `TELEGRAM_BOT_TOKEN=${{ shared.TELEGRAM_BOT_TOKEN }}`
+   - `NOTES_OWNER_TOKEN=${{ shared.NOTES_OWNER_TOKEN }}`
+   - `NOTES_PREP_TOKEN=${{ shared.SUBTEXT_TOKEN }}`
+   - `NOTES_PREP_URL=ws://speech-service.railway.internal:8080/prep`
+   - `NOTES_HOST=::`, `NOTES_PORT=8790`, `PORT=8790`
+   - `NOTES_DB=/data/notes.db`
+   - `RAILPACK_NODE_VERSION=24`
+
+   **Undo:** `railway service delete --service notes-service`.
+2. **Settings** with `railway environment edit --service-config notes-service …`:
+   - `source.rootDirectory` = `/notes-service`
+   - `deploy.startCommand` = `npm run dev`
+   - `deploy.healthcheckPath` = `/health`
+3. **Volume at `/data`** for the SQLite database (teammate pairings, talks, notes, prep inbox, the poll offset): `railway volume add --service notes-service --mount-path /data`. **Undo:** `railway volume delete`, which deletes the database, so pairings would have to be redone.
+4. **Deploy** the committed `notes-service/` folder only (`git archive HEAD notes-service`, a few hundred KB), with `railway up <folder> --path-as-root --service notes-service --environment production --ci`. No `.env` and no `data/` (neither is committed). **Undo:** `railway down --service notes-service`.
+5. **Public domain** for the phone app (card 10): `railway domain --service notes-service --port 8790`. **Undo:** `railway domain delete`.
+6. **Checks:**
+   - `GET https://<notes-domain>/health` answers, shows `assistant: connected`, which means it reached speech-service over the private network with the token, and shows the bot polling.
+   - speech-service's log shows `[ws] connected /prep` with no token in it.
+
+`NOTES_CORS_ORIGINS` (the phone app's origin) is set in card 10, once we know where the phone app is served from.
+
+**Cost:** like speech-service, about 0.1–0.2 GB idle, so roughly **$1–2 a month** more at Railway's prices ([railway.com/pricing](https://railway.com/pricing)), plus a few MB of volume. Hobby allows 10 volumes and 50 services per project.
