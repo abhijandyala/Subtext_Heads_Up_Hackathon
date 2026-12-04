@@ -5,31 +5,52 @@
 </script>
 
 <script setup lang="ts">
-// The lens during a pitch: one cue at the bottom, the top kept clear so the
-// room stays visible. A temple tap (Enter) hides it; a double tap
-// brings it back (Rokid sends it as Backspace). See lib/taps.ts and docs/rokid/aiui-notes.md, Q3 and Q4.
+// The lens during a pitch: label, cue, teammate and status lines anchored to
+// the bottom, the top kept clear so the room stays visible. What to draw comes
+// from lib/lines.ts (the G2 rules, fitted to the 456 px line by lib/fit.ts);
+// for now the view is a demo frame from lib/demo.ts.
+//
+// Input (lib/taps.ts): a temple tap (Enter) hides the cue; a double tap
+// (Rokid sends Backspace) brings a hidden cue back. Hiding one line at a time
+// and swipes through the demo come in cards 06 and 07.
 // AIUI's TypeScript can't mix type and value names in one import, so they're split.
 import { initialTaps, onKey } from '../../lib/taps.ts'
 import type { TapState } from '../../lib/taps.ts'
+import { lensLines, pageRows } from '../../lib/lines.ts'
+import { DEMO_FRAMES } from '../../lib/demo.ts'
+
+/** Height the cue block is anchored in: the docs' _blank canvas is 480 × 352,
+ *  Studio's simulator shows 480 × 640. Card 09 picks one. */
+const LENS_HEIGHT = 352
+/** The demo frame the page opens on. */
+const START_FRAME = 0
 
 export default {
   data: {
-    visible: true,
-    label: 'NEXT · SLIDE 3',
-    cue: 'Traction · School pilot',
-    status: 'Tap to hide · double tap to show',
+    lensHeight: LENS_HEIGHT,
+    rows: [] as unknown[],
+    frameId: '',
     lastKey: '',
   },
 
   onLoad() {
     this.taps = initialTaps(true) as TapState
+    this.frame = START_FRAME
+    this.draw('')
+  },
+
+  /** Recompute every row for the current frame and taps, then one setData
+   *  (docs: 0-guide/performance/runtime). */
+  draw(lastKey: string) {
+    const frame = DEMO_FRAMES[this.frame]
+    const hidden = { cue: !this.taps.visible, mate: !this.taps.visible }
+    this.setData({ rows: pageRows(lensLines(frame.view, hidden)), frameId: frame.id, lastKey })
   },
 
   press(code: string) {
     const r = onKey(this.taps, code, Date.now())
     this.taps = r.state
-    // One setData per input (docs: 0-guide/performance/runtime).
-    this.setData({ visible: r.state.visible, lastKey: code })
+    this.draw(code)
     return r.consumed
   },
 
@@ -47,37 +68,34 @@ export default {
 </script>
 
 <page>
-  <view class="lens" bindtap="handleTap">
-    <view class="block" ink:if="{{ visible }}">
-      <text class="label">{{ label }}</text>
-      <text class="cue">{{ cue }}</text>
-    </view>
-    <text class="status">{{ status }}</text>
-    <text class="debug" ink:if="{{ lastKey }}">key {{ lastKey }}</text>
+  <view class="lens" style="height: {{ lensHeight }}px" bindtap="handleTap">
+    <block ink:for="{{ rows }}" ink:key="key">
+      <!-- Ink draws a <text> nested in a <text> on top of it, so the sender and
+           the note are two texts side by side in a row. -->
+      <view ink:if="{{ item.mate }}" class="mate-row {{ item.cls }}">
+        <text class="who">{{ item.sender }} · </text>
+        <text class="line body">{{ item.body }}</text>
+      </view>
+      <text ink:else class="line {{ item.cls }}">{{ item.text }}</text>
+    </block>
+    <text class="debug" ink:if="{{ lastKey }}">{{ frameId }} · key {{ lastKey }}</text>
   </view>
 </page>
 
 <style>
 /* Rokid monochrome green: one colour, hierarchy by opacity (100 / 60 / 40 %),
-   black is see-through. Canvas 480 x 352. (docs: 6-design/visual/monochrome) */
+   black is see-through. (docs: 6-design/visual/monochrome; aiui-notes Q3) */
 .lens {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: 352px;
   padding: 0 12px 14px;
   background: #000000;
 }
 
-.block {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 8px;
-}
-
-.label,
-.cue,
-.status,
+/* One line each, never wrapping. lib/fit.ts already fits the text; the
+   ellipsis is a safety net for device fonts wider than the preview's. */
+.line,
 .debug {
   white-space: nowrap;
   overflow: hidden;
@@ -88,26 +106,66 @@ export default {
   font-family: sans-serif;
   font-size: 13px;
   font-weight: 600;
-  color: rgba(64, 255, 94, 0.6);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .cue {
   font-family: monospace;
   font-size: 24px;
   font-weight: 700;
-  color: #40ff5e;
+}
+
+/* Wider gap before the teammate line: it comes from somewhere else (G2 layout.ts). */
+.mate {
+  font-family: sans-serif;
+  font-size: 15px;
+  margin-top: 10px;
 }
 
 .status {
   font-family: sans-serif;
   font-size: 13px;
-  color: rgba(64, 255, 94, 0.4);
+  margin-top: 10px;
 }
+
+.op-100 { color: #40ff5e; }
+.op-60 { color: rgba(64, 255, 94, 0.6); }
+.op-40 { color: rgba(64, 255, 94, 0.4); }
+
+/* Teammate row: the sender keeps its width and stays at 60 % whatever the
+   note's step; the note takes the rest and inherits the row's step. */
+.mate-row {
+  display: flex;
+  flex-direction: row;
+}
+.who {
+  flex-shrink: 0;
+  font-family: sans-serif;
+  font-size: 15px;
+  white-space: pre;
+  color: rgba(64, 255, 94, 0.6);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  font-family: sans-serif;
+  font-size: 15px;
+}
+
+/* CHECK: Rokid's highlight card, since there is no red (spec decision 4). */
+.check {
+  border: 2px solid #40ff5e;
+  border-radius: 8px;
+  padding: 2px 8px;
+  background: rgba(64, 255, 94, 0.08);
+}
+
+.bold { font-weight: 600; }
 
 .debug {
   font-family: monospace;
   font-size: 11px;
   color: rgba(64, 255, 94, 0.4);
+  margin-top: 6px;
 }
 </style>

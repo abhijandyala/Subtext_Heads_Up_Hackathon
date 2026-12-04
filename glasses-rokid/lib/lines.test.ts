@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EMPTY_VIEW, STATUS } from './view.ts'
 import type { LensView } from './view.ts'
-import { focusOf, lensLines, statusText } from './lines.ts'
+import { focusOf, lensLines, pageRows, statusText } from './lines.ts'
 
 // Example strings from docs/rokid/step2-lens-spec.md, Part 1.
 const v = (over: Partial<LensView>): LensView => ({ ...EMPTY_VIEW, ...over })
@@ -175,4 +175,28 @@ test('SIM stays in front when the status is shortened', () => {
   const status = get(v({ status: '20 s left · move to the ask and the two introductions and the thanks and the demo', sim: true }), 'status')!
   assert.ok(status.text.startsWith('SIM · '), status.text)
   assert.match(status.text, /20 s left/)
+})
+
+test('pageRows: hidden lines are left out, classes carry role, opacity, check and bold', () => {
+  const view = v({ label: 'CHECK · SLIDE 4', cue: 'Deck says · 48 hours', mate: { sender: 'Adhvik', text: 'Mention the pilot' }, status: 'Time up · ask', focus: 'cue' })
+  const rows = pageRows(lensLines(view))
+  assert.deepEqual(rows.map(r => [r.key, r.cls]), [
+    ['label', 'label op-60'],
+    ['cue', 'cue op-100 check'],
+    ['mate', 'mate op-60'],
+    ['status', 'status op-60 bold'],
+  ])
+  const mate = rows[2]
+  assert.deepEqual([mate.mate, mate.sender, mate.body], [true, 'Adhvik', 'Mention the pilot'])
+  const hidden = pageRows(lensLines(view, { cue: true, mate: false }))
+  assert.deepEqual(hidden.map(r => r.key), ['mate', 'status'])
+})
+
+test('a CHECK cue is fitted to the narrower highlight card', () => {
+  const long = 'Deck says · 48 hours to the first paying customer'
+  const plain = get(v({ label: 'DECK · SLIDE 4', cue: long }), 'cue')!.text
+  const check = get(v({ label: 'CHECK · SLIDE 4', cue: long }), 'cue')!.text
+  assert.ok(check.length <= plain.length, `${check} vs ${plain}`)
+  assert.ok(check.length <= 29, check) // (456 − 20 − 4) / 14.45 px
+  assert.match(check, /48 (hours|hrs)/)
 })

@@ -6,7 +6,7 @@
 // opacity 40/60/100 % of #40ff5e (docs/rokid/aiui-notes.md, Q3 Colours;
 // docs/rokid/step2-lens-spec.md, Part 2 Look). Every line is fitted to the
 // 456 px lens line by lib/fit.ts, which keeps numbers, negations and qualifiers.
-import { FONTS, fitLine } from './fit.ts'
+import { FONTS, LINE_WIDTH, fitLine } from './fit.ts'
 import type { FitKind, LensFont } from './fit.ts'
 import type { LensView } from './view.ts'
 
@@ -42,6 +42,9 @@ export interface Hidden {
 export const NOTHING_HIDDEN: Hidden = { cue: false, mate: false }
 
 const SEP = ' · '
+/** The CHECK highlight card takes 2 px of border and 8 px of padding on each
+ *  side (pages/cue/index.ink, .check), so its text has less room. */
+export const CHECK_INSET = 2 * (2 + 8)
 const NO_FIGURE = /·\s*no figure in materials$/i
 const ATTENTION = /^(Time up\b|Mic disconnected$)/
 
@@ -84,7 +87,7 @@ export function lensLines(view: LensView, hidden: Hidden = NOTHING_HIDDEN): Lens
     const check = present(view.label) && /^CHECK\b/.test(view.label)
     // An honest "no figure" answer must not read as a number (spec, Part 2).
     const dim = mateFocused || NO_FIGURE.test(view.cue!)
-    lines.push(line('cue', view.cue!, 'cue', FONTS.cue, dim ? 60 : 100, { check, hidden: hidden.cue }))
+    lines.push(line('cue', view.cue!, 'cue', FONTS.cue, dim ? 60 : 100, { check, hidden: hidden.cue, width: check ? LINE_WIDTH - CHECK_INSET : undefined }))
   }
   if (hasMate) {
     const { sender, text } = view.mate!
@@ -107,8 +110,35 @@ function line(
   kind: FitKind,
   font: LensFont,
   opacity: Opacity,
-  opts: { check?: boolean; bold?: boolean; hidden?: boolean; keepPrefix?: string } = {},
+  opts: { check?: boolean; bold?: boolean; hidden?: boolean; keepPrefix?: string; width?: number } = {},
 ): LensLine {
-  const text = fitLine(full, kind, font, { keepPrefix: opts.keepPrefix }).text
+  const text = fitLine(full, kind, font, { keepPrefix: opts.keepPrefix, width: opts.width }).text
   return { role, text, full, opacity, check: opts.check ?? false, bold: opts.bold ?? false, hidden: opts.hidden ?? false }
+}
+
+/** One row as the cue page renders it with ink:for (pages/cue/index.ink). */
+export interface PageRow {
+  /** ink:key: one row per role, so the role is unique. */
+  key: LineRole
+  /** CSS classes: role, opacity step, and check / bold when set. */
+  cls: string
+  text: string
+  /** Teammate row only: drawn as sender (60 %) + " · " + body. */
+  mate: boolean
+  sender: string
+  body: string
+}
+
+/** The rows the page draws: hidden lines are left out, the order is kept. */
+export function pageRows(lines: LensLine[]): PageRow[] {
+  return lines
+    .filter(l => !l.hidden)
+    .map(l => ({
+      key: l.role,
+      cls: [l.role, `op-${l.opacity}`, l.check ? 'check' : '', l.bold ? 'bold' : ''].filter(Boolean).join(' '),
+      text: l.text,
+      mate: l.role === 'mate',
+      sender: l.sender ?? '',
+      body: l.body ?? '',
+    }))
 }

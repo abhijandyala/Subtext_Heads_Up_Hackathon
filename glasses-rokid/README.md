@@ -2,7 +2,7 @@
 
 The lens side of Subtext on Rokid Glasses, built as an AIUI agent. See [docs/rokid/build-path.md](../docs/rokid/build-path.md) for the plan (path A) and [docs/rokid/aiui-notes.md](../docs/rokid/aiui-notes.md) for the Rokid facts behind it.
 
-**Right now it's the hello-lens skeleton:** one full-screen page that shows
+**Right now:** one full-screen page that draws a demo frame from `lib/demo.ts` (it opens on NEXT) through `lib/lines.ts`: label, cue, teammate and status lines at the bottom of the lens. Before card 05 it was the hello-lens skeleton, which showed
 
 ```
 NEXT · SLIDE 3
@@ -26,7 +26,7 @@ There's no microphone or server yet; those come in Step 4.
 | `app.js` | App lifecycle (nothing yet) |
 | `pages/cue/index.ink` | The cue page: markup, styles and key handling |
 | `lib/view.ts` | `LensView`, `TeammateLine`, `EMPTY_VIEW` and `STATUS`, copied from the G2 app (`glasses-app/src/lens/view.ts`, `session/derive.ts`) |
-| `lib/lines.ts` | Turns a `LensView` (plus which lines are hidden) into the lines the page draws: role, fitted text, opacity, CHECK and bold flags. Not used by the page yet |
+| `lib/lines.ts` | Turns a `LensView` (plus which lines are hidden) into the lines the page draws (role, fitted text, opacity, CHECK and bold flags), and `pageRows()` into the rows the page renders with `ink:for` |
 | `lib/fit.ts` | Shortens a line to the 456 px lens without changing what it says (never drops numbers, "not" or "up to"). Ported from G2's `lens/fit.ts`, with Rokid font widths measured in aix preview |
 | `lib/demo.ts` | 26 demo frames covering every cue type and status, copied from the G2 fixtures (or written in their style, marked "new"), ending on `Ended · review on phone` |
 | `lib/taps.ts` | Tap / double-tap / button logic, kept pure so it can be tested |
@@ -73,5 +73,6 @@ Or, over ADB with the dev cable: `npx @yodaos-pkg/aix-cli@0.13.0 install .`
 - **AIUI's TypeScript can't mix a type and a value in one import.** `import { a, type B } from '…'` fails at runtime with "Unsupported TypeScript feature: mixed type/value imports". Split it into `import { a }` plus `import type { B }`. `aix check` doesn't catch this; only `aix preview` does.
 - **Rokid's temple gestures, as Studio's simulator sends them:** every gesture sends `GlobalHook` first, then a tap sends `Enter`, a double tap `Backspace`, a forward swipe `ArrowDown` and a backward swipe `ArrowUp`. Still to confirm on real glasses.
 - **The simulator screen is 480 × 640 (portrait).** The cue page is laid out for 480 × 352, so the cue sits mid-screen. Check this on real glasses.
+- **Ink draws a `<text>` nested inside another `<text>` on top of it**, instead of inline. Put differently styled parts side by side as sibling `<text>`s in a flex row (the teammate line does this).
 - **macOS `.DS_Store` files get packed** unless they're listed in `.aixignore`.
 - **Studio needs the developer account linked to a Hi Rokid account.** Until it is, Rokid's agent list API answers code 40003 "必须绑定海外账号" (must link an overseas account), so Studio shows "No agents yet", import fails with "云端智能体列表尚未就绪" (the cloud agent list isn't ready) and "Create with AIUI Coding" fails with "新建智能体失败". Fix: open `https://account-web.rokid.com/?lang=en&checkbind=1`, then in **Link Hi Rokid Account** enter the Hi Rokid app's email and the 6-digit code it sends.
