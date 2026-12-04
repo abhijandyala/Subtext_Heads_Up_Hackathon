@@ -448,3 +448,79 @@ Our G2 lens (`glasses-app/src/lens/layout.ts`) is four one-line text slots on a 
 | Colour | Green, brightness only | Green only (`#40ff5e`), opacity ladder | Same idea. No red for CHECK or TIME warnings; use an outline or bold weight instead. |
 | Taps | Ring or temple → firmware capture container → our `normalize.ts` | Temple touchpad + function key → `onKeyDown`/`onKeyUp`, `tap`; head nod/shake via `onHeadGesture` | Map in card 09. Tap = hide, double tap = recall if a double tap exists; nod and shake as a hands-free option. |
 | Phone link | Even's own app and bridge | Hi Rokid over Bluetooth 5.3; network goes through the phone automatically | Our backend must be reachable on the **internet over HTTPS/WSS** (Railway), not on the laptop's local network. |
+
+## Q1 Microphone
+
+**Question:** can an AIUI agent get live microphone audio from the glasses, in what format and sample rate, and how: raw audio, built-in speech recognition, or the Agora voice agent?
+
+**Weiqi's answer:** none yet. Gmail was checked on December 4, 2026, and our email to weiqi@rokid.com (sent December 4, 00:53 UTC) has no reply. This answer comes from the docs alone.
+
+**Sources:** `documentation/` in `yodaos-project/AIUI` (commit `c3cd000`): `3-api/media/media-capture` (Media Capture), `3-api/ai/speech-recognition` (Speech Recognition), `3-api/media/web-audio` (Web Audio), `3-api/permissions`, `0-guide/basic/ai/asr`, `0-guide/performance/runtime`, and `1-framework/open-agent-format/app-json`.
+
+### Short answer
+
+**Yes.** A page can open the glasses' microphone and receive a **continuous live stream of audio chunks**, by default **raw 16 kHz mono PCM every 250 ms**. That's the format our speech service already uses for Even G2, so it can go straight up our WebSocket to Deepgram. Rokid's own on-glasses speech recognition is a second option. **Agora isn't mentioned anywhere in the AIUI docs.**
+
+### Option A: raw audio from the mic (recommended)
+
+**wx-style recorder (best fit for us):** `wx.media.getRecorderManager()` → `start({ sampleRate, numberOfChannels, format, frameSize })`. (`3-api/media/media-capture`, RecorderManager)
+
+| Option | Default | Choices |
+|---|---|---|
+| `sampleRate` | **16000** | a requested rate |
+| `numberOfChannels` | **1** | a requested channel count |
+| `format` | **`'pcm'`** | `'pcm'` or `'opus'` |
+| `frameSize` | **250** ms | any positive value; the interval between audio callbacks |
+
+- `onFrameRecorded(({ frameBuffer }) => …)` delivers each chunk as an `ArrayBuffer` holding **only that chunk**. "In PCM mode, `frameBuffer` contains a raw PCM chunk with the WAV container header removed. In Opus mode, it contains the Opus payload." (Media Capture)
+- In Opus mode, `onHeader(format, headerBuffer)` delivers the stream's initialization header first.
+- `onStop` reports `duration` and `fileSize`. No temp file is written (`tempFilePath` is always `''`). `isLastFrame` isn't used, so rely on `onStop`. (Media Capture)
+- **Not stated in the docs: the PCM bit depth.** The docs say "raw PCM" and "WAV header removed" but never "16-bit". Rokid's own speech-recognition examples feed 16 kHz mono PCM as `sampleFormat: 's16'` (Speech Recognition), which suggests 16-bit signed little-endian. **Verify on the device:** a 250 ms chunk of 16 kHz mono s16 should be **8,000 bytes**.
+
+**Web-style recorder (works too):** `navigator.mediaDevices.getUserMedia({ audio: {...} })` → `new MediaRecorder(stream, { mimeType })` → `start(250)` → `dataavailable` events with an encoded `Blob` each. (Media Capture)
+- Supported `mimeType`s: **`audio/wav`** (the default) and **`audio/ogg;codecs=opus`**. An unsupported value throws a `TypeError`, so check first with `MediaRecorder.isTypeSupported()`. (Media Capture)
+- `getUserMedia` audio constraints include `sampleRate`, `channelCount`, `echoCancellation`, `captureSource` (`'microphone'` or `'system-audio'`) and **`microphoneMode`**. Constraints are requests, so read what was actually granted with `track.getSettings()`. (Media Capture)
+- **No AudioWorklet or ScriptProcessor** is documented. Web Audio can analyse microphone input (`createMediaStreamSource` + `AnalyserNode`) but offers no documented raw-sample tap. So raw PCM comes from the **wx RecorderManager**, and the Web route gives WAV or Opus blobs. (`3-api/media/web-audio`)
+
+**Microphone mode (important for judges' questions):** `microphoneMode` can be **`'wearer'`** (the default, "prioritizes the device wearer's voice"), **`'far-field'`** ("captures distant speech or sounds"), `'near-field'` or `'omnidirectional'`. An unsupported mode rejects with `OverconstrainedError`. (Media Capture)
+- Subtext needs the wearer **and** a judge a few metres away. **Test `wearer` against `far-field` and `omnidirectional`** on the real glasses with someone asking from across a room.
+- The docs show `microphoneMode` only on `getUserMedia`, not on `RecorderManager.start()`. **Not stated** whether the wx recorder can choose a mode, or which mode it uses. If it can't, use the Web route (`getUserMedia` with a mode → `MediaRecorder`, WAV or Opus) for far-field.
+
+**Requirements and limits:**
+- Declare **`"permissions": ["RECORD_AUDIO"]`** in `app.json`. Permission is checked with `navigator.permissions.query({ name: 'microphone' })` and asked for by the capture call itself. If it's refused, the promise rejects. (`3-api/permissions`; `app-json`)
+- Capture is available once the agent is in the **`_blank`** (full-screen) target, with no extra tap or focus needed. It's **unavailable when `app.config.lifetime === 'cut'`**, and `getRecorderManager()` returns `undefined` then, as well as on wasm32 or when recording is unavailable. (Media Capture)
+- Capture runs **in a page, not an Agent Worker.** Workers can't capture media. (`1-framework/.../agent-worker`)
+- **Stream chunks as they arrive and cap the queue.** Rokid's example stops recording after 8 pending chunks. Send audio as binary `ArrayBuffer`, never base64. Watch `socket.bufferedAmount`. (`0-guide/performance/runtime`)
+
+### Option B: Rokid's built-in speech recognition
+
+- **Simple:** `new SpeechRecognition()` → `start()` → `onresult` gives `transcript` and `confidence`. This is for one voice input at a time, and opens the mic itself. (`0-guide/basic/ai/asr`; Speech Recognition)
+- **Continuous, fed by us:** `new SpeechRecognitionSession({ lang: 'en-US', interimResults: true, segmentation, … })`, then write recorder chunks into `session.audio.getWriter()`. It "does not open the microphone directly"; you pass it `MediaRecorder` output or raw PCM declared as `{ mimeType: 'audio/pcm', sampleRate: 16000, channelCount: 1, sampleFormat: 's16' }`. It supports **interim results**, **custom phrases** (for slide terms), **VAD / auto / semantic segmentation** with a silence threshold, and **context updates**. Formats and features vary by service, so check **`SpeechRecognitionSession.getCapabilities()`** (`audioFormats`, `interimResults`, `segmentationModes`, `vadSilenceDuration`). Rokid prefers Ogg/Opus input to save bandwidth. (Speech Recognition)
+- **Not stated in the docs:** whether recognition runs on the glasses or in Rokid's cloud, which languages are guaranteed (the examples use `'en-US'`), latency, and cost. To check on the device with `getCapabilities()`.
+- **Trade-off for Subtext:** our cue engine relies on Deepgram features (word timings, Nova-3 keyterms for the talk's names and numbers, our endpointing). Rokid's recognizer has custom phrases and segmentation, but its accuracy and timing are unknown. **Use it as a fallback**, for example if streaming audio through the phone turns out too slow, not as the main path.
+
+### Option C: the Agora voice agent
+
+- **Not in the AIUI docs at all.** A search of the whole documentation folder finds no mention of Agora.
+- It comes only from the workshop. Weiqi suggested Agora's packaged voice agent for audio input and output, and the starter kit lists an Agora event (the "Physical AI Hackathon Korea", December 6, Seoul).
+- We don't need it: Option A already gives us live audio in a format our service takes. It's in our email to Weiqi in case he recommends it for latency reasons.
+
+### How it plugs into our existing backend
+
+Our speech service already takes exactly this audio. The Even G2 audio frame (`glasses-app/src/contract/audio-frame.ts`) is a **32-byte header followed by PCM s16le, 16 kHz, mono** (`SAMPLE_RATE = 16000`, `BYTES_PER_SAMPLE = 2`), sent as binary on the session WebSocket. Deepgram streaming (nova-3) consumes it in `speech-service/src/live/transcriber.ts`.
+
+**Plan:**
+1. Declare `RECORD_AUDIO` and `INTERNET`.
+2. On the cue page: `getRecorderManager().start({ sampleRate: 16000, numberOfChannels: 1, format: 'pcm', frameSize: 250 })`.
+3. In `onFrameRecorded`, prepend our 32-byte header (`source = glasses`, `seq`, `sample_offset`) and `socket.send(buffer)` to `wss://<railway>/…`.
+4. Cap the queue, watch `bufferedAmount`, and reconnect with backoff.
+5. In `onUnload`, `recorder.stop()` and `socket.close()`.
+6. **If far-field is needed and the wx recorder can't take a mode:** `getUserMedia({ audio: { microphoneMode: 'far-field' } })` → `MediaRecorder` with `audio/wav` or `audio/ogg;codecs=opus`. Then either add WAV/Opus decoding on the server, or send Opus to Deepgram directly (Deepgram accepts Ogg/Opus).
+
+### Still to verify on real glasses
+
+1. The PCM bit depth: 8,000 bytes per 250 ms means s16.
+2. Which microphone mode the wx recorder uses, and whether a judge's question from about 3 m away is picked up in `wearer` mode.
+3. End-to-end delay from glasses to phone to Railway to Deepgram to cue.
+4. Battery drain over a 5-minute pitch.
+5. What `SpeechRecognitionSession.getCapabilities()` reports, for the fallback.
