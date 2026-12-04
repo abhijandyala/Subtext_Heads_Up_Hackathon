@@ -29,6 +29,7 @@ There's no microphone or server yet; those come in Step 4.
 | `lib/lines.ts` | Turns a `LensView` (plus which lines are hidden) into the lines the page draws (role, fitted text, opacity, CHECK and bold flags), and `pageRows()` into the rows the page renders with `ink:for` |
 | `lib/fit.ts` | Shortens a line to the 456 px lens without changing what it says (never drops numbers, "not" or "up to"). Ported from G2's `lens/fit.ts`, with Rokid font widths measured in aix preview |
 | `lib/demo.ts` | 26 demo frames covering every cue type and status, copied from the G2 fixtures (or written in their style, marked "new"), ending on `Ended · review on phone` |
+| `lib/nav.ts` | Demo navigation: swipe forward (`ArrowDown`) and back (`ArrowUp`) step through the demo frames, clamped at both ends |
 | `lib/taps.ts` | Tap / double-tap / button logic, kept pure so it can be tested |
 | `lib/*.test.ts` | Tests (Node's built-in runner) |
 | `.aixignore` | Keeps tests, README and build output out of the package |
@@ -44,7 +45,7 @@ npm run preview   # aix preview --dev --launch: local browser preview with simul
 npm run pack      # aix pack -> subtext.aix (git-ignored)
 ```
 
-In the preview, the buttons on the right are the simulated temple controls: **←** (back), **Enter** (tap), **↑ / ↓** (swipes). Press Enter once to hide the cue, and twice quickly to bring it back.
+In the preview, the buttons on the right are the simulated temple controls: **Enter** sends `Enter` (tap: hides the cue), **←** sends `Backspace` (Rokid's double tap: brings it back), **↓** sends `ArrowDown` (swipe forward: next demo frame) and **↑** sends `ArrowUp` (swipe backward: previous frame). With `DEMO = false` in `pages/cue/index.ink`, the arrows are left to Rokid.
 
 ## Import into AIUI Studio Global (you do this; nothing has been uploaded)
 

@@ -11,17 +11,21 @@
 // for now the view is a demo frame from lib/demo.ts.
 //
 // Input (lib/taps.ts): a temple tap (Enter) hides the cue; a double tap
-// (Rokid sends Backspace) brings a hidden cue back. Hiding one line at a time
-// and swipes through the demo come in cards 06 and 07.
+// (Rokid sends Backspace) brings a hidden cue back. In demo mode, swipe
+// forward (ArrowDown) and back (ArrowUp) step through the demo frames
+// (lib/nav.ts). Hiding one line at a time comes in card 07.
 // AIUI's TypeScript can't mix type and value names in one import, so they're split.
 import { initialTaps, onKey } from '../../lib/taps.ts'
 import type { TapState } from '../../lib/taps.ts'
 import { lensLines, pageRows } from '../../lib/lines.ts'
 import { DEMO_FRAMES } from '../../lib/demo.ts'
+import { onNavKey } from '../../lib/nav.ts'
 
 /** Height the cue block is anchored in: the docs' _blank canvas is 480 × 352,
  *  Studio's simulator shows 480 × 640. Card 09 picks one. */
 const LENS_HEIGHT = 352
+/** Demo mode: swipes step through lib/demo.ts frames. Off: arrows are left to Rokid. */
+const DEMO = true
 /** The demo frame the page opens on. */
 const START_FRAME = 0
 
@@ -48,6 +52,16 @@ export default {
   },
 
   press(code: string) {
+    const nav = onNavKey(this.frame, DEMO_FRAMES.length, code, DEMO)
+    if (nav.consumed) {
+      if (nav.changed) {
+        this.frame = nav.index
+        // A new frame is like a new cue arriving on G2: the lens shows again.
+        this.taps = initialTaps(true)
+      }
+      this.draw(code)
+      return true
+    }
     const r = onKey(this.taps, code, Date.now())
     this.taps = r.state
     this.draw(code)
@@ -55,8 +69,8 @@ export default {
   },
 
   onKeyUp(event: { code: string; preventDefault(): void }) {
-    // Take over the keys taps.ts handles (Enter, GlobalHook, Backspace on a hidden cue)
-    // so Rokid does not also run its default. Swipes keep Rokid behaviour for now.
+    // Take over the keys we handle (Enter, GlobalHook, Backspace on a hidden cue,
+    // and the arrows in demo mode) so Rokid does not also run its default.
     if (this.press(event.code)) event.preventDefault()
   },
 
