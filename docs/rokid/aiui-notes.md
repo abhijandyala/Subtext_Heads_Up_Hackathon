@@ -70,3 +70,95 @@ All from the QuickStart:
 - Keep our own speech-to-text and cue engine, reached from the agent over **WebSocket** (or SSE plus fetch). The docs name this as the immersive pattern.
 - Write the project ourselves, using Rokid's `aiui-dev` skill for guidance and `npm create @yodaos-pkg/aiui-agent` as the starting point, and bring it in with **local import** or **GitHub import**. We don't depend on AIUI CODING.
 - Still open: raw microphone access (card 06), whether WebSocket works from the glasses (card 07), the display size and refresh rate (card 08), and which temple or touch events reach a page (card 09).
+
+## Structure and runtime
+
+Sources: Overview (`guide/overview`), Concepts (`guide/concepts`), Code and Project Structure (`guide/structure`), Agent Framework pages (`guide/framework/intro`, `/category`, `/logic`, `/ui`, `/full-color`), Agent Runtime pages (`guide/runtime`, `/env`, `/js`, `/mechanism`), and three Framework reference pages they link to: app.json (`framework/open-agent-format-app-json`), Page Lifecycle (`framework/open-agent-format-page-lifecycle`) and Agent Worker (`framework/open-agent-format-agent-worker`). Those three reference pages show their full text but report HTTP 404 to the browser, so they may move.
+
+### How AIUI is put together
+
+AIUI is four layers working in one loop: the **agent definition** (who it is, in `AGENTS.md`), the **interface** (cards, pages, widgets, status hints), the **runtime logic** (what happens on taps, network results and state changes), and the **underlying capabilities** (speech recognition, speech synthesis, language models, network, BLE, sensors, camera, rendering). Rokid describes it as an "intent-driven" framework: the user states a goal, and the agent picks how to answer, whether with text, voice or a screen. (Overview)
+
+The parts you build with are the Agent Framework, the Ink runtime that executes everything, built-in components, APIs (networking, storage, device, AI, canvas and media), design guidelines, and developer tools. (Overview)
+
+### The files an agent needs
+
+A starter project from `npm create @yodaos-pkg/aiui-agent` contains: (Code and Project Structure)
+
+| File | What it's for |
+|---|---|
+| `AGENTS.md` | The agent's identity, capabilities, instructions and boundaries. Its description is how an immersive agent gets opened. |
+| `app.json` | Lists pages (the first is the default, or set `entryPagePath`), window settings, **permissions**, widgets and Agent Workers |
+| `app.js` | App-level logic: `onLaunch`, `onShow`, `onHide`, `onError`, plus shared `globalData` |
+| `package.json` | Project info and dependencies |
+| `pages/index/index.ink` | The home page |
+
+Optional extras: `widgets/` (small views, sized `1x1` or `1x2`, declared in `app.json`), `workers/` (Agent Workers, background scripts with no screen), `components/` (reusable pieces), `assets/` (images, audio) and `app.wxss` (shared styles). Paths in `app.json` must match the real file locations. (Code and Project Structure; app.json)
+
+**Permissions are declared in `app.json`**, for example `"permissions": ["RECORD_AUDIO", "INTERNET"]`. The names are case-sensitive, and `RECORD_AUDIO` is the one for capturing audio with the microphone. Declaring a permission doesn't grant it: the user or device may still refuse, so the code must handle denial. Declarations are read when the app starts, so editing them doesn't affect a running session. Not every network API checks `INTERNET` yet. (app.json)
+
+**Checking and previewing locally:** with the AIX CLI installed, `aix check .` validates the project and `aix preview .` serves a local preview at a URL it prints. (app.json) This means we can test without AIUI Studio.
+
+### The one-file page format (`.ink`)
+
+A page is usually a single `.ink` file. A page can also be split into `.wxml`, `.wxss`, `.js` and `.json` files at the same path, and if both forms exist, the `.ink` file wins. (Code and Project Structure)
+
+- `<script def>`: page or widget settings, plus `description` and `schema` when the page is a chat tool.
+- `<script setup>`: `export default { data: {...}, onLoad(query) {...}, handlers... }`. You read state with `this.data` and change it with `this.setData({...})`. Changing `this.data` directly doesn't reliably update the screen. (Runtime Mechanism; Logic Development)
+- `<page>` (or `<widget>`, never both): WXML markup with `{{ }}` bindings, `ink:if` / `ink:elif` / `ink:else`, `ink:for` (with `item` and `index`), and events like `bindtap`. (UI Development)
+- `<style>`: WXSS, which is CSS-like with classes, `@import` and the `rpx` unit (the viewport is 750rpx wide). Media queries `(color)` and `(monochrome)` handle different displays. (UI Development; Full-Color Adaptation)
+
+**Under the hood:** the logic layer runs in **QuickJS**, a small JavaScript engine, and the view (WXML/WXSS or `.ink`) runs in the **Ink rendering engine**. Logic updates state, and the view redraws from it. Rokid says this split suits "voice state changes, streaming text updates, tool-call results and continuous partial UI refreshes", which is exactly Subtext's pattern. (Agent Framework intro)
+
+### Lifecycle
+
+**Page** (Page Lifecycle; Logic Development; Runtime Mechanism):
+- First open: `onLoad(query)` → `onShow()` → `onReady()`. `onLoad` runs once per page and reads the parameters the page was opened with. `onReady` runs once, after the first frame is actually on screen.
+- Hidden, or moved to the background: `onHide()`. Back again: `onShow()`.
+- Closed: `onUnload()`. Clear timers and release resources here.
+- `setData()` and the frame appearing on screen are separate moments, so don't assume the screen has updated the instant you call it.
+
+**App** (`app.js`): `onLaunch` when the agent starts, `onShow` and `onHide` when it comes back or goes to the background, `onError` for script errors, and `globalData` for shared values. (Logic Development; app.json)
+
+**Widget:** `onCreate()`, `onAttach()`, `onDetach()`, `onDestroy()`. Attach and detach can repeat. (Logic Development)
+
+**Agent Worker** (Agent Worker; Logic Development):
+- Declared in `app.json` under `agentWorkers`, with `name`, `script`, `trigger: { "type": "open" }` (the only trigger so far) and `lifetime`.
+- Only **one** open-triggered worker per agent.
+- `onOpen(event)` runs each time a page or widget opens. Any async work must be registered with `event.waitUntil(promise)` before `onOpen` returns.
+- `lifetime: "instant"` stops once that work is done. `lifetime: "foreground"` **keeps running while the agent has an open page or widget**, which is meant for "shared connections and continuous listeners". **`background` is reserved and not supported yet**: using it fails validation.
+- A worker can use timers, Promises, console, performance, **fetch and WebSocket**, URL, text encoding, Web Crypto, WebAssembly and project ES modules.
+- A worker **cannot** do UI, `window` or `document`, routing, or **media capture**. It keeps values on `this` while running; use storage for anything that must last.
+
+### Writing logic: JavaScript and TypeScript
+
+From JavaScript (`guide/runtime/js`):
+- Modern JavaScript works: Promise, async/await, ES modules (`import` and `export` between project files), Map and Set, `?.` and `??`, BigInt.
+- **TypeScript is supported:** `.ts` modules can be imported directly, and `<script setup lang="ts">` works. The runtime strips the types but doesn't type-check, so run `tsc` ourselves. **TSX isn't supported.**
+- **Not every browser API exists**, so check each API's doc page before relying on it. (Agent Runtime)
+- WebAssembly is supported. An `offload` helper from `ink:compiler` speeds up number-crunching loops.
+
+### Runtime limits that matter to us
+
+- **2-second limit on synchronous JavaScript:** since AIUI 0.20, code that runs without yielding for more than 2,000 ms gets **killed**, and the instance is torn down with no cleanup. Big jobs must be split into batches with `setTimeout(…, 0)` between them. Awaiting a network reply doesn't count toward the limit. (JavaScript)
+- **No true background running:** workers live only while a page or widget is open (`foreground`). When Subtext's cue page closes, any open connection goes with it. (Agent Worker)
+- **One open-triggered worker per agent.** (Agent Worker)
+- **Media capture only from a page**, not a worker. If we record the microphone on the glasses, the page does it. (Agent Worker)
+- **Memory:** no number is given on these pages. To check on the real glasses later.
+- **The simulator isn't the device:** Rokid says to check voice, temple controls, camera, readability, performance and bad-network behaviour on real glasses. (Runtime Environment)
+
+### Where the code runs
+
+The docs say the runtime runs the agent "in a device or development environment", meaning AIUI Studio's web simulator or Rokid Glasses. Logic runs in QuickJS and the view in the Ink renderer. (Agent Runtime; Runtime Environment; Agent Framework intro) None of these pages says whether that engine sits on the glasses or on the paired phone. At the workshop, Weiqi said most agents run together with the phone. We'll confirm on the device.
+
+### Display reference (more in card 08)
+
+Rokid Glasses 1 and 2 use a **monochrome green** display with a full-screen reference size of **480 × 352** logical units. Hierarchy comes from opacity, outlines and type. Black emits no light, so it shows as see-through. Rokid Color (full colour) uses the same 480 × 352. Lay out in logical units, never physical pixels. (Full-Color Adaptation) For comparison, Even G2's lens is 576 × 288.
+
+### What this means for Subtext
+
+- **One page, `pages/cue/index.ink`,** holds the current cue in `data`, updates it with `setData`, and is opened by voice. Its logic is in TypeScript, imported as `.ts` modules, and type-checked by us.
+- **Connection to our server:** a `foreground` Agent Worker could hold the WebSocket to our cue server for as long as the cue page is open. The page can also open it directly. Either way, the connection only lives while the page is open, which suits a pitch.
+- **Microphone:** declare `RECORD_AUDIO` and `INTERNET` in `app.json`. Capturing on the glasses must happen in the page, because workers can't capture media. The exact audio API is card 06's job ("Media Capture").
+- **Stay under the 2-second limit:** keep each synchronous step short. Our cue logic is small, and the heavy lifting (speech-to-text, matching) stays on our server.
+- **Test locally first:** use `aix check` / `aix preview` (cards 04 and 11) before touching AIUI Studio.
