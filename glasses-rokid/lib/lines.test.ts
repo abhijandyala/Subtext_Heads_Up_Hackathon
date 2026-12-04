@@ -55,7 +55,7 @@ test('CHECK cues are flagged for the highlight card', () => {
 
 test('TIME and HANDOFF sit on the status line; "Time up" is bold', () => {
   const time = v({ label: 'NEXT · SLIDE 6', cue: 'The ask · two introductions', status: '20 s left · move to ask', focus: 'cue' })
-  assert.deepEqual(get(time, 'status'), { role: 'status', text: '20 s left · move to ask', opacity: 40, check: false, bold: false, hidden: false })
+  assert.deepEqual(get(time, 'status'), { role: 'status', text: '20 s left · move to ask', full: '20 s left · move to ask', opacity: 40, check: false, bold: false, hidden: false })
   const up = get(v({ status: 'Time up · ask' }), 'status')!
   assert.equal(up.bold, true)
   assert.equal(up.opacity, 60)
@@ -129,4 +129,50 @@ test('a label with no cue is still drawn and never hidden', () => {
 
 test('blank strings count as empty', () => {
   assert.deepEqual(lensLines(v({ label: ' ', cue: '', status: '  ' })), [])
+})
+
+test('the worst-case fixture fits on the Rokid lens unchanged, long note included', () => {
+  // LENS_FIXTURES 'worst-case' (glasses-app/src/lens/fixtures.ts).
+  const view = v({
+    label: 'SPEAKER NOTES · SLIDE 12',
+    cue: 'Recurring revenue · $30/month',
+    mate: { sender: 'Adhvik', text: 'Mention the Riverside Clinic pilot before you get to pricing' },
+    status: '20 s left · move to ask',
+    focus: 'cue',
+  })
+  const lines = lensLines(view)
+  assert.equal(get(view, 'label')!.text, 'SPEAKER NOTES · SLIDE 12')
+  assert.equal(get(view, 'cue')!.text, 'Recurring revenue · $30/month')
+  assert.equal(get(view, 'status')!.text, '20 s left · move to ask')
+  const mate = lines.find(l => l.role === 'mate')!
+  assert.equal(mate.full, 'Adhvik · Mention the Riverside Clinic pilot before you get to pricing')
+  // 15 px sans-serif: the whole note is about 441 px of the 456 px line.
+  assert.equal(mate.text, mate.full)
+  assert.equal(mate.sender, 'Adhvik')
+  assert.equal(mate.body, 'Mention the Riverside Clinic pilot before you get to pricing')
+})
+
+test('the too-long fixture keeps its number, and a long sender name is shortened', () => {
+  const view = v({
+    label: 'SCRIPT · PARAGRAPH 6 · REVISED BY THE SPEAKER ON TUESDAY',
+    cue: 'Paying customers this month · 13, up from 4 in the previous quarter after the pilot',
+    mate: { sender: 'Alexandria-Catherine', text: 'Please remember to thank the organisers and the two judges from the morning panel' },
+    status: '20 s left · move to the ask and the two introductions',
+    focus: 'cue',
+  })
+  const cue = get(view, 'cue')!.text
+  assert.match(cue, /13/)
+  assert.ok(cue.length <= 31, cue)
+  assert.match(get(view, 'label')!.text, /PARA(GRAPH)? 6/)
+  const mate = get(view, 'mate')!
+  assert.ok(mate.text.startsWith('Alexandria'), mate.text)
+  assert.ok(mate.text.endsWith('…'), mate.text)
+  assert.equal(mate.text, `${mate.sender} · ${mate.body}`)
+  assert.match(get(view, 'status')!.text, /20 s left/)
+})
+
+test('SIM stays in front when the status is shortened', () => {
+  const status = get(v({ status: '20 s left · move to the ask and the two introductions and the thanks and the demo', sim: true }), 'status')!
+  assert.ok(status.text.startsWith('SIM · '), status.text)
+  assert.match(status.text, /20 s left/)
 })

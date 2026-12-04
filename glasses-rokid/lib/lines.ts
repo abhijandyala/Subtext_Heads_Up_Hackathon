@@ -4,8 +4,10 @@
 // The rules follow the G2 renderer (glasses-app/src/lens/renderer.ts and
 // layout.ts), mapped to Rokid's one-colour lens: G2 brightness 2/3/4 becomes
 // opacity 40/60/100 % of #40ff5e (docs/rokid/aiui-notes.md, Q3 Colours;
-// docs/rokid/step2-lens-spec.md, Part 2 Look). Text fitting comes later
-// (card 03); here a line holds the full text.
+// docs/rokid/step2-lens-spec.md, Part 2 Look). Every line is fitted to the
+// 456 px lens line by lib/fit.ts, which keeps numbers, negations and qualifiers.
+import { FONTS, fitLine } from './fit.ts'
+import type { FitKind, LensFont } from './fit.ts'
 import type { LensView } from './view.ts'
 
 export type LineRole = 'label' | 'cue' | 'mate' | 'status'
@@ -15,8 +17,10 @@ export type Opacity = 100 | 60 | 40
 
 export interface LensLine {
   role: LineRole
-  /** The whole line as read, e.g. "Adhvik · Mention the pilot". */
+  /** The line as drawn, fitted to the lens, e.g. "Adhvik · Mention the pilot". */
   text: string
+  /** The text before fitting. Equal to `text` when it already fit. */
+  full: string
   opacity: Opacity
   /** CHECK cue: drawn with Rokid's highlight card (2 px outline, 8 % fill). */
   check: boolean
@@ -24,7 +28,7 @@ export interface LensLine {
   bold: boolean
   /** Hidden by a tap. The page keeps the line out of view but recall can bring it back. */
   hidden: boolean
-  /** Teammate line only: the sender (drawn at 60 %) and the note itself. */
+  /** Teammate line only: the sender (drawn at 60 %) and the note itself, as fitted. */
   sender?: string
   body?: string
 }
@@ -74,30 +78,37 @@ export function lensLines(view: LensView, hidden: Hidden = NOTHING_HIDDEN): Lens
 
   if (present(view.label)) {
     // The label belongs to the cue: it hides with it. A label with no cue stays.
-    lines.push(line('label', view.label, 60, { hidden: hasCue && hidden.cue }))
+    lines.push(line('label', view.label, 'label', FONTS.label, 60, { hidden: hasCue && hidden.cue }))
   }
   if (hasCue) {
     const check = present(view.label) && /^CHECK\b/.test(view.label)
     // An honest "no figure" answer must not read as a number (spec, Part 2).
     const dim = mateFocused || NO_FIGURE.test(view.cue!)
-    lines.push(line('cue', view.cue!, dim ? 60 : 100, { check, hidden: hidden.cue }))
+    lines.push(line('cue', view.cue!, 'cue', FONTS.cue, dim ? 60 : 100, { check, hidden: hidden.cue }))
   }
   if (hasMate) {
     const { sender, text } = view.mate!
-    lines.push({
-      ...line('mate', `${sender}${SEP}${text}`, mateFocused ? 100 : 60, { hidden: hidden.mate }),
-      sender,
-      body: text,
-    })
+    const mate = line('mate', `${sender}${SEP}${text}`, 'note', FONTS.mate, mateFocused ? 100 : 60, { hidden: hidden.mate, keepPrefix: `${sender}${SEP}` })
+    // The sender may have been shortened ("Alexandria-Cath. · …"): split the fitted text.
+    const at = mate.text.indexOf(SEP)
+    lines.push({ ...mate, sender: at < 0 ? sender : mate.text.slice(0, at), body: at < 0 ? mate.text : mate.text.slice(at + SEP.length) })
   }
   const status = statusText(view)
   if (status !== null) {
     const bold = ATTENTION.test(view.status ?? '')
-    lines.push(line('status', status, bold ? 60 : 40, { bold }))
+    lines.push(line('status', status, 'status', bold ? FONTS.statusBold : FONTS.status, bold ? 60 : 40, { bold, keepPrefix: view.sim && status !== 'SIM' ? `SIM${SEP}` : undefined }))
   }
   return lines
 }
 
-function line(role: LineRole, text: string, opacity: Opacity, opts: { check?: boolean; bold?: boolean; hidden?: boolean } = {}): LensLine {
-  return { role, text, opacity, check: opts.check ?? false, bold: opts.bold ?? false, hidden: opts.hidden ?? false }
+function line(
+  role: LineRole,
+  full: string,
+  kind: FitKind,
+  font: LensFont,
+  opacity: Opacity,
+  opts: { check?: boolean; bold?: boolean; hidden?: boolean; keepPrefix?: string } = {},
+): LensLine {
+  const text = fitLine(full, kind, font, { keepPrefix: opts.keepPrefix }).text
+  return { role, text, full, opacity, check: opts.check ?? false, bold: opts.bold ?? false, hidden: opts.hidden ?? false }
 }

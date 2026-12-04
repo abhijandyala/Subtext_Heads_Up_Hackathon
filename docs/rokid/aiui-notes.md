@@ -637,10 +637,19 @@ Our speech service already takes exactly this audio. The Even G2 audio frame (`g
 | `label` | sans-serif | 13 px | 600 | the "NEXT · SLIDE 3" label |
 | `caption` | sans-serif | 11 px | 400 | status ("Listening", "20 s left…"). 11 px may be too small; check on the device |
 
-**Rough line lengths in 456 px (my estimate, not from the docs; to measure on the device):**
-- 24 px monospace bold: about 30 characters.
-- 18 px monospace: about 40.
-- 15 px sans-serif: about 55–60.
+**Measured line lengths in 456 px** (aix preview, Ink runtime 0.21.1, December 4, 2026). I drew test strings on a scratch page and read the widths with the preview's own canvas `measureText`; the rendered ellipsis matched the numbers exactly (30 digits + "…" at 24 px). The preview's `sans-serif` has Helvetica/Arial widths and no kerning. **The glasses' own fonts may differ: re-measure on the device.**
+
+| Line | Font | Characters per 456 px line |
+|---|---|---|
+| cue | 24 px monospace bold | **31** (every glyph 14.45 px; 30 + "…" when cut) |
+| cue, smaller | 18 px monospace bold | 42 |
+| label | 13 px sans-serif 600 | 63 digits; 61 characters of `SPEAKER NOTES · SLIDE 12 · REVISED…` capitals |
+| status | 13 px sans-serif 400 | 63 digits; 81 characters of an ordinary sentence |
+| teammate | 15 px sans-serif 400 | 54 digits; 71 characters of an ordinary sentence |
+
+So the cue line is the tight one. Lowercase sentences fit more than digits or capitals.
+
+**How Subtext uses this:** `glasses-rokid/lib/fit.ts` shortens each line in code before it's drawn. It's a port of G2's `fit.ts`, with these Rokid widths, a 4 px safety margin, "…" as the ellipsis, and a connective after a number no longer protected. It never drops numbers, negations or qualifiers. CSS `text-overflow: ellipsis` stays as the safety net. With these widths the G2 `worst-case` fixture fits unchanged (the teammate note is about 441 px), and `too-long` becomes `Paying cust. · 13, up from 4` (Step 2, card 03).
 
 Our G2 cues are written as two short phrases joined by " · " (for example "First customer · 48 hours", 25 characters), so the 24 px cue line usually fits.
 

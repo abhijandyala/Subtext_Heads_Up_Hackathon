@@ -26,7 +26,8 @@ There's no microphone or server yet; those come in Step 4.
 | `app.js` | App lifecycle (nothing yet) |
 | `pages/cue/index.ink` | The cue page: markup, styles and key handling |
 | `lib/view.ts` | `LensView`, `TeammateLine`, `EMPTY_VIEW` and `STATUS`, copied from the G2 app (`glasses-app/src/lens/view.ts`, `session/derive.ts`) |
-| `lib/lines.ts` | Turns a `LensView` (plus which lines are hidden) into the lines the page draws: role, text, opacity, CHECK and bold flags. Not used by the page yet |
+| `lib/lines.ts` | Turns a `LensView` (plus which lines are hidden) into the lines the page draws: role, fitted text, opacity, CHECK and bold flags. Not used by the page yet |
+| `lib/fit.ts` | Shortens a line to the 456 px lens without changing what it says (never drops numbers, "not" or "up to"). Ported from G2's `lens/fit.ts`, with Rokid font widths measured in aix preview |
 | `lib/taps.ts` | Tap / double-tap / button logic, kept pure so it can be tested |
 | `lib/*.test.ts` | Tests (Node's built-in runner) |
 | `.aixignore` | Keeps tests, README and build output out of the package |
