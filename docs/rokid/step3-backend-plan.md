@@ -140,3 +140,13 @@ Undo: a deploy can be rolled back in Railway's deployments list; a service, volu
    - Plus spending alerts set by Abhi in the Railway, Deepgram and OpenAI dashboards (card 11).
 
    (b) Token only, no limits: less code, but one stuck client could still run Deepgram for hours.
+
+## Decisions taken (Dec 4, 2026)
+
+Abhi chose all five recommended options ("Yes, all recommended"):
+
+1. **Token:** one shared `SUBTEXT_TOKEN`, as a Bearer header or `?token=`, required on every WebSocket and on `/v0/*`. `/health` stays open without talk ids. Unset keeps today's local behaviour. (Card 02.)
+2. **Clients send it:** optional `VITE_GATEWAY_TOKEN` / `gateway_token` in glasses-app and `NOTES_PREP_TOKEN` in notes-service; unset, both behave as today, and the G2 app's behaviour doesn't change. (Card 03.)
+3. **State:** a Railway volume at `/data` with `STATE_DIR=/data`, created only after card 06 checks the price and Abhi OKs it.
+4. **notes-service:** a second Railway service in subtext with its own `/data` volume; Abhi adds `TELEGRAM_BOT_TOKEN`, and the laptop copy stays off while it runs. (Card 09.)
+5. **Limits:** 30-minute sessions, 2-minute idle close, 5 sessions and 20 sockets at once, 1 MB per WebSocket message, 10 voice corrections a minute, each overridable by an environment variable; plus spending alerts Abhi sets in the Railway, Deepgram and OpenAI dashboards. (Card 02 for the server side, card 11 for the alerts.)
