@@ -950,6 +950,15 @@ From the function that handles the simulator's Temple Controls buttons (in the b
 
 **Fixed:** nothing in the page. Studio rendered the same as the preview, so there was nothing to re-import. Our own docs were wrong, though: they said Studio gives the page 640 px. I corrected the `LENS_HEIGHT` comment in `pages/cue/index.ink`, the README and the Layout height note.
 
+### More Ink facts from the Step 2 fixes (card 13, December 4, 2026)
+
+Checked in aix preview and again in Studio's simulator, re-imported from GitHub at commit 8b8434c.
+- **`ink:elif` works** in an `ink:for` block, as the Conditional Rendering page says ("Keep `ink:if` / `ink:elif` / `ink:else` branches adjacent"). The status row with the "1 hidden" marker uses it. (`1-framework/wxml/conditional-rendering`)
+- **`setTimeout` / `clearTimeout` work in page logic.** The half-second flash of the status line is a timer, a second `setData`, and a cleanup in `onUnload`. In Studio, the status line read 255 (100 %) for one sample, then went back to 102 (40 %). (`0-guide/runtime/js`)
+- **Child `<text>` inherits the row's colour.** A flex-row `<view>` with an opacity class (`op-40`, `op-100`) colours the `<text>`s inside it unless they set their own colour. The teammate and marker rows rely on this.
+- **Before Start, an unconsumed `Backspace` closes the agent in Studio**, as on Ended: "Returned to system simulation".
+- **Studio's language** can be switched straight to Chinese with `https://aiui-global.rokid.com/?lang=zh-CN`, which is handy for the GitHub-import bug. Switching back from the account menu keeps the imported agent.
+
 ### Still to check on real glasses
 
 1. Do the glasses send the same keys (`GlobalHook` first, `Backspace` for a double tap)?

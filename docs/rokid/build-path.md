@@ -1,6 +1,6 @@
 # Subtext on Rokid Glasses: which build path
 
-Decision document for the Rokid Glasses Hackathon (final submission **December 17, 2026, 11:59 PM ET**). Written December 4, 2026, from [aiui-notes.md](aiui-notes.md); every Rokid fact below is cited there with its doc page. **Status: approved by Abhi on December 4, 2026: path A, with B kept as the fallback. Step 1 finished December 4: the hello-lens skeleton runs in AIUI Studio's simulator.**
+Decision document for the Rokid Glasses Hackathon (final submission **December 17, 2026, 11:59 PM ET**). Written December 4, 2026, from [aiui-notes.md](aiui-notes.md); every Rokid fact below is cited there with its doc page. **Status: approved by Abhi on December 4, 2026: path A, with B kept as the fallback. Step 1 finished December 4: the hello-lens skeleton runs in AIUI Studio's simulator. Step 2 finished December 4: every cue type is drawn on the Rokid lens and driven by the temple controls, in aix preview and in Studio's simulator.**
 
 ## What has to happen, in any path
 
@@ -105,11 +105,11 @@ To answer on the real glasses (marked ★ = blocks path A):
 2. ★ Does `getRecorderManager().start({ format: 'pcm' })` give **8,000-byte** chunks every 250 ms (s16, 16 kHz, mono)? (Q1)
 3. ★ Can a judge's question from about 3 m away be transcribed? Compare the wx recorder (default mode) with `getUserMedia({ audio: { microphoneMode: 'far-field' } })` → `MediaRecorder` WAV. (Q1)
 4. End-to-end delay: pause → cue visible, over the phone route versus glasses Wi-Fi. Target under 1.5 s. (Q2, Q3)
-5. What `event.code` do a tap, a fast double tap, a forward and a back swipe, and the function key produce? Does `preventDefault()` stop the defaults in `_blank`? (Q4) **Simulator answer (December 4):** `GlobalHook` first, then tap = `Enter`, double tap = `Backspace`, forward = `ArrowDown`, back = `ArrowUp`; `preventDefault()` on `Backspace` keeps the app open. Still to confirm on the glasses, plus the function key. (aiui-notes: Studio simulator)
-6. Does `onVoiceWakeup` + `preventDefault()` keep Rokid's assistant off the cue page? (Q4)
-7. Readability of 24 px monospace and 13 px labels at 30° FOV and 1500 nits; characters per line. (Q3)
+5. What `event.code` do a tap, a fast double tap, a forward and a back swipe, and the function key produce? Does `preventDefault()` stop the defaults in `_blank`? (Q4) **Simulator answer (December 4):** `GlobalHook` first, then tap = `Enter`, double tap = `Backspace`, forward = `ArrowDown`, back = `ArrowUp`; `preventDefault()` on `Backspace` keeps the app open. Still to confirm on the glasses, plus the function key. (aiui-notes: Studio simulator) **Step 2:** the full cue page is built on this mapping and behaves identically in aix preview and Studio; `preventDefault()` on `Enter`, the arrows and `Backspace` works in both.
+6. Does `onVoiceWakeup` + `preventDefault()` keep Rokid's assistant off the cue page? (Q4) **Step 2:** built (`WAKE_GUARD`), as the Events docs page describes, for voice and touch wake. Untested: neither aix preview nor our Studio run triggered a wake.
+7. Readability of 24 px monospace and 13 px labels at 30° FOV and 1500 nits; characters per line. (Q3) **Step 2:** characters per line measured in aix preview and Studio (identical fonts): 31 for the 24 px cue, about 63 digits / 81 sentence characters for 13 px, 71 for 15 px (aiui-notes Q3). Readability and the device's own fonts still need the glasses.
 8. Battery drain over a 5-minute pitch with mic + socket + screen on.
-9. Install route: does Studio import → Package and Save → Hi Rokid "Update glasses resource" deliver our agent? Does `aix install` over ADB work, and with which cable? (Debug and ship) **Half answered:** the Studio GitHub import works once the account is linked to Hi Rokid; the sync to the glasses is untested.
+9. Install route: does Studio import → Package and Save → Hi Rokid "Update glasses resource" deliver our agent? Does `aix install` over ADB work, and with which cable? (Debug and ship) **Half answered:** the Studio GitHub import works once the account is linked to Hi Rokid (and in 中文 mode, for a branch-plus-folder link); `aix pack` makes a 13.90 KB, 13-file package. The sync to the glasses is untested.
 
 To ask Rokid (already in the email to Weiqi on December 4, no reply as of the end of December 4): mic format and rate, streaming to our own server versus Agora, lens update latency, touch events, a 5-pin dev cable, and the "新建智能体失败" error. **That last one is solved:** the account wasn't linked to Hi Rokid (aiui-notes: Debug and ship).
 
@@ -139,6 +139,43 @@ Step 2 already has its skeleton, page, input and Studio import from Step 1. What
 
 **Done when:** all seven cue types show correctly in Studio's simulator, tap, double tap and swipes behave as above, and every check passes.
 
+## Step 2 result (December 4, 2026)
+
+**What works, in aix preview and in AIUI Studio's simulator alike:**
+- **The cue page** (`glasses-rokid/pages/cue/index.ink`) draws label, cue, teammate and status lines in Rokid green at 100 / 60 / 40 %, anchored to the bottom of the page (`100vh`), with the top clear.
+- **26 demo frames** (`lib/demo.ts`) cover every cue type and status: NEXT, ANSWER (with and without a figure), CHECK (2 px highlight card), BACK TO, TIME, Time up, teammate notes (with G2's focus swap), note-only, Listening, the four before-Start and during-pitch states, worst-case, too-long, negation, SKIPPED, YOUR ANSWER, HANDOFF, SIM, and Ended.
+- **Swipes** step through the frames, stopping at both ends. **Tap** hides the line in focus (cue, then note), with a dim "1 hidden" marker. **Double tap** brings lines back one at a time, undoing a tap from the previous 350 ms first. With nothing to bring back, it flashes the status line and never closes Subtext mid-pitch. **Double tap before Start or on Ended** closes Subtext.
+- **Text fitting** (`lib/fit.ts`, a port of G2's) keeps numbers, "not" and "up to". Labels are always "KIND · REF".
+- **Voice and touch wake** are blocked on the cue page (`WAKE_GUARD`); this is untested.
+- **Checks:** **69 tests** pass, `aix check` reports 0 diagnostics, and `aix pack` makes **subtext.aix, 13.90 KB, 13 files** (no tests, README, `.gitignore` or `.DS_Store`).
+- **Screenshots:** `docs/rokid/shots/step2/preview/` (26), `studio/` (26), `height-352/` and `height-640/`.
+
+**Decisions Abhi made** (all the recommended options; [step2-lens-spec.md](step2-lens-spec.md)):
+1. Long lines are shortened in code, like G2, with CSS "…" as the safety net.
+2. A double tap never closes Subtext mid-pitch.
+3. One tap hides one line (cue first).
+4. CHECK uses Rokid's highlight card.
+5. The status line is 13 px.
+6. The demo includes the rarer cue types.
+
+After the review:
+- Labels are always "KIND · REF".
+- A "N hidden" marker shows while lines are hidden.
+- A double tap with nothing to bring back flashes the status line.
+- A double tap before Start closes Subtext (as on G2).
+- The faint label and status stay as they are until the glasses.
+
+**Learned on the way** (aiui-notes):
+- The account has to be linked to Hi Rokid before Studio works.
+- Studio's English mode breaks GitHub branch-plus-folder imports.
+- Studio draws the page at 480 × 352 inside a 640 px frame.
+- Ink draws nested `<text>` elements on top of each other.
+- Ink shrinks a too-tall block to fit the screen.
+- The preview repaints about once a second.
+- Chrome blocks aiui-global from posting to localhost.
+
+**Still unknown until the glasses arrive:** the real key codes and the function key; whether `preventDefault()` on `Backspace` and the wake guard hold on the device; the device's fonts and characters per line; readability of the 13 px / 40 % lines at 30° and 1500 nits; where a page sits on the real lens and its height; and the install route to the glasses.
+
 ## Step 3: the backend on Railway "subtext"
 
 **Goal:** speech-service reachable over `https://` and `wss://` from the internet, so the glasses (through the phone) can stream to it in Step 4. Railway project **"subtext"** (id `5eeff2c5-139a-45ce-a301-df9eababe595`, environment `production`). **Nothing is deployed without Abhi's explicit OK, and nothing ever goes to the "speaknow" project.**
@@ -153,7 +190,7 @@ What speech-service is today (from the code): a Node HTTP server plus a WebSocke
 6. **Variables.** Check (names only, never values) that the "subtext" variables are present: `DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, plus `TELEGRAM_BOT_TOKEN` for notes-service. Abhi adds `SUBTEXT_TOKEN` in Railway, the same way as the other keys. I never type keys into Railway.
 7. **Ask Abhi for the OK, then deploy** (`railway up` from `speech-service/`, or a GitHub deploy of branch `abhijandyala`) and generate a public domain (`railway domain`).
 8. **Smoke test from the laptop:** `GET https://<domain>/health` shows `stt: deepgram` and the AI provider. Then point the G2 phone app's Rehearse mode at it (`VITE_GATEWAY_URL=wss://<domain>/session`) and speak one pause to get a real cue back. Note the latency.
-9. **Record it:** the domain (not the token) goes in `build-path.md` and memory. The token for the glasses goes in a git-ignored `glasses-rokid/config.local.ts`.
+9. **Record it:** the domain (not the token) goes in `build-path.md` and memory. The token for the glasses goes in a git-ignored `glasses-rokid/config.local.ts`. **Changed after Step 2:** a git-ignored file is **not** in a Studio GitHub import (Studio downloads the branch from GitHub). So to try the socket in Studio's simulator, import from the local folder instead, or `aix install` over ADB. Never commit the token to make the GitHub import work.
 10. **Costs:** after the smoke test, check usage in Deepgram and OpenAI so a stuck session can't run up a bill unnoticed.
 
 **Done when:** `/health` answers over HTTPS, a `wss://…/session` without the token is refused, and with the token a spoken pause gets a cue back.
