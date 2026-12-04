@@ -12,16 +12,16 @@ Listening                       status    13 px, 40 %
 ```
 
 - **What it shows:** 26 demo frames (`lib/demo.ts`) covering every cue type and status: NEXT, ANSWER, CHECK (outlined highlight card, since there's no red), BACK TO, TIME, teammate notes, Listening, Ready, Connecting, Service offline, Mic disconnected, Reconnecting, Cues offline, Cues limited, the worst-case and too-long strings, SKIPPED, YOUR ANSWER, HANDOFF, Time up, SIM, and Ended.
-- **Fitting:** long lines are shortened to the 456 px line without changing what they say (`lib/fit.ts`), and CSS "…" is the safety net.
+- **Fitting:** labels are always "KIND · REF" (`SCRIPT · PARA 6`), and long lines are shortened to the 456 px line without changing what they say (`lib/fit.ts`). CSS "…" is the safety net.
 - **Not yet:** there's no microphone or server; those come in Steps 3 and 4. Screenshots of every frame are in [docs/rokid/shots/step2/preview/](../docs/rokid/shots/step2/preview/).
 
 ## Temple controls
 
 As on the G2 app (`lib/taps.ts`, `lib/nav.ts`; [step2-lens-spec.md](../docs/rokid/step2-lens-spec.md)):
 
-- **Tap** (`Enter`): hides the line in focus, the cue first, then the teammate note, one line per tap. When the focus is on the note (the note is drawn brighter), the note goes first. Before Start and after End, a tap does nothing.
-- **Double tap** (Rokid sends `Backspace`): brings back the most recently hidden line; another double tap brings back the one before. If a tap came less than 350 ms earlier, it was probably half of the double tap, so it's undone first. With nothing hidden it does nothing. **It never closes Subtext during a pitch or before Start.**
-- **Double tap on the Ended frame** (`Ended · review on phone`): left to Rokid's back, which closes Subtext. That's the only way a double tap exits.
+- **Tap** (`Enter`): hides the line in focus, the cue first, then the teammate note, one line per tap. When the focus is on the note (the note is drawn brighter), the note goes first. While anything is hidden, a dim "1 hidden" / "2 hidden" follows the status. Before Start and after End, a tap does nothing.
+- **Double tap** (Rokid sends `Backspace`): brings back the most recently hidden line; another double tap brings back the one before. If a tap came less than 350 ms earlier, it was probably half of the double tap, so it's undone first. With nothing hidden, the status line flashes bright for half a second so the student knows the tap registered. **It never closes Subtext during a pitch.**
+- **Double tap before Start or after End** (Ready, Connecting, Service offline, and `Ended · review on phone`): left to Rokid's back, which closes Subtext, as the G2 app's exit dialog does then.
 - **Swipe forward / back** (`ArrowDown` / `ArrowUp`), demo mode only: next / previous demo frame, stopping at the first and last. A new frame shows every line again.
 - `GlobalHook` (sent before every gesture) is swallowed, and the same key twice within 100 ms is ignored as a repeat.
 - **"Hi Rokid", "乐奇" or a touch wake** don't open Rokid's assistant while the cue page is open: `onVoiceWakeup` calls `preventDefault()` (Events docs page). Still to verify on the glasses.
@@ -53,7 +53,7 @@ At the top of `pages/cue/index.ink`:
 | `lib/demo.ts` | The 26 demo frames, copied from the G2 fixtures (or written in their style, marked "new"), ending on `Ended · review on phone` |
 | `lib/nav.ts` | Demo navigation: swipes step through the frames, clamped at both ends |
 | `lib/taps.ts` | Tap, double tap, undo and recall, as on G2. Pure, so it can be tested |
-| `lib/*.test.ts` | Tests (Node's built-in runner): 64 tests in 5 files |
+| `lib/*.test.ts` | Tests (Node's built-in runner): 69 tests in 5 files |
 | `.aixignore` | Keeps tests, README, `.gitignore`, `.DS_Store` and build output out of the package |
 
 ## Commands
@@ -61,7 +61,7 @@ At the top of `pages/cue/index.ink`:
 Needs Node 23.6+ (the tests run TypeScript directly; tested on Node 25). The AIX CLI runs through `npx`, so nothing is installed globally.
 
 ```bash
-npm test          # 64 tests: fitting, lines, demo frames, taps, swipes
+npm test          # 69 tests: fitting, lines, demo frames, taps, swipes
 npm run check     # aix check: structure, JS/TS syntax, permissions (expect 0 diagnostics)
 npm run preview   # aix preview --dev --launch: local browser preview with simulated temple keys
 npm run pack      # aix pack -> subtext.aix (git-ignored; about 13 KB, 13 files)

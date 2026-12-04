@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EMPTY_VIEW, STATUS } from './view.ts'
 import type { LensView } from './view.ts'
-import { focusOf, lensLines, pageRows, statusText } from './lines.ts'
+import { NOTHING_HIDDEN, compactLabel, focusOf, lensLines, pageRows, statusText } from './lines.ts'
 
 // Example strings from docs/rokid/step2-lens-spec.md, Part 1.
 const v = (over: Partial<LensView>): LensView => ({ ...EMPTY_VIEW, ...over })
@@ -141,7 +141,7 @@ test('the worst-case fixture fits on the Rokid lens unchanged, long note include
     focus: 'cue',
   })
   const lines = lensLines(view)
-  assert.equal(get(view, 'label')!.text, 'SPEAKER NOTES · SLIDE 12')
+  assert.equal(get(view, 'label')!.text, 'NOTES · SLIDE 12')
   assert.equal(get(view, 'cue')!.text, 'Recurring revenue · $30/month')
   assert.equal(get(view, 'status')!.text, '20 s left · move to ask')
   const mate = lines.find(l => l.role === 'mate')!
@@ -199,4 +199,42 @@ test('a CHECK cue is fitted to the narrower highlight card', () => {
   assert.ok(check.length <= plain.length, `${check} vs ${plain}`)
   assert.ok(check.length <= 29, check) // (456 − 20 − 4) / 14.45 px
   assert.match(check, /48 (hours|hrs)/)
+})
+
+test('labels are always "KIND · REF" (review decision 1)', () => {
+  assert.equal(compactLabel('SCRIPT · PARAGRAPH 6 · REVISED BY THE SPEAKER ON TUESDAY'), 'SCRIPT · PARA 6')
+  assert.equal(compactLabel('SPEAKER NOTES · SLIDE 12'), 'NOTES · SLIDE 12')
+  assert.equal(compactLabel('NEXT · SLIDE 6'), 'NEXT · SLIDE 6')
+  assert.equal(compactLabel('YOUR ANSWER · SLIDE 5'), 'YOUR ANSWER · SLIDE 5')
+  assert.equal(compactLabel('ANSWER'), 'ANSWER')
+  const label = get(v({ label: 'SCRIPT · PARAGRAPH 6 · REVISED BY THE SPEAKER ON TUESDAY', cue: 'x' }), 'label')!
+  assert.equal(label.text, 'SCRIPT · PARA 6')
+})
+
+test('a hidden-lines marker follows the status while anything is hidden (review decision 2)', () => {
+  const view = v({ label: 'DECK · SLIDE 4', cue: 'First customer · 48 hours', mate: { sender: 'Adhvik', text: 'Mention the pilot' }, status: STATUS.listening, focus: 'cue' })
+  assert.equal(lensLines(view).find(l => l.role === 'status')!.marker, undefined)
+  assert.equal(lensLines(view, { cue: true, mate: false }).find(l => l.role === 'status')!.marker, ' · 1 hidden')
+  assert.equal(lensLines(view, { cue: true, mate: true }).find(l => l.role === 'status')!.marker, ' · 2 hidden')
+  const rows = pageRows(lensLines(view, { cue: true, mate: false }))
+  assert.equal(rows.find(r => r.key === 'status')!.marker, ' · 1 hidden')
+})
+
+test('with no status line, the marker gets a line of its own', () => {
+  const view = v({ label: 'DECK · SLIDE 4', cue: 'Recurring revenue · $30/month', mate: { sender: 'Adhvik', text: 'Mention the pilot' }, focus: 'mate' })
+  assert.equal(lensLines(view).find(l => l.role === 'status'), undefined)
+  const status = lensLines(view, { cue: false, mate: true }).find(l => l.role === 'status')!
+  assert.deepEqual([status.text, status.marker], ['', '1 hidden'])
+})
+
+test('the marker is never cut: a long status is shortened instead', () => {
+  const status = lensLines(v({ cue: 'x', status: '20 s left · move to the ask and the two introductions and the thanks' }), { cue: true, mate: false }).find(l => l.role === 'status')!
+  assert.equal(status.marker, ' · 1 hidden')
+  assert.match(status.text, /20 s left/)
+})
+
+test('flash draws the status line at full brightness for a moment (review decision 3)', () => {
+  const view = v({ cue: 'x', status: STATUS.listening })
+  assert.equal(lensLines(view).find(l => l.role === 'status')!.opacity, 40)
+  assert.equal(lensLines(view, NOTHING_HIDDEN, { flash: true }).find(l => l.role === 'status')!.opacity, 100)
 })

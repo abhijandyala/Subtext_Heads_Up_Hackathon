@@ -6,7 +6,7 @@
 // opacity 40/60/100 % of #40ff5e (docs/rokid/aiui-notes.md, Q3 Colours;
 // docs/rokid/step2-lens-spec.md, Part 2 Look). Every line is fitted to the
 // 456 px lens line by lib/fit.ts, which keeps numbers, negations and qualifiers.
-import { FONTS, LINE_WIDTH, fitLine } from './fit.ts'
+import { FONTS, LINE_WIDTH, fitLine, measure } from './fit.ts'
 import type { FitKind, LensFont } from './fit.ts'
 import type { LensView } from './view.ts'
 
@@ -28,6 +28,8 @@ export interface LensLine {
   bold: boolean
   /** Hidden by a tap. The page keeps the line out of view but recall can bring it back. */
   hidden: boolean
+  /** Status line only: "1 hidden" / "2 hidden" while a tap has hidden lines (review decision 2). */
+  marker?: string
   /** Teammate line only: the sender (drawn at 60 %) and the note itself, as fitted. */
   sender?: string
   body?: string
@@ -50,6 +52,31 @@ const ATTENTION = /^(Time up\b|Mic disconnected$)/
 
 const present = (s: string | null): s is string => s !== null && s.trim() !== ''
 
+/** Words that make a label long without helping a glance (from G2 fit.ts's abbreviations). */
+const LABEL_WORDS: Array<[RegExp, string]> = [
+  [/\bSPEAKER NOTES\b/g, 'NOTES'],
+  [/\bPARAGRAPH\b/g, 'PARA'],
+]
+
+/** A label is always "KIND · REF" (review decision 1): the first two segments,
+ *  with long words shortened. "SCRIPT · PARAGRAPH 6 · REVISED BY …" → "SCRIPT · PARA 6". */
+export function compactLabel(label: string): string {
+  let out = label
+    .split(SEP)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(SEP)
+  for (const [re, rep] of LABEL_WORDS) out = out.replace(re, rep)
+  return out
+}
+
+export interface LineOptions {
+  /** Draw the status line at full brightness for a moment: a double tap with
+   *  nothing to bring back still shows it was felt (review decision 3). */
+  flash?: boolean
+}
+
 /** The line a single tap would hide next: the view's focus if it is showing,
  *  otherwise the other content line, otherwise nothing (G2: the AI cue first,
  *  then the teammate line). */
@@ -69,7 +96,7 @@ export function statusText(view: LensView): string | null {
   return status ? `SIM${SEP}${status}` : 'SIM'
 }
 
-export function lensLines(view: LensView, hidden: Hidden = NOTHING_HIDDEN): LensLine[] {
+export function lensLines(view: LensView, hidden: Hidden = NOTHING_HIDDEN, opts: LineOptions = {}): LensLine[] {
   const lines: LensLine[] = []
   const hasCue = present(view.cue)
   const hasMate = view.mate !== null && (present(view.mate.sender) || present(view.mate.text))
@@ -81,7 +108,7 @@ export function lensLines(view: LensView, hidden: Hidden = NOTHING_HIDDEN): Lens
 
   if (present(view.label)) {
     // The label belongs to the cue: it hides with it. A label with no cue stays.
-    lines.push(line('label', view.label, 'label', FONTS.label, 60, { hidden: hasCue && hidden.cue }))
+    lines.push(line('label', compactLabel(view.label), 'label', FONTS.label, 60, { hidden: hasCue && hidden.cue }))
   }
   if (hasCue) {
     const check = present(view.label) && /^CHECK\b/.test(view.label)
@@ -97,9 +124,16 @@ export function lensLines(view: LensView, hidden: Hidden = NOTHING_HIDDEN): Lens
     lines.push({ ...mate, sender: at < 0 ? sender : mate.text.slice(0, at), body: at < 0 ? mate.text : mate.text.slice(at + SEP.length) })
   }
   const status = statusText(view)
-  if (status !== null) {
+  const hiddenCount = (hasCue && hidden.cue ? 1 : 0) + (hasMate && hidden.mate ? 1 : 0)
+  const marker = hiddenCount > 0 ? `${hiddenCount} hidden` : ''
+  if (status !== null || marker) {
     const bold = ATTENTION.test(view.status ?? '')
-    lines.push(line('status', status, 'status', bold ? FONTS.statusBold : FONTS.status, bold ? 60 : 40, { bold, keepPrefix: view.sim && status !== 'SIM' ? `SIM${SEP}` : undefined }))
+    const font = bold ? FONTS.statusBold : FONTS.status
+    // The marker sits after the status and is never cut: the status gets the rest of the line.
+    const width = marker ? LINE_WIDTH - measure(`${SEP}${marker}`, FONTS.status) : undefined
+    const base = status !== null ? line('status', status, 'status', font, bold ? 60 : 40, { bold, width, keepPrefix: view.sim && status !== 'SIM' ? `SIM${SEP}` : undefined }) : line('status', '', 'status', font, 40)
+    const withMarker = marker ? { marker: status !== null ? `${SEP}${marker}` : marker } : {}
+    lines.push({ ...base, opacity: opts.flash ? 100 : base.opacity, ...withMarker })
   }
   return lines
 }
@@ -125,6 +159,8 @@ export interface PageRow {
   text: string
   /** Teammate row only: drawn as sender (60 %) + " · " + body. */
   mate: boolean
+  /** Status row only: the hidden marker, drawn dim after the status text. */
+  marker: string
   sender: string
   body: string
 }
@@ -138,6 +174,7 @@ export function pageRows(lines: LensLine[]): PageRow[] {
       cls: [l.role, `op-${l.opacity}`, l.check ? 'check' : '', l.bold ? 'bold' : ''].filter(Boolean).join(' '),
       text: l.text,
       mate: l.role === 'mate',
+      marker: l.marker ?? '',
       sender: l.sender ?? '',
       body: l.body ?? '',
     }))

@@ -49,9 +49,10 @@ test('a double tap brings back the most recently hidden line, then the one befor
   assert.deepEqual(state.hidden, { cue: false, mate: false })
 })
 
-test('a double tap with nothing hidden does nothing and never closes Subtext mid-pitch', () => {
-  const { last } = press(live(prd), ['Backspace'])
-  assert.deepEqual([last.action, last.consumed], ['none', true])
+test('a double tap with nothing hidden never closes Subtext mid-pitch, and says so for the flash', () => {
+  const { last, state } = press(live(prd), ['Backspace'])
+  assert.deepEqual([last.action, last.consumed], ['nothing-to-recall', true])
+  assert.deepEqual(state.hidden, { cue: false, mate: false })
 })
 
 test('a tap right before a double tap is undone first, then recall runs (G2 rollbackTap)', () => {
@@ -73,10 +74,10 @@ test('a double tap on the Ended frame is left to Rokid, so Subtext closes', () =
   assert.deepEqual([last.action, last.consumed], ['none', false])
 })
 
-test('before Start, taps do nothing and a double tap does not close Subtext', () => {
+test('before Start, a tap does nothing and a double tap is left to Rokid, so Subtext closes (as on G2)', () => {
   const ctx: TapContext = { view: { ...EMPTY_VIEW, status: STATUS.ready }, phase: 'idle' }
   const { results } = press(ctx, ['Enter', 'Backspace'])
-  assert.deepEqual(results.map(r => [r.action, r.consumed]), [['none', true], ['none', true]])
+  assert.deepEqual(results.map(r => [r.action, r.consumed]), [['none', true], ['none', false]])
 })
 
 test('GlobalHook is swallowed and changes nothing; a real tap is GlobalHook then Enter', () => {

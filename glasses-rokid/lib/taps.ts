@@ -14,10 +14,11 @@
 //     hidden line (G2 recall()). If a tap landed within 350 ms before it, that
 //     tap was probably half of the double tap: undo it first (G2 adapter's
 //     rollbackTap + undoLastDismiss), then recall. With nothing to recall it
-//     does nothing. It never closes Subtext mid-pitch, and not before Start
-//     either (decision 2).
-//   - Double tap after End: left to Rokid's back, which closes Subtext. That
-//     is the only way a double tap exits (decision 2; the demo's last frame).
+//     reports 'nothing-to-recall' so the page can flash the status line (review
+//     decision 3). It never closes Subtext mid-pitch (decision 2).
+//   - Double tap before Start or after End: left to Rokid's back, which closes
+//     Subtext, as G2 opens its exit dialog then (glasses-app/src/session/exit.ts;
+//     review decision 4).
 //   - GlobalHook: swallowed, changes nothing (it comes before every gesture).
 //   - The same key twice within 100 ms is a firmware repeat: ignored (G2 adapter).
 //
@@ -44,7 +45,7 @@ export interface TapState {
   lastKey: { code: string; at: number } | null
 }
 
-export type TapAction = 'hide-cue' | 'hide-mate' | 'recall-cue' | 'recall-mate' | 'undo-and-recall' | 'none'
+export type TapAction = 'hide-cue' | 'hide-mate' | 'recall-cue' | 'recall-mate' | 'undo-and-recall' | 'nothing-to-recall' | 'none'
 
 export interface TapContext {
   view: LensView
@@ -83,9 +84,8 @@ export function onKey(state: TapState, code: string, now: number, ctx: TapContex
     }
   }
 
-  // Backspace: Rokid's double tap.
-  if (ctx.phase === 'ended') return { state: seen, action: 'none', consumed: false }
-  if (ctx.phase !== 'live') return { state: seen, action: 'none', consumed: true }
+  // Backspace: Rokid's double tap. Before Start and after End it's Rokid's back: Subtext closes.
+  if (ctx.phase !== 'live') return { state: seen, action: 'none', consumed: false }
 
   let next: TapState = { ...seen, lastTap: null }
   let undid = false
@@ -98,7 +98,7 @@ export function onKey(state: TapState, code: string, now: number, ctx: TapContex
   // Recall: the most recently hidden line that is still hidden.
   const line = next.stack[next.stack.length - 1]
   // Only the undo had anything to bring back: to the wearer that is a recall of that line.
-  if (line === undefined) return { state: next, action: undid && tap ? (tap.line === 'cue' ? 'recall-cue' : 'recall-mate') : 'none', consumed: true }
+  if (line === undefined) return { state: next, action: undid && tap ? (tap.line === 'cue' ? 'recall-cue' : 'recall-mate') : 'nothing-to-recall', consumed: true }
   next = { ...next, hidden: withHidden(next, line, false), stack: next.stack.slice(0, -1) }
   return { state: next, action: undid ? 'undo-and-recall' : line === 'cue' ? 'recall-cue' : 'recall-mate', consumed: true }
 }

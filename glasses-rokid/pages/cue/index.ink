@@ -11,10 +11,12 @@
 // for now the view is a demo frame from lib/demo.ts.
 //
 // Input, as on G2 (lib/taps.ts): a temple tap (Enter) hides the line in focus,
-// the cue first, then the teammate note; a double tap (Rokid sends Backspace)
-// brings back the last hidden line, and never closes Subtext except on the
-// Ended frame. In demo mode, swipe forward (ArrowDown) and back (ArrowUp) step
-// through the demo frames (lib/nav.ts).
+// the cue first, then the teammate note, and a dim "1 hidden" follows the status
+// while anything is hidden; a double tap (Rokid sends Backspace) brings back the
+// last hidden line, or flashes the status line when there is nothing to bring
+// back. It never closes Subtext mid-pitch; before Start and on the Ended frame
+// it is Rokid's back, which closes it. In demo mode, swipe forward (ArrowDown)
+// and back (ArrowUp) step through the demo frames (lib/nav.ts).
 // AIUI's TypeScript can't mix type and value names in one import, so they're split.
 import { initialTaps, onKey } from '../../lib/taps.ts'
 import type { TapState } from '../../lib/taps.ts'
@@ -41,6 +43,8 @@ const DEBUG = true
 const WAKE_GUARD = true
 /** The demo frame the page opens on. */
 const START_FRAME = 0
+/** How long the status line flashes after a double tap with nothing to bring back. */
+const FLASH_MS = 500
 
 export default {
   data: {
@@ -55,6 +59,8 @@ export default {
   onLoad() {
     this.taps = initialTaps() as TapState
     this.frame = START_FRAME
+    this.flash = false
+    this.flashTimer = null as ReturnType<typeof setTimeout> | null
     this.draw('')
   },
 
@@ -62,7 +68,23 @@ export default {
    *  (docs: 0-guide/performance/runtime). */
   draw(lastKey: string) {
     const frame = DEMO_FRAMES[this.frame]
-    this.setData({ rows: pageRows(lensLines(frame.view, this.taps.hidden)), frameId: frame.id, lastKey })
+    this.lastKey = lastKey
+    this.setData({ rows: pageRows(lensLines(frame.view, this.taps.hidden, { flash: this.flash })), frameId: frame.id, lastKey })
+  },
+
+  /** Light the status line up for FLASH_MS, then draw it normally again. */
+  flashStatus() {
+    if (this.flashTimer) clearTimeout(this.flashTimer)
+    this.flash = true
+    this.flashTimer = setTimeout(() => {
+      this.flash = false
+      this.flashTimer = null
+      this.draw(this.lastKey)
+    }, FLASH_MS)
+  },
+
+  onUnload() {
+    if (this.flashTimer) clearTimeout(this.flashTimer)
   },
 
   press(code: string) {
@@ -79,13 +101,14 @@ export default {
     const frame = DEMO_FRAMES[this.frame]
     const r = onKey(this.taps, code, Date.now(), { view: frame.view, phase: frame.phase })
     this.taps = r.state
+    if (r.action === 'nothing-to-recall') this.flashStatus()
     this.draw(code)
     return r.consumed
   },
 
   onKeyUp(event: { code: string; preventDefault(): void }) {
-    // Take over the keys we handle (Enter, GlobalHook, Backspace except on the
-    // Ended frame, and the arrows in demo mode) so Rokid does not also run its default.
+    // Take over the keys we handle (Enter, GlobalHook, Backspace during the pitch,
+    // and the arrows in demo mode) so Rokid does not also run its default.
     if (this.press(event.code)) event.preventDefault()
   },
 
@@ -113,6 +136,11 @@ export default {
       <view ink:if="{{ item.mate }}" class="mate-row {{ item.cls }}">
         <text class="who">{{ item.sender }} · </text>
         <text class="line body">{{ item.body }}</text>
+      </view>
+      <!-- Status with the hidden marker: the marker is never cut and stays dim. -->
+      <view ink:elif="{{ item.marker }}" class="marker-row {{ item.cls }}">
+        <text class="line grow">{{ item.text }}</text>
+        <text class="marker">{{ item.marker }}</text>
       </view>
       <text ink:else class="line {{ item.cls }}">{{ item.text }}</text>
     </block>
@@ -201,6 +229,24 @@ export default {
 }
 
 .bold { font-weight: 600; }
+
+/* Status row with the "1 hidden" marker (review decision 2). */
+.marker-row {
+  display: flex;
+  flex-direction: row;
+}
+.grow {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.marker {
+  flex-shrink: 0;
+  white-space: pre;
+  font-family: sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(64, 255, 94, 0.4);
+}
 
 /* Demo only: how to drive it. Small and dim so the frame still reads as a real lens. */
 .hint {
