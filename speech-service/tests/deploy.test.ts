@@ -108,4 +108,11 @@ describe('Railway settings', () => {
     const railpack = JSON.parse(readFileSync(join(root, 'railpack.json'), 'utf8'))
     expect(railpack.deploy.startCommand).toBe(railway.deploy.startCommand)
   })
+
+  it('installs speech-service in Railpack\'s build step, after its own commands (railway.json\'s buildCommand was ignored too)', () => {
+    // Second deploy: Railpack ran only the root install, so the start failed with "tsx: not found".
+    // "..." keeps Railpack's generated build commands (the source copy) and appends ours.
+    const railpack = JSON.parse(readFileSync(join(root, 'railpack.json'), 'utf8'))
+    expect(railpack.steps.build.commands).toEqual(['...', railway.build.buildCommand])
+  })
 })
