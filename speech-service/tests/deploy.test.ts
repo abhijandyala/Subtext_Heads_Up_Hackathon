@@ -100,4 +100,12 @@ describe('Railway settings', () => {
     const contract = readFileSync(join(root, 'src/contract.ts'), 'utf8')
     expect(contract).toContain("'../../glasses-app/src/contract/")
   })
+
+  it('gives Railpack the same start command in railpack.json (it ignores railway.json and the root package.json has no start)', () => {
+    // First deploy (Dec 4, 2026) failed with Railpack's "No start command detected": the uploaded folder's
+    // top-level package.json is the repo root's, which has no start script, and Railway didn't hand
+    // railway.json's startCommand to Railpack. railpack.json is copied to the folder's top level with railway.json.
+    const railpack = JSON.parse(readFileSync(join(root, 'railpack.json'), 'utf8'))
+    expect(railpack.deploy.startCommand).toBe(railway.deploy.startCommand)
+  })
 })
