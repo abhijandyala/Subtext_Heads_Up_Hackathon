@@ -403,7 +403,25 @@ The token comes from `SUBTEXT_TOKEN` or `SUBTEXT_TOKEN_FILE` and is never printe
 - **Cue after the pause began: median 22 ms (2–62 ms, n=3). After the speaker went quiet: median 1022 ms (1002–1062 ms).** That's the 1 s pause rule plus processing, with no network. It's the baseline for the Railway run.
 - The throwaway token didn't appear in either log.
 
-**Railway run: pending** until card 07 deploys. It's one short run that spends a little Deepgram (59 s of audio) and OpenAI (one extraction and live matching) credit. The numbers go here.
+**Railway run** (Dec 4, 2026, evening; one run, against `speech-service-production-7a254c33.up.railway.app` over wss from this Mac): **all checks passed.**
+- **Refusals:** `/health` answered 200 with `auth: "token"`, `ai: openai (gpt-5.5 prep, gpt-5.4-mini live)`, `stt: deepgram`, and no talk ids. A WebSocket with no token and one with a wrong token both got 401.
+- **Outline:** `POST /v0/messages?wait=model` with the 6-slide fixture answered 200 with 6 sections and 7 points, after **9.3 s** (the gpt-5.5 extraction).
+- **Live session:** 59.1 s of `talk.wav` streamed in real time as 100 ms frames.
+  - Deepgram transcripts came back about every second.
+  - Service status stayed `ok` the whole time.
+  - 7 pauses were detected.
+  - 5 cues came back:
+    - 3.23 s: NEXT · SLIDE 1 · Intro · presentation companion
+    - 9.43 s: SKIPPED · SLIDE 3 · How it works · skipped cue
+    - 16.82 s: SKIPPED · SLIDE 3 · How it works · cue disappears
+    - 20.68 s: SKIPPED · SLIDE 4 · Team pitch · partner reminder
+    - 33.92 s: NEXT · SLIDE 6 · After the talk · talk summary
+  - Each earlier cue was cleared as spoken or superseded.
+  - The session review arrived 0.1 s after End.
+- **Cue after the pause began: median 63 ms (28–125 ms, n=4). After the speaker went quiet: median 1063 ms (1028–1125 ms).** Against the local baseline (median 22 ms), the network and live AI add about 40 ms at the median and about 60 ms at worst. That's still about one second after the speaker stops, which is set by the 1 s pause rule.
+- The 9.43 s cue came about 0.4 s *before* its pause (pz-2 at 9.80 s). It was triggered by the transcript (a skipped point) rather than by the silence, so it has no pause delay and isn't in the n=4.
+- **Not tested here:** the phone's or glasses' network (this was the laptop's Wi-Fi), and the Rokid phone relay with Wi-Fi off. Both come in Step 4 or 5 on the device.
+- **Credit spent:** about 1 minute of Deepgram streaming, one gpt-5.5 extraction and a minute of gpt-5.4-mini matching, all cents. The token did not appear in the output.
 
 ## Card 09: notes-service on Railway, the plan for Abhi's OK (Dec 4, 2026)
 
