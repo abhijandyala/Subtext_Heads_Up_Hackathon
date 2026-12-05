@@ -335,9 +335,42 @@ Source: [railway.com/pricing](https://railway.com/pricing), read Dec 4, 2026.
   - 7-day log history.
 - **Not Railway:** Deepgram (live speech-to-text, per minute of audio) and OpenAI (prep and live matching) bill separately on their own dashboards. The limits from card 02 cap how long and how many sessions can run.
 
-## Card 07: on hold (Dec 4, 2026)
+## Card 07 result: speech-service is live on Railway (Dec 4, 2026)
 
-Abhi gave the OK for all four steps (service, volume, deploy, domain). At the first check, `railway environment config --json` showed the shared variables `DEEPGRAM_API_KEY`, `OPENAI_API_KEY` and `TELEGRAM_BOT_TOKEN`, with **no `SUBTEXT_TOKEN`**, so card 07 stopped before creating anything. Nothing exists in subtext yet: no services, no volumes, no domain. Once `SUBTEXT_TOKEN` is saved (and applied, if the dashboard staged it), card 07 runs as planned in card 06.
+Abhi saved and applied `SUBTEXT_TOKEN` in subtext's shared variables (production), then said "Saved, deploy now" under the earlier OK for all four steps. Every Railway command was preceded by `railway status` showing **subtext**.
+
+**Public address: `https://speech-service-production-7a254c33.up.railway.app`**
+- Live sessions: `wss://speech-service-production-7a254c33.up.railway.app/session`
+- Prep: `wss://speech-service-production-7a254c33.up.railway.app/prep`
+- HTTP: `https://speech-service-production-7a254c33.up.railway.app/v0/...`
+
+The token is never in this file; clients read it from `~/.subtext-token` or a git-ignored config.
+
+**What exists in subtext/production now** (IDs, not secrets):
+- Service `speech-service` (ae6a0940-4222-499b-a2a6-cc0ff36a9eb0). Its variables are `DEEPGRAM_API_KEY`, `OPENAI_API_KEY` and `SUBTEXT_TOKEN`, each a `${{ shared.… }}` reference, plus `RAILPACK_NODE_VERSION=22`, `STATE_DIR=/data` and `PORT=8080`.
+- Volume `speech-service-volume` (09022a59-6d35-4e13-a25d-4946c54f0033) mounted at `/data`. Railway reports a 50,000 MB maximum (which suggests the Pro plan rather than Hobby's 5 GB) and 0 MB used; it's billed by what's used.
+- Domain `speech-service-production-7a254c33.up.railway.app` → port 8080.
+- Running deployment 52fa7e0d-4cef-4cda-8f00-323641b539a0 (SUCCESS), built from commit c027bef.
+
+**First look (from this Mac):**
+- `GET /health` → 200 `{"ok":true,"sessions":0,"ai":"openai (gpt-5.5 prep, gpt-5.4-mini live)","stt":"deepgram","auth":"token"}`, with no talk ids.
+- `GET /v0/talks/talk-demo` with no token → 401.
+- A WebSocket upgrade on `/session` with no token → 401; with a wrong Bearer token → 401. Curl must use `--http1.1`: over HTTP/2 the upgrade can't happen and the server answers the plain GET with 404.
+- Startup log: `auth: token required on WebSockets and /v0; limits: session 30 min, idle 120 s, 5 sessions, 20 sockets, 1 MB messages, 10 voice/min, ping 30 s`. There was no short-token warning.
+
+**What went wrong on the way, and the fixes (both committed with tests in `tests/deploy.test.ts`):**
+1. **First build:** `Railpack failed to prepare the build`, with `No start command detected`. Railpack reads the uploaded folder's top-level `package.json` (the repo root's, which has no `start`) and didn't get `railway.json`'s `startCommand`. **Fix (e164458):** `speech-service/railpack.json` with `deploy.startCommand: "npm start --prefix speech-service"`, copied to the folder's top level like `railway.json`.
+2. **Second build** succeeded, but the container crash-looped with `sh: 1: tsx: not found`: only the root `npm install` ran. **Railway ignored `railway.json` entirely**: the deployment's `fileServiceManifest` is `{}`, and `serviceManifest` has `buildCommand`, `startCommand` and `healthcheckPath` all null. **Fix (c027bef):** `railpack.json` `steps.build.commands: ["...", "npm ci --prefix speech-service"]`. The `"..."` keeps Railpack's generated build commands, including the source copy.
+3. **The health check and restart policy from `railway.json` are therefore not applied.** `railway environment edit --service-config speech-service deploy.healthcheckPath /health` answered "No changes to apply", by name or by ID, so they're unset. Railway's defaults apply: restart on failure, up to 10 retries. A health check only matters for zero-downtime swaps between deploys. To add it: dashboard → speech-service → Settings → Deploy → Healthcheck Path `/health`.
+4. **CLI quirk:** `railway volume --service speech-service add …` panicked (`Option::unwrap()` on `None`, volume.rs:836) and created nothing. Passing the service and environment IDs worked: `railway volume --service <service-id> --environment <env-id> add --mount-path /data --json`.
+
+**How to redeploy** (only with Abhi's OK), from the repo root linked to subtext:
+
+```bash
+D=$(mktemp -d) && git archive HEAD package.json speech-service glasses-app/src/contract | tar -x -C "$D" && cp "$D/speech-service/railway.json" "$D/speech-service/railpack.json" "$D/" && railway up "$D" --path-as-root --service speech-service --environment production --ci
+```
+
+**Cost so far:** a few minutes of build time and one small running service, so cents. The estimate stays about $2–3 a month (card 06). The two failed deploys cost nothing beyond build minutes.
 
 ## Card 08: remote check tool (Dec 4, 2026)
 

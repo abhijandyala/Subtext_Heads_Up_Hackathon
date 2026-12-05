@@ -199,17 +199,21 @@ After Step 3: Step 4 wires A's mic (`getRecorderManager`, 16 kHz PCM) and the `w
 
 ## Step 3 result (December 4, 2026)
 
-**Deployed: nothing yet.** The Railway project **subtext** has no services, volumes or domains. Abhi gave the OK for card 07's four steps (create `speech-service`, add a `/data` volume, deploy, generate a `*.up.railway.app` domain). Card 07 stopped before step 1 because the shared variable `SUBTEXT_TOKEN` isn't saved in subtext yet: there are only `DEEPGRAM_API_KEY`, `OPENAI_API_KEY` and `TELEGRAM_BOT_TOKEN`. `~/.subtext-token` exists on the Mac, so it's generated but not entered. Deploying without it would publish the service with no lock. **There is no domain to record yet.** The Railway CLI in this folder points at subtext/production (relinked in card 05); outside the repo it still follows the home folder's link to speaknow.
+**Deployed (card 07, Dec 4 evening): speech-service at `https://speech-service-production-7a254c33.up.railway.app`** (`wss://…/session`, `wss://…/prep`), in the Railway project **subtext**/production, with a `/data` volume.
+- `/health` answers `"auth":"token"` with no talk ids. A WebSocket or `/v0` call without the right token gets 401.
+- The token lives only in Railway's shared variables and `~/.subtext-token`.
+- Railway ignored `railway.json`, so the build and start commands now come from `speech-service/railpack.json`. Details and the redeploy command are in [step3-backend-plan.md](step3-backend-plan.md), "Card 07 result".
+- The Railway CLI in this folder points at subtext/production; outside the repo it still follows the home folder's link to speaknow.
 
 **Built and tested** (all pushed to `abhijandyala`; details in [step3-backend-plan.md](step3-backend-plan.md)):
 - **Access token (card 02).** Optional `SUBTEXT_TOKEN` on every WebSocket (`Authorization: Bearer` or `?token=`) and `/v0/*` (401 without it). It's compared in constant time and never logged. `/health` stays open without talk ids. Unset, everything behaves as before.
 - **Limits (cards 02 and 11),** on by default when a token is set: 30-minute sessions; a session with no audio for 2 minutes ends; 5 sessions and 20 sockets at once; 1 MB messages; 10 voice corrections a minute; a 30 s ping. Deepgram reconnects now back off and give up after 8 failures, and an ended session can no longer leave a Deepgram stream open (a real bug, fixed in card 11). Card 02 also fixed a crash on an oversized WebSocket message.
 - **Clients (card 03).** glasses-app `VITE_GATEWAY_TOKEN` (sent as `?token=`) and notes-service `NOTES_PREP_TOKEN` (Bearer), both optional. Local end-to-end with a throwaway token: refusals, `/prep`, and a Rehearse-mode session all worked.
 - **Deployable (card 04).** `engines` node >=22.12; tsx is a runtime dependency. The lockfile was regenerated with npm 10, because Node 22's `npm ci` refused the npm 11 lockfile. Clean SIGTERM shutdown, optional `HOST`, and `speech-service/railway.json`. Clean copies ran on Node 25 (Mac) and Node 22 (Linux, Docker) with `PORT`, `STATE_DIR=/data` and `docker stop`.
-- **Remote check (card 08).** `npm run remote-check -- <domain>` streams `talk.wav` in real time as contract frames over wss. In a keyless local dry run, cues arrived **2–62 ms after the pause began (median 22 ms), about 1.0–1.06 s after the speaker went quiet**, which is the 1 s pause rule plus processing with no network. The Railway numbers come after card 07.
+- **Remote check (card 08).** `npm run remote-check -- <domain>` streams `talk.wav` in real time as contract frames over wss. In a keyless local dry run, cues arrived **2–62 ms after the pause began (median 22 ms), about 1.0–1.06 s after the speaker went quiet**, which is the 1 s pause rule plus processing with no network. The Railway numbers come from card 08's single run against the domain above.
 - **Tests:** speech-service 100 (60 before Step 3), notes-service 141, glasses-app 279, all passing. speech-service typecheck is clean.
 
-**Cost so far: $0 for subtext,** since nothing runs.
+**Cost so far: cents for subtext** (build minutes and a few minutes of one small service); about $2–3 a month while it runs.
 - **Railway:** the estimate once deployed is about **$2–3 a month** for speech-service (0.2 GB idle at the [pricing page](https://railway.com/pricing)'s $0.00000386 per GB-second), plus $1–2 if notes-service joins. The workspace has used $22.61 of its billing period (to Dec 25), so the Hobby credit is spent and this would be billed. It has a $60 email alert and a $75 hard limit, and the hard limit stops every project in the workspace.
 - **Deepgram and OpenAI** bill per use. One remote check is about 1 minute of audio.
 
