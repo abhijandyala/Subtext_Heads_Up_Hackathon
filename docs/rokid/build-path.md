@@ -288,3 +288,10 @@ The main path is now **upload your pitch deck → what it learned → Start → 
 - **The server's number reader:** fixed "8 pm", "19 million", "$4.2B", and 19 thousand vs 19 million.
 
 **Not on Railway yet:** the number fixes need a speech-service redeploy (Abhi's OK). Details and screenshots: [step5-result.md](step5-result.md).
+
+## New dates (Sihan's email, December 8, 2026)
+
+- **Midpoint check-in: December 17, 10:00 PM ET** (was Dec 10). A written Google Form with progress, next steps, blockers and a link to the work. Draft answers: [checkin-draft.md](checkin-draft.md).
+- **Final submission: December 20, 11:59 PM ET** (was Dec 17).
+- **The loaner glasses** come from mainland China through customs. No tracking yet means ours is in that batch.
+- **Rokid's Discord channel for the hackathon:** under DEVELOPER, "26-us-hackathon" (invite link in Sihan's email).
