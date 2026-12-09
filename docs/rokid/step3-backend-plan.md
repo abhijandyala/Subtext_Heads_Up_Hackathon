@@ -520,3 +520,10 @@ There's nothing to point the phone app at yet: `railway status` shows subtext/pr
 - **OpenAI.** platform.openai.com → **Usage** (per day, per project and key).
   - **Suggested:** a separate project, for example "subtext-railway", with its own key for Railway. In that project's **Limits** settings, set a monthly budget with an email alert. I couldn't confirm the exact menu names without signing in, so look for "Limits" or "Budget" under the project's settings.
   - Live matching uses `gpt-5.4-mini` per sentence and extraction uses `gpt-5.5` once per deck. The extraction cache on the `/data` volume avoids paying twice for the same deck.
+
+## Redeploys
+
+| Date | Deployment | Built from | Why | Checks |
+|---|---|---|---|---|
+| Dec 9, 2026 | ee32f40e | d54280b | Number reader fixes from Step 5 (times of day, scaled counts, $4.2B) | `/health` ok with `auth: token`. `/v0` and WebSocket without the token: 401. Startup log shows the token and limits on. |
+

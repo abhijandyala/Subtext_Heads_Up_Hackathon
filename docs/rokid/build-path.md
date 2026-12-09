@@ -287,7 +287,7 @@ The main path is now **upload your pitch deck → what it learned → Start → 
 - **The review, in judges' order:** time per section, questions, numbers you got wrong, points you missed.
 - **The server's number reader:** fixed "8 pm", "19 million", "$4.2B", and 19 thousand vs 19 million.
 
-**Not on Railway yet:** the number fixes need a speech-service redeploy (Abhi's OK). Details and screenshots: [step5-result.md](step5-result.md).
+**On Railway:** redeployed with the number fixes on December 9 (deployment ee32f40e). Details and screenshots: [step5-result.md](step5-result.md).
 
 ## New dates (Sihan's email, December 8, 2026)
 

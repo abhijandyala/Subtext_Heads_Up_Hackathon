@@ -29,7 +29,7 @@ The first sample upload showed wrong number chips. These numbers feed the "wrong
 | "$4.2B a year" | "$4" | **$4.2B/year**: "B" is a money scale |
 | "5 K-12 schools" | (fine) | still 5: a "k" counts only when it touches the number ("30k") |
 
-7 new tests in `speech-service/tests/normalize.test.ts`. All 108 speech-service tests pass. **Not yet on Railway:** the deployed speech-service still has the old reader until it's redeployed, which needs Abhi's OK.
+7 new tests in `speech-service/tests/normalize.test.ts`. All 108 speech-service tests pass. **On Railway since December 9:** redeployed with Abhi's OK as deployment ee32f40e, built from d54280b. The health page answers, `auth: token` is on, and requests without the token get 401. No paid test run was made against it.
 
 ## The browser check (phone sandbox, local speech-service with keys)
 
@@ -50,6 +50,5 @@ The first sample upload showed wrong number chips. These numbers feed the "wrong
 
 ## Still to do
 
-- **Redeploy speech-service** so Railway gets the number fixes (it needs Abhi's OK; the redeploy command is in step3-backend-plan.md, "Card 07 result").
 - **A real rehearsal** with a microphone, to see a live review with these sections.
 - **The demo video script** (`docs/demo-video-script.md`) still walks the old five tabs. Update it for Step 8.
