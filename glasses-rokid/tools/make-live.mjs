@@ -1,0 +1,107 @@
+// Builds the live copy of the agent (Step 4), outside the repo, with lib/config.ts filled in.
+//
+//   npm run live -- --server wss://<speech-service domain> --talk <talk_id> [--prep <outline.json>]
+//                   [--out ~/subtext-rokid-live] [--replay <file.wav>]
+//
+// - The token is read from SUBTEXT_TOKEN_FILE (default ~/.subtext-token) and written only into
+//   <out>/lib/config.ts. It's never printed, and <out> must be outside this repo so it can't be
+//   committed. The repo's own lib/config.ts stays empty (demo mode; lib/config.test.ts).
+// - --prep posts a talk outline (the speech-service fixture format: { messages: [...] }) to the
+//   server first, so the talk exists there. The phone app does this in real use.
+// - --replay (simulator tests only): converts a recording to raw 16 kHz mono PCM, serves it on
+//   127.0.0.1 and points lib/config.ts replayUrl at it, so the page streams it instead of the mic.
+//   The server keeps running until Ctrl+C.
+// Then: `npx --yes @yodaos-pkg/aix-cli@0.13.0 preview <out> --dev` for the browser simulator,
+// AIUI Studio → New Agent → Import from local folder → <out>, or `aix pack <out>` for the glasses.
+import { execFileSync } from 'node:child_process'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROKID = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const REPO = resolve(ROKID, '..')
+const args = process.argv.slice(2)
+const opt = name => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined)
+const home = p => (p ? p.replace(/^~(?=\/|$)/, homedir()) : p)
+
+const server = (opt('server') ?? '').replace(/\/+$/, '')
+const talkId = opt('talk') ?? ''
+const out = resolve(home(opt('out') ?? '~/subtext-rokid-live'))
+const prep = home(opt('prep'))
+const replay = home(opt('replay'))
+if (!/^wss?:\/\/[^/]+$/.test(server) || !talkId) {
+  console.error('usage: npm run live -- --server wss://<domain> --talk <talk_id> [--prep outline.json] [--out dir] [--replay file.wav]')
+  process.exit(2)
+}
+if (!relative(REPO, out).startsWith('..')) {
+  console.error(`--out must be outside the repo (${REPO}), so the token can never be committed.`)
+  process.exit(2)
+}
+const tokenFile = home(process.env.SUBTEXT_TOKEN_FILE ?? '~/.subtext-token')
+const token = existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim() : ''
+if (!token) {
+  console.error(`No token in ${tokenFile}. Set SUBTEXT_TOKEN_FILE.`)
+  process.exit(2)
+}
+const hide = s => String(s).split(token).join('***')
+
+// 1. The talk on the server.
+if (prep) {
+  const body = JSON.parse(readFileSync(prep, 'utf8'))
+  const messages = body.messages ?? body
+  const http = server.replace(/^ws/, 'http')
+  const t0 = Date.now()
+  const res = await fetch(`${http}/v0/messages?wait=model`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(messages),
+  })
+  const reply = await res.json().catch(() => [])
+  const result = Array.isArray(reply) ? reply.find(m => m.type === 'prep_result') : null
+  const points = result?.sections?.reduce((n, s) => n + s.points.length, 0) ?? 0
+  console.log(`prep: ${res.status}, ${result?.sections?.length ?? 0} sections, ${points} points, ${Date.now() - t0} ms`)
+  if (!res.ok || !result) {
+    console.error(hide(`prep failed: ${JSON.stringify(reply).slice(0, 300)}`))
+    process.exit(1)
+  }
+  if (messages[0]?.talk_id && messages[0].talk_id !== talkId) console.warn(`note: the outline is for ${messages[0].talk_id}, not --talk ${talkId}`)
+}
+
+// 2. The replay server (simulator only).
+let replayUrl = ''
+if (replay) {
+  const dir = mkdtempSync(join(tmpdir(), 'subtext-replay-'))
+  const pcmPath = join(dir, 'talk.pcm')
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', replay, '-ac', '1', '-ar', '16000', '-f', 's16le', pcmPath])
+  const pcm = readFileSync(pcmPath)
+  const srv = createServer((req, res) => {
+    res.setHeader('access-control-allow-origin', '*')
+    if (req.url !== '/talk.pcm') return res.writeHead(404).end()
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': pcm.length }).end(pcm)
+  })
+  await new Promise(r => srv.listen(0, '127.0.0.1', r))
+  replayUrl = `http://127.0.0.1:${srv.address().port}/talk.pcm`
+  console.log(`replay: ${replay} → ${(pcm.length / 32000).toFixed(1)} s of 16 kHz PCM at ${replayUrl}`)
+}
+
+// 3. The live copy.
+rmSync(out, { recursive: true, force: true })
+mkdirSync(out, { recursive: true, mode: 0o700 })
+for (const f of ['app.js', 'app.json', 'AGENTS.md', 'package.json', '.aixignore', 'lib', 'pages', '.aix']) {
+  if (existsSync(join(ROKID, f))) cpSync(join(ROKID, f), join(out, f), { recursive: true, filter: src => !src.endsWith('.test.ts') && !src.endsWith('.DS_Store') })
+}
+const config = `// Written by glasses-rokid/tools/make-live.mjs. Holds the token: never commit or share this folder.
+export const LIVE = {
+  server: ${JSON.stringify(server)},
+  token: ${JSON.stringify(token)},
+  talkId: ${JSON.stringify(talkId)},
+  replayUrl: ${JSON.stringify(replayUrl)},
+}
+`
+writeFileSync(join(out, 'lib', 'config.ts'), config, { mode: 0o600 })
+chmodSync(join(out, 'lib', 'config.ts'), 0o600)
+console.log(`live copy: ${out} (server ${server}, talk ${talkId}${replayUrl ? ', replaying' : ', glasses mic'}; token from ${tokenFile}, not shown)`)
+console.log(`preview:   npx --yes @yodaos-pkg/aix-cli@0.13.0 preview ${out} --dev`)
+if (replayUrl) console.log('Ctrl+C stops the replay server.')

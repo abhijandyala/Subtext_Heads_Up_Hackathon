@@ -263,3 +263,18 @@ After Step 3: Step 4 wires A's mic (`getRecorderManager`, 16 kHz PCM) and the `w
      - Repeat with the phone's Wi-Fi off, to check the Bluetooth route.
      - Check the server's 30 s ping doesn't drop the socket. If it does, make the heartbeat configurable and turn it off for the glasses.
 7. **Record:** `docs/rokid/step4-result.md` with shots and delays; update `aiui-notes.md` and memory with device facts.
+
+## Step 4 result, simulator part (December 9, 2026)
+
+**Done in the simulator:** the cue page streams audio to the Railway speech-service over `wss://` with the token, and draws its real cues through the G2 cue rules (copied into `glasses-rokid/lib/g2/` and kept in sync by a test).
+- One run in aix preview streamed the 59 s test pitch from the Rokid runtime. Railway raised the same cues as card 08.
+- The lens showed them, and tap, double tap and End all worked.
+- 97 agent tests pass, and `aix check` is clean.
+- Details, screenshots and the Rokid runtime facts found on the way are in [step4-result.md](step4-result.md). The main facts:
+  - Ink can't run `private`/`readonly`, optional parameters or `declare const`;
+  - `SocketTask.send(data)` takes the data itself;
+  - aix preview can't send socket headers, so the page falls back to `?token=`.
+
+**The live build:** `npm run live -- --server wss://speech-service-production-7a254c33.up.railway.app --talk <talk_id>` writes `~/subtext-rokid-live` (outside the repo) with the token. The repo stays in demo mode.
+
+**Left for the glasses (Step 6):** the real mic through `getRecorderManager`; the header on the native socket; Wi-Fi off (the phone route); the 30 s ping; the real temple keys; and a Studio local-folder import of the live copy.

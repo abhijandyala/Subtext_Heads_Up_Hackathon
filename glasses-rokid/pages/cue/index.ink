@@ -7,22 +7,36 @@
 <script setup lang="ts">
 // The lens during a pitch: label, cue, teammate and status lines anchored to
 // the bottom, the top kept clear so the room stays visible. What to draw comes
-// from lib/lines.ts (the G2 rules, fitted to the 456 px line by lib/fit.ts);
-// for now the view is a demo frame from lib/demo.ts.
+// from lib/lines.ts (the G2 rules, fitted to the 456 px line by lib/fit.ts).
+//
+// Two modes:
+//   - Demo (lib/config.ts empty, as committed): the view is a demo frame from
+//     lib/demo.ts, and swipes step through the frames (lib/nav.ts).
+//   - Live (Step 4; lib/config.ts filled in by tools/make-live.mjs, outside the
+//     repo): opening the page starts a pitch. The glasses' mic streams to the
+//     deployed speech-service and the view is the server's cues, through the
+//     G2 cue rules (lib/live.ts, lib/g2/, lib/rokid-io.ts). Swipe forward twice to end
+//     (lib/end-swipe.ts); closing the page ends it too.
 //
 // Input, as on G2 (lib/taps.ts): a temple tap (Enter) hides the line in focus,
 // the cue first, then the teammate note, and a dim "1 hidden" follows the status
 // while anything is hidden; a double tap (Rokid sends Backspace) brings back the
 // last hidden line, or flashes the status line when there is nothing to bring
-// back. It never closes Subtext mid-pitch; before Start and on the Ended frame
-// it is Rokid's back, which closes it. In demo mode, swipe forward (ArrowDown)
-// and back (ArrowUp) step through the demo frames (lib/nav.ts).
+// back. It never closes Subtext mid-pitch; before Start and after End it is
+// Rokid's back, which closes it. A new cue on the lens shows every line again.
 // AIUI's TypeScript can't mix type and value names in one import, so they're split.
 import { initialTaps, onKey } from '../../lib/taps.ts'
 import type { TapState } from '../../lib/taps.ts'
 import { lensLines, pageRows } from '../../lib/lines.ts'
 import { DEMO_FRAMES } from '../../lib/demo.ts'
+import type { DemoPhase } from '../../lib/demo.ts'
+import type { LensView } from '../../lib/view.ts'
 import { onNavKey } from '../../lib/nav.ts'
+import { LIVE } from '../../lib/config.ts'
+import { LiveSession } from '../../lib/live.ts'
+import { onEndSwipe } from '../../lib/end-swipe.ts'
+import { Replayer } from '../../lib/replay.ts'
+import { startRecorder, wxOpenSocket } from '../../lib/rokid-io.ts'
 
 /** Height the cue block is anchored in. 'viewport' (100vh) follows whatever
  *  full-screen container the host gives: 480 × 352 in aix preview (the docs'
@@ -32,10 +46,11 @@ import { onNavKey } from '../../lib/nav.ts'
  *  Ink shrinks a too-tall block to the viewport, so a number above the screen
  *  height acts like 'viewport'. (Step 2 card 09; aiui-notes Q3, Layout height.) */
 const LENS_HEIGHT: number | 'viewport' = 'viewport'
-/** Demo mode: swipes step through lib/demo.ts frames and a hint line shows.
- *  Off: arrows are left to Rokid and there's no hint. */
-const DEMO = true
-/** Debug line with the frame id and the last key (or wake word). Off for the demo video. */
+/** Live mode when lib/config.ts has a server and a token; otherwise the demo. */
+const LIVE_MODE = LIVE.server !== '' && LIVE.token !== ''
+/** Demo mode: swipes step through lib/demo.ts frames and a hint line shows. */
+const DEMO = !LIVE_MODE
+/** Debug line with the frame id (or link state) and the last key. Off for the demo video. */
 const DEBUG = true
 /** Keep "Hi Rokid" / "乐奇" and the touch wake from opening Rokid's assistant over
  *  the cues (docs: Events, 1-framework/open-agent-format/page/events,
@@ -45,6 +60,12 @@ const WAKE_GUARD = true
 const START_FRAME = 0
 /** How long the status line flashes after a double tap with nothing to bring back. */
 const FLASH_MS = 500
+
+const clock = {
+  now: () => Date.now(),
+  setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+  clearTimeout: (t: unknown) => clearTimeout(t as ReturnType<typeof setTimeout>),
+}
 
 export default {
   data: {
@@ -61,15 +82,93 @@ export default {
     this.frame = START_FRAME
     this.flash = false
     this.flashTimer = null as ReturnType<typeof setTimeout> | null
+    this.endArmedUntil = null as number | null
+    this.endHintTimer = null as ReturnType<typeof setTimeout> | null
+    this.contentKey = ''
+    this.live = null as LiveSession | null
+    this.recorder = null as { stop(): void } | null
+    this.replayer = null as Replayer | null
+    if (LIVE_MODE) this.startLive()
     this.draw('')
   },
 
-  /** Recompute every row for the current frame and taps, then one setData
+  /** Live mode: connect, then feed the mic (or, in simulator tests, a recording) to the server. */
+  startLive() {
+    const live = new LiveSession({
+      server: LIVE.server,
+      token: LIVE.token,
+      talkId: LIVE.talkId,
+      openSocket: wxOpenSocket,
+      clock,
+      log: (line: string) => console.log(line),
+      onChange: () => this.onLiveChange(),
+    })
+    this.live = live
+    live.start()
+  },
+
+  onLiveChange() {
+    const live = this.live as LiveSession
+    // The session starts when the socket first opens: start the audio then.
+    if (live.link === 'open' && !this.recorder && !this.replayer && live.phase === 'live') this.startAudio()
+    if (live.phase === 'ended') this.stopAudio()
+    this.draw(this.lastKey)
+  },
+
+  startAudio() {
+    const live = this.live as LiveSession
+    if (LIVE.replayUrl) {
+      const replayer = new Replayer(clock)
+      this.replayer = replayer
+      fetch(LIVE.replayUrl)
+        .then(r => r.arrayBuffer())
+        .then(pcm => {
+          console.log(`[live] replaying ${pcm.byteLength} bytes from ${LIVE.replayUrl}`)
+          replayer.play(pcm, chunk => live.pushAudio(chunk), () => clock.setTimeout(() => live.end(), 1500))
+        })
+        .catch(e => live.setMic(false, `replay: ${String(e)}`))
+      return
+    }
+    this.recorder = startRecorder({
+      frame: pcm => live.pushAudio(pcm),
+      ok: () => live.setMic(true),
+      failed: reason => live.setMic(false, reason),
+    })
+    if (!this.recorder) live.setMic(false, 'no recorder (full screen only)')
+  },
+
+  stopAudio() {
+    if (this.recorder) this.recorder.stop()
+    if (this.replayer) this.replayer.stop()
+  },
+
+  /** What to draw now: the live view, or the current demo frame. */
+  current(): { view: LensView; phase: DemoPhase; id: string } {
+    const live = this.live as LiveSession | null
+    if (live) {
+      const extra = live.dropped ? ` · ${live.dropped} dropped` : ''
+      return { view: live.view(), phase: live.phase, id: `${live.link} · ${live.sent} sent${extra}` }
+    }
+    const frame = DEMO_FRAMES[this.frame]
+    return { view: frame.view, phase: frame.phase, id: frame.id }
+  },
+
+  /** Recompute every row for the current view and taps, then one setData
    *  (docs: 0-guide/performance/runtime). */
   draw(lastKey: string) {
-    const frame = DEMO_FRAMES[this.frame]
+    const live = this.live as LiveSession | null
+    if (live) {
+      // A different cue or note on the lens: like a new frame, every line shows again.
+      const key = live.contentKey()
+      if (key !== this.contentKey) {
+        this.contentKey = key
+        this.taps = initialTaps()
+      }
+    }
+    const { view, id } = this.current()
     this.lastKey = lastKey
-    this.setData({ rows: pageRows(lensLines(frame.view, this.taps.hidden, { flash: this.flash })), frameId: frame.id, lastKey })
+    const hint = DEMO ? 'Tap to hide · double tap to show' : this.endArmedUntil !== null ? 'Swipe forward again to end' : ''
+    this.setData({ rows: pageRows(lensLines(view, this.taps.hidden, { flash: this.flash })), frameId: id, lastKey, hint })
   },
 
   /** Light the status line up for FLASH_MS, then draw it normally again. */
@@ -85,21 +184,42 @@ export default {
 
   onUnload() {
     if (this.flashTimer) clearTimeout(this.flashTimer)
+    if (this.endHintTimer) clearTimeout(this.endHintTimer)
+    this.stopAudio()
+    // Closing Subtext mid-pitch ends it: session_end, then the socket closes.
+    if (this.live) (this.live as LiveSession).dispose()
   },
 
   press(code: string) {
-    const nav = onNavKey(this.frame, DEMO_FRAMES.length, code, DEMO)
-    if (nav.consumed) {
-      if (nav.changed) {
-        this.frame = nav.index
-        // A new frame is like a new cue arriving on G2: the lens shows again.
-        this.taps = initialTaps()
+    const now = Date.now()
+    const { view, phase } = this.current()
+    if (this.live) {
+      const swipe = onEndSwipe(this.endArmedUntil, code, now, phase)
+      if (swipe.consumed) {
+        this.endArmedUntil = swipe.armedUntil
+        if (this.endHintTimer) clearTimeout(this.endHintTimer)
+        // Take the "Swipe forward again" hint down when the arm runs out.
+        if (swipe.armedUntil !== null) this.endHintTimer = setTimeout(() => {
+          this.endArmedUntil = null
+          this.draw(this.lastKey)
+        }, swipe.armedUntil - now + 50)
+        if (swipe.end) (this.live as LiveSession).end()
+        this.draw(code)
+        return true
       }
-      this.draw(code)
-      return true
+    } else {
+      const nav = onNavKey(this.frame, DEMO_FRAMES.length, code, DEMO)
+      if (nav.consumed) {
+        if (nav.changed) {
+          this.frame = nav.index
+          // A new frame is like a new cue arriving on G2: the lens shows again.
+          this.taps = initialTaps()
+        }
+        this.draw(code)
+        return true
+      }
     }
-    const frame = DEMO_FRAMES[this.frame]
-    const r = onKey(this.taps, code, Date.now(), { view: frame.view, phase: frame.phase })
+    const r = onKey(this.taps, code, now, { view, phase })
     this.taps = r.state
     if (r.action === 'nothing-to-recall') this.flashStatus()
     this.draw(code)
@@ -108,7 +228,7 @@ export default {
 
   onKeyUp(event: { code: string; preventDefault(): void }) {
     // Take over the keys we handle (Enter, GlobalHook, Backspace during the pitch,
-    // and the arrows in demo mode) so Rokid does not also run its default.
+    // the arrows in demo mode and during a live pitch) so Rokid does not also run its default.
     if (this.press(event.code)) event.preventDefault()
   },
 

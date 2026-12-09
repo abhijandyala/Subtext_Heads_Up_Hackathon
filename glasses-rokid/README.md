@@ -2,7 +2,9 @@
 
 The lens side of Subtext on Rokid Glasses, built as an AIUI agent. See [docs/rokid/build-path.md](../docs/rokid/build-path.md) for the plan (path A) and [docs/rokid/aiui-notes.md](../docs/rokid/aiui-notes.md) for the Rokid facts behind it.
 
-**Right now (Step 2):** one full-screen page, `pages/cue/index.ink`, that draws the Subtext lens in Rokid's monochrome green (`#40ff5e`, hierarchy by opacity 100 / 60 / 40 %). From top to bottom of the cue block, at the bottom of the screen, with the top kept clear so the room stays visible:
+**Right now (Step 4, simulator):** the same page runs in two modes. **Demo** (as committed): the Step 2 demo frames below. **Live:** it streams the glasses' mic to the deployed speech-service and shows the server's real cues; see [Live mode](#live-mode) and [docs/rokid/step4-result.md](../docs/rokid/step4-result.md).
+
+The page: one full-screen page, `pages/cue/index.ink`, that draws the Subtext lens in Rokid's monochrome green (`#40ff5e`, hierarchy by opacity 100 / 60 / 40 %). From top to bottom of the cue block, at the bottom of the screen, with the top kept clear so the room stays visible:
 
 ```
 NEXT · SLIDE 6                  label     13 px, 60 %
@@ -13,7 +15,7 @@ Listening                       status    13 px, 40 %
 
 - **What it shows:** 26 demo frames (`lib/demo.ts`) covering every cue type and status: NEXT, ANSWER, CHECK (outlined highlight card, since there's no red), BACK TO, TIME, teammate notes, Listening, Ready, Connecting, Service offline, Mic disconnected, Reconnecting, Cues offline, Cues limited, the worst-case and too-long strings, SKIPPED, YOUR ANSWER, HANDOFF, Time up, SIM, and Ended.
 - **Fitting:** labels are always "KIND · REF" (`SCRIPT · PARA 6`), and long lines are shortened to the 456 px line without changing what they say (`lib/fit.ts`). CSS "…" is the safety net.
-- **Not yet:** there's no microphone or server; those come in Steps 3 and 4. Screenshots of every frame are in [docs/rokid/shots/step2/preview/](../docs/rokid/shots/step2/preview/).
+- **Screenshots** of every frame are in [docs/rokid/shots/step2/preview/](../docs/rokid/shots/step2/preview/).
 
 ## Temple controls
 
@@ -27,13 +29,22 @@ As on the G2 app (`lib/taps.ts`, `lib/nav.ts`; [step2-lens-spec.md](../docs/roki
 - **"Hi Rokid", "乐奇" or a touch wake** don't open Rokid's assistant while the cue page is open: `onVoiceWakeup` calls `preventDefault()` (Events docs page). Still to verify on the glasses.
 - **To revisit on real glasses:** if they send a double tap as two quick `Enter`s instead of `Backspace`, that will hide two lines instead of recalling.
 
+## Live mode
+
+- **What it does:** opening the page starts a pitch. It connects to `wss://<speech-service>/session` with the token, sends `session_start` (mic source glasses), and streams 250 ms frames of 16 kHz mono PCM from `wx.media.getRecorderManager()`, each with the contract's 32-byte header. It shows the server's cues through the Even G2 app's cue rules (`lib/g2/`, generated copies).
+- **Status line:** Connecting, Listening, Reconnecting (with growing retry delays; audio while down is dropped and reported as a gap), Mic disconnected, Cues offline / limited, and Ended · review on phone.
+- **Ending:** swipe forward twice within 3 s. After the first swipe the lens says "Swipe forward again to end", and a swipe back cancels. Closing Subtext ends it too. Tap and double tap work as in the demo, and a new cue on the lens shows every line again.
+- **The live build:** `lib/config.ts` stays empty in the repo. `npm run live -- --server wss://<domain> --talk <talk_id> [--prep outline.json]` writes a live copy to `~/subtext-rokid-live` (outside the repo, mode 700) with the token read from `~/.subtext-token`, never printed. Preview it with `npx --yes @yodaos-pkg/aix-cli@0.13.0 preview ~/subtext-rokid-live --dev`, import it into Studio with **Import from local folder**, or pack it for the glasses. **Never commit or share that folder.**
+- **Simulator test:** add `--replay <file.wav>` to stream a recording in place of the mic.
+- **Rokid runtime limits:** no `private`/`readonly`, no optional parameters, no `declare const` (`lib/ink-syntax.test.ts`).
+
 ## Switches
 
 At the top of `pages/cue/index.ink`:
 
 | Constant | Default | What it does |
 |---|---|---|
-| `DEMO` | `true` | Swipes step through the demo frames, and a dim "Tap to hide · double tap to show" hint sits under the status line. Off: the arrows are left to Rokid and there's no hint. |
+| `DEMO` | on unless live | Swipes step through the demo frames, and a dim "Tap to hide · double tap to show" hint sits under the status line. Off: the arrows are left to Rokid and there's no hint. |
 | `DEBUG` | `true` | A small line with the frame id and the last key or wake word, to check the real glasses' key mapping. **Turn it off for the demo video.** |
 | `WAKE_GUARD` | `true` | Blocks voice and touch wake on the cue page. |
 | `LENS_HEIGHT` | `'viewport'` | `100vh`: the cue block sits at the bottom of whatever screen height the host gives (352 in aix preview and in Studio's simulator). A number pins it in px. See aiui-notes Q3, "Layout height". |
@@ -53,7 +64,14 @@ At the top of `pages/cue/index.ink`:
 | `lib/demo.ts` | The 26 demo frames, copied from the G2 fixtures (or written in their style, marked "new"), ending on `Ended · review on phone` |
 | `lib/nav.ts` | Demo navigation: swipes step through the frames, clamped at both ends |
 | `lib/taps.ts` | Tap, double tap, undo and recall, as on G2. Pure, so it can be tested |
-| `lib/*.test.ts` | Tests (Node's built-in runner): 69 tests in 5 files |
+| `lib/live.ts` | Live mode: socket, session, audio frames, reconnects and End, around the G2 cue rules |
+| `lib/g2/*.ts` | Generated copies of G2's cue model, view derivation, state, contract types and audio frame (`npm run sync-g2`; `lib/g2-sync.test.ts` checks them) |
+| `lib/rokid-io.ts` | `wx.connectSocket` (header, or `?token=` where headers are refused) and the microphone recorder |
+| `lib/end-swipe.ts` | Swipe forward twice to end a live pitch |
+| `lib/replay.ts` | Simulator tests: a recording in place of the mic |
+| `lib/config.ts` | Live settings. Empty in the repo (demo mode); filled in only in the live copy |
+| `tools/g2-copy.mjs`, `tools/make-live.mjs` | Generate `lib/g2/`; build the live copy |
+| `lib/*.test.ts` | Tests (Node's built-in runner): 97 tests in 12 files |
 | `.aixignore` | Keeps tests, README, `.gitignore`, `.DS_Store` and build output out of the package |
 
 ## Commands

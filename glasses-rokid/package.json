@@ -9,7 +9,9 @@
     "test": "node --test lib/*.test.ts",
     "check": "npx --yes @yodaos-pkg/aix-cli@0.13.0 check .",
     "preview": "npx --yes @yodaos-pkg/aix-cli@0.13.0 preview . --dev --launch",
-    "pack": "npx --yes @yodaos-pkg/aix-cli@0.13.0 pack . -o subtext.aix"
+    "pack": "npx --yes @yodaos-pkg/aix-cli@0.13.0 pack . -o subtext.aix",
+    "sync-g2": "node tools/g2-copy.mjs",
+    "live": "node tools/make-live.mjs"
   },
   "dependencies": {}
 }
