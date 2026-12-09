@@ -103,6 +103,40 @@ export function wxOpenSocket(url: string, headers: Record<string, string>, on: S
   }
 }
 
+/** wx.connectSocket with exactly the headers given (none: no header option), and no fallback.
+ *  The Step 6 self-test (lib/selftest.ts) uses it to learn whether the runtime sends headers. */
+export function wxRawSocket(url: string, headers: Record<string, string>, on: SocketEvents): WxSocket {
+  const opts: any = Object.keys(headers).length ? { url: url, header: headers } : { url: url }
+  const task = wxApi().connectSocket(opts)
+  let done = false
+  function closed(code: number | null, reason: string) {
+    if (done) return
+    done = true
+    on.onClose(code, reason)
+  }
+  task.onOpen(function () {
+    if (!done) on.onOpen()
+  })
+  task.onMessage(function (res: any) {
+    on.onMessage(res && res.data !== undefined ? res.data : res)
+  })
+  task.onClose(function (res: any) {
+    closed(res && typeof res.code === 'number' ? res.code : null, res && res.reason ? String(res.reason) : '')
+  })
+  task.onError(function (err: any) {
+    closed(null, describe(err))
+  })
+  return {
+    send(data: string | ArrayBuffer) {
+      task.send(data)
+    },
+    close() {
+      done = true
+      task.close({ code: 1000, reason: 'self-test done' })
+    },
+  }
+}
+
 /** For tests: forget that headers were refused. */
 export function resetHeaderFallback() {
   headersRefused = false

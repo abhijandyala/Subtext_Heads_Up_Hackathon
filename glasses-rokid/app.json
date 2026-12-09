@@ -1,6 +1,7 @@
 {
   "pages": [
-    "pages/cue/index"
+    "pages/cue/index",
+    "pages/selftest/index"
   ],
   "window": {
     "navigationBarTitleText": "Subtext"

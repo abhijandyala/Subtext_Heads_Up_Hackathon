@@ -38,6 +38,18 @@ As on the G2 app (`lib/taps.ts`, `lib/nav.ts`; [step2-lens-spec.md](../docs/roki
 - **Simulator test:** add `--replay <file.wav>` to stream a recording in place of the mic.
 - **Rokid runtime limits:** no `private`/`readonly`, no optional parameters, no `declare const` (`lib/ink-syntax.test.ts`).
 
+## Self-test (Step 6)
+
+A second page, `pages/selftest/index`, checks on the glasses what the simulator can't, and shows each result on the lens:
+- **NET:** the route (phone or own Wi-Fi).
+- **SOCK:** the header, the 30 s pings, and 3 minutes of audio up. It never starts a session, so it costs nothing.
+- **MIC:** frame size, interval, byte order and a level meter.
+- **KEYS:** each gesture's `event.code`.
+- **WAKE:** "Hi Rokid" blocked.
+- **BATT:** the battery level.
+
+Build it with `npm run live -- --server wss://<domain> --selftest`, which writes `~/subtext-rokid-selftest` opening on that page. Add `--replay <file.wav>` to try it in aix preview. How to run it on the glasses, and what each failure means: [docs/rokid/step6-selftest.md](../docs/rokid/step6-selftest.md).
+
 ## Switches
 
 At the top of `pages/cue/index.ink`:
@@ -55,9 +67,11 @@ At the top of `pages/cue/index.ink`:
 | File | What it is |
 |---|---|
 | `AGENTS.md` | The agent's identity and description (how Rokid's assistant knows to open it) |
-| `app.json` | Registers the one page, `pages/cue/index` |
+| `app.json` | Registers the cue page (opens first) and the self-test page |
 | `app.js` | App lifecycle (nothing yet) |
 | `pages/cue/index.ink` | The cue page: markup, styles, switches and key handling |
+| `pages/selftest/index.ink` | The Step 6 self-test page |
+| `lib/selftest.ts` | The self-test's checks (mic frames and byte order, socket hold, keys, route, battery) |
 | `lib/view.ts` | `LensView`, `TeammateLine`, `EMPTY_VIEW` and `STATUS`, copied from the G2 app (`glasses-app/src/lens/view.ts`, `session/derive.ts`) |
 | `lib/lines.ts` | Turns a `LensView` (plus which lines are hidden) into the lines the page draws (role, fitted text, opacity, CHECK and bold flags), and `pageRows()` into the rows the page renders with `ink:for` |
 | `lib/fit.ts` | Shortens a line to the 456 px lens without changing what it says (never drops numbers, "not" or "up to"). Ported from G2's `lens/fit.ts`, with Rokid font widths measured in aix preview |
@@ -66,12 +80,12 @@ At the top of `pages/cue/index.ink`:
 | `lib/taps.ts` | Tap, double tap, undo and recall, as on G2. Pure, so it can be tested |
 | `lib/live.ts` | Live mode: socket, session, audio frames, reconnects and End, around the G2 cue rules |
 | `lib/g2/*.ts` | Generated copies of G2's cue model, view derivation, state, contract types and audio frame (`npm run sync-g2`; `lib/g2-sync.test.ts` checks them) |
-| `lib/rokid-io.ts` | `wx.connectSocket` (header, or `?token=` where headers are refused) and the microphone recorder |
+| `lib/rokid-io.ts` | `wx.connectSocket` (header, or `?token=` where headers are refused), `wxRawSocket` (no fallback, for the self-test) and the microphone recorder |
 | `lib/end-swipe.ts` | Swipe forward twice to end a live pitch |
 | `lib/replay.ts` | Simulator tests: a recording in place of the mic |
 | `lib/config.ts` | Live settings. Empty in the repo (demo mode); filled in only in the live copy |
-| `tools/g2-copy.mjs`, `tools/make-live.mjs` | Generate `lib/g2/`; build the live copy |
-| `lib/*.test.ts` | Tests (Node's built-in runner): 97 tests in 12 files |
+| `tools/g2-copy.mjs`, `tools/make-live.mjs` | Generate `lib/g2/`; build the live copy (or the self-test copy with `--selftest`) |
+| `lib/*.test.ts` | Tests (Node's built-in runner): 110 tests in 13 files |
 | `.aixignore` | Keeps tests, README, `.gitignore`, `.DS_Store` and build output out of the package |
 
 ## Commands

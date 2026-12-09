@@ -1,0 +1,65 @@
+# Step 6: the self-test, ready for the glasses (December 9, 2026)
+
+**In one line:** the agent now has a self-test page that checks on the glasses what the simulator can't, and shows each result on the lens. Once the glasses arrive, Step 6 is: install it, run it twice (Wi-Fi on, then off), do four gestures, say "Hi Rokid", and photograph the lens. It costs nothing to run: the socket never starts a pitch, so nothing is transcribed.
+
+## What it checks
+
+| Line | What it tests on the glasses | Pass looks like | If it fails |
+|---|---|---|---|
+| **NET** | Which route the glasses use: `navigator.connection.transport` | `proxy (through the phone)` with the glasses' Wi-Fi off; `direct` with it on | If SOCK still works, ignore it. Otherwise the phone isn't linked: open Hi Rokid. |
+| **SOCK** | The `wss://` socket to speech-service on Railway: does the native `wx.connectSocket` send the `Authorization` header, does it answer the server's 30 s pings, and does it carry a pitch's audio (32 KB/s) for 3 minutes | `OK header · open 180/180 s · ~5,600 KB up` | `?token (no header)`: the glasses drop headers. Still works (the cue page falls back too), but tell Rokid. `dropped after 30–60 s`: pings aren't answered. Add an app-level keepalive and raise the server's heartbeat. `no connection` with Wi-Fi off: sockets don't take the phone route, so the glasses need Wi-Fi or a hotspot for pitches. |
+| **MIC** | `getRecorderManager` in PCM: frame size, frame interval, byte order, and a live level meter | `OK 8000 B · 250 ms · LE` | Another size or interval: Deepgram still copes, but tell us (pause timing assumes 250 ms). `not LE`: swap the bytes in `lib/rokid-io.ts`. `no audio frames in 3 s`: the page isn't full screen, or another app has the mic. |
+| **KEYS** | Which `event.code` each temple gesture sends, and that `preventDefault()` keeps the page open | `OK tap Enter · dbl Backspace · fwd Down · back Up` (the swipe arrows may be the other way round) | Different codes: update `lib/taps.ts`, `lib/nav.ts` and `lib/end-swipe.ts`. If the page closes on the double tap, `preventDefault` doesn't stop Rokid's back gesture. |
+| **WAKE** | Whether saying "Hi Rokid" reaches the page (`onVoiceWakeup`) and is blocked | `OK seen "…", blocked`, and Rokid's assistant doesn't appear | The event never fires, or the assistant covers the lens: wake can't be blocked in `_blank`. Ask Rokid, and tell students not to say it mid-pitch. |
+| **BATT** | Battery level at the start and after 3 minutes with the mic streaming (the load of a pitch, without the transcription) | A few points at most | `n/a`: the runtime has no battery API. Read the level in Hi Rokid before and after instead. |
+
+The top line counts the seconds and says what to do next. When the 3-minute hold is over and the four gestures are done, it reads `SELF-TEST DONE · all OK` (or how many failed), and a double tap closes it. The page also logs everything as one `[selftest] {…}` line in the console (no token or URL in it).
+
+**Also checked by eye:** whether the lens is readable. Is the 13 px text sharp? Can you read it against a bright window?
+
+## On arrival: how to run it
+
+1. **Build the self-test copy** (outside the repo; it reads the token from `~/.subtext-token` and never prints it):
+   ```bash
+   cd glasses-rokid
+   npm run live -- --server wss://speech-service-production-7a254c33.up.railway.app --selftest
+   ```
+   This writes `~/subtext-rokid-selftest`, which opens on the self-test page.
+2. **Install it.** Use one of these:
+   - **Studio:** in AIUI Studio Global, New Agent → Import from local folder → `~/subtext-rokid-selftest`. Then Build & Review → Save → in Hi Rokid, Settings › Developer Options › AIUI › Update glasses resource. Open it by name on the glasses.
+   - **ADB** (needs the dev cable or wireless ADB, plus `brew install android-platform-tools`): run `aix install ~/subtext-rokid-selftest`. Then run `aix launch-page ~/subtext-rokid-selftest pages/selftest/index`.
+3. **Run 1, Wi-Fi on.** Open it full screen. When KEYS says, do **tap**, **double tap**, **swipe forward**, **swipe back**, then say **"Hi Rokid"**. Talk normally, then from across the room, watching the MIC level meter. Wait for `SELF-TEST DONE`, about 3 minutes. Photograph the lens.
+4. **Run 2, Wi-Fi off** (phone route): turn off the glasses' Wi-Fi in Hi Rokid, keep the phone on mobile data, and run it again. NET should say `proxy`, and SOCK should hold for the full 3 minutes.
+5. **Then a real pitch:** the normal live copy (`npm run live -- --server … --talk <id>`), the sample pitch, with Wi-Fi off. That's the only step that spends credit (Deepgram and OpenAI, a few cents).
+
+## Tried in the simulator (aix preview, December 9)
+
+The self-test copy ran against the deployed speech-service. A recording of the 59-second sample pitch stood in for the mic, and the gestures came from the keyboard.
+
+**Result:** `SELF-TEST DONE · 1 to check` ([1-running.png](shots/step6/1-running.png), [2-done.png](shots/step6/2-done.png)). The one to check is SOCK's `?token`, which is expected in the preview.
+
+| Line | Simulator result | What it means |
+|---|---|---|
+| NET | `direct · unknown · offline` | The preview's navigator says offline even while connected, so NET only warns and SOCK is the real test. |
+| SOCK | `?token (no header) 126 ms · open 180/180 s · 4,578 KB up`, 0 send errors | The preview's browser socket refuses headers, so it fell back to `?token=`. Railway kept the socket for the full 3 minutes and through six ping rounds, carrying 586 audio frames with no session and no cost. |
+| MIC | `OK 8000 B · LE`, 586 of 586 frames read as little-endian | The analysis works on real speech. The interval showed 308 ms, not 250, because the hidden preview tab runs its timers slow. That isn't a mic result. |
+| KEYS | `tap Enter · dbl Backspace · fwd Down · back Up` | The keyboard stood in for the temple. These are the codes we expect from the glasses. |
+| WAKE | not tested | The preview has no voice wake. |
+| BATT | `n/a` | The preview has no battery API. |
+
+**Fixed while trying it:**
+- Byte order: a level-only test called loud speech "not LE", so it now also compares smoothness. All 236 frames of the recording read correctly both ways round.
+- A mic with no frames waited forever. It now fails after 3 s.
+- Frames that stop mid-run now show as a warning.
+- One short last frame is allowed.
+- The NET and KEYS lines were shortened to fit the lens.
+
+**What the simulator can't tell us** (the reason for this page): the glasses' route, whether the native socket sends the header and answers pings, the real mic's frames, the real temple keys, wake blocking, and the battery. The preview runs on the browser's WebSocket, which refuses headers and always answers pings. It has no battery API, and it reports `offline` while connected.
+
+## Files
+
+- `glasses-rokid/lib/selftest.ts` holds the checks: `MicCheck`, `SocketCheck`, `KeyCheck`, the NET and BATT lines, and the summary. Its 13 tests are in `lib/selftest.test.ts`. These include byte-order detection on loud and quiet audio. On the real 59-second recording, all 236 frames read correctly whichever way round the bytes are.
+- `glasses-rokid/pages/selftest/index.ink` is the page.
+- `glasses-rokid/lib/rokid-io.ts` gains `wxRawSocket`, a socket with exactly the given headers and no fallback, so the test can tell whether the header got through.
+- `glasses-rokid/tools/make-live.mjs` gains `--selftest`: no talk needed, and the copy opens on the self-test page.
+- The repo's `app.json` lists both pages, with the cue page first, so the normal agent is unchanged.

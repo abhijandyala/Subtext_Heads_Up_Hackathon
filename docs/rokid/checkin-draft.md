@@ -40,7 +40,7 @@ Silent speaking cues for students pitching at demo days and competitions. You up
 
 ## Next steps (to December 20)
 
-1. Install the agent on the glasses as soon as they arrive. Test the real microphone, the WebSocket through the phone with Wi-Fi off, the temple keys, lens readability and battery over a 3-minute pitch.
+1. Install the agent on the glasses as soon as they arrive. A self-test page is already built and tried in the simulator. It checks the real microphone's frames, the WebSocket through the phone with Wi-Fi off (header, pings and 3 minutes of audio), the temple keys, wake blocking and battery, and shows pass or fail on the lens. Then a real pitch on the glasses.
 2. Tune when cues fire, based on real latency on the device.
 3. Record the 1–3 minute demo on the glasses, the presentation deck and the recorded pitch, wearing Subtext.
 

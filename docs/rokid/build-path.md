@@ -289,6 +289,18 @@ The main path is now **upload your pitch deck → what it learned → Start → 
 
 **On Railway:** redeployed with the number fixes on December 9 (deployment ee32f40e). Details and screenshots: [step5-result.md](step5-result.md).
 
+## Step 6 prepared: the self-test page (December 9, 2026)
+
+The glasses haven't arrived, so the agent now carries a **self-test page** that checks on the device everything the simulator can't, and shows each result on the lens:
+- NET: the route.
+- SOCK: the header, the 30 s pings, and 3 minutes of audio up through the phone.
+- MIC: 8,000-byte frames, 250 ms apart, little-endian, with a level meter.
+- KEYS: each gesture's code.
+- WAKE: "Hi Rokid" blocked.
+- BATT: level and drop over the run.
+
+It never starts a pitch, so it costs nothing. Build it with `npm run live -- --server wss://… --selftest`. It works end to end in aix preview against Railway. On arrival: install it, run it with Wi-Fi on and then off, and photograph the lens. Details, what each failure means, and the simulator run: [step6-selftest.md](step6-selftest.md).
+
 ## New dates (Sihan's email, December 8, 2026)
 
 - **Midpoint check-in: December 17, 10:00 PM ET** (was Dec 10). A written Google Form with progress, next steps, blockers and a link to the work. Draft answers: [checkin-draft.md](checkin-draft.md).
