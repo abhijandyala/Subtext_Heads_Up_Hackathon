@@ -9,33 +9,42 @@ const talk = (o: Partial<Talk> = {}): Talk => ({
 const prep = (o: Partial<PrepView> = {}): PrepView => ({ assistant: 'connected', pending: false, simulated: false, prep: null, conflicts: [], unresolved: 0, corrections: [], ...o })
 const next = (s: ReturnType<typeof setupSteps>) => s.find(x => x.state !== 'done' && x.state !== 'optional')
 
-describe('home-screen setup steps', () => {
-  it('a fresh talk starts at adding material', () => {
+describe('home-screen setup steps (Rokid Step 5: upload deck → what it learned → Start)', () => {
+  const point = { section_id: 's', title: 'S', points: [{ point_id: 'p', summary: 'x', details: [], sources: [] }] }
+  it('a fresh pitch starts at uploading the deck; team and conflicts are off the main path', () => {
     const s = setupSteps(talk(), prep(), true)
-    expect(s.map(x => x.label)).toEqual(['Add your slides and script', 'Check what AI knows', 'Settle facts that disagree', 'Team and timing', 'Start the talk'])
+    expect(s.map(x => x.label)).toEqual(['Upload your pitch deck', 'Check what it learned', 'Start your pitch'])
     expect(next(s)?.href).toBe('#/talk/talk-demo/material')
-    // An empty outline (no material yet) settles nothing.
-    expect(setupSteps(talk(), prep({ prep: { sections: [], unreadable: [] } }), true)[2]).toMatchObject({ state: 'todo', detail: 'After the outline' })
+    expect(next(s)?.cta).toBe('Upload your pitch deck ›')
   })
-  it('with material read and a conflict open, the next step is the conflict', () => {
-    const p = prep({ prep: { sections: [{ section_id: 's', title: 'S', points: [{ point_id: 'p', summary: 'x', details: [], sources: [] }] }], unreadable: [] }, unresolved: 1 })
-    const s = setupSteps(talk({ sources: 2 }), p, true)
-    expect(s[0].state).toBe('done')
-    expect(s[1].detail).toMatch(/^1 point,/)
-    expect(next(s)?.cta).toBe('Settle the conflicts ›')
+  it('while the deck is being read, the step waits; once points are in, the next step is Start', () => {
+    expect(setupSteps(talk({ sources: 1 }), prep({ pending: true }), true)[1]).toMatchObject({ state: 'waiting', detail: 'Reading your deck…' })
+    const s = setupSteps(talk({ sources: 1 }), prep({ prep: { sections: [point], unreadable: [] } }), true)
+    expect(s[1].detail).toMatch(/^1 point and their numbers/)
+    expect(next(s)?.href).toBe('#/talk/talk-demo/start')
   })
-  it('everything settled: the button starts the talk; another talk can’t start on these glasses', () => {
-    const p = prep({ prep: { sections: [], unreadable: [] } })
-    expect(next(setupSteps(talk({ sources: 1 }), { ...p, prep: { sections: [{ section_id: 's', title: 'S', points: [{ point_id: 'p', summary: 'x', details: [], sources: [] }] }], unreadable: [] } }, true))?.href).toBe('#/talk/talk-demo/start')
-    expect(setupSteps(talk(), p, false)[4].cta).toBe('Open it to start ›')
+  it('facts that disagree show as an optional step that doesn’t block Start', () => {
+    const s = setupSteps(talk({ sources: 2 }), prep({ prep: { sections: [point], unreadable: [] }, unresolved: 2 }), true)
+    expect(s.map(x => x.label)).toEqual(['Upload your pitch deck', 'Check what it learned', 'Facts that disagree', 'Start your pitch'])
+    expect(s[2]).toMatchObject({ state: 'optional', href: '#/talk/talk-demo/conflicts' })
+    expect(next(s)?.cta).toBe('Ready: start your pitch ›')
+  })
+  it('another pitch on the glasses: open it to start', () => {
+    expect(setupSteps(talk(), prep(), false).at(-1)?.cta).toBe('Open it to start ›')
   })
 })
 
-describe('a new talk from the phone', async () => {
+describe('a new pitch from the phone', async () => {
   const { newTalkBody, newId } = await import('./new-talk')
-  it('needs a name and the wearer; makes a talk with that one presenter wearing the glasses', () => {
-    expect(newTalkBody('', 'Abhi', '')).toBe('Give the talk a name.')
-    expect(newTalkBody('Pitch', ' ', '')).toMatch(/your name/)
+  it('needs the wearer’s name and a pitch name (the deck’s file name will do); one presenter wears the glasses', () => {
+    expect(newTalkBody('', 'Abhi', '')).toBe('Give the pitch a name.')
+    expect(newTalkBody('Pitch', ' ', '')).toMatch(/your first name/)
+    const named = newTalkBody('', 'Abhi', '3', 'Campus Crate deck')
+    if (typeof named === 'string') throw new Error(named)
+    expect(named.body).toMatchObject({ title: 'Campus Crate deck', time_limit_s: 180 })
+    const typed = newTalkBody('Typed name', 'Abhi', '', 'file')
+    if (typeof typed === 'string') throw new Error(typed)
+    expect(typed.body.title).toBe('Typed name')
     expect(newTalkBody('Pitch', 'Abhi', '0')).toMatch(/minutes/)
     const made = newTalkBody(' Seed pitch ', 'Abhi', '5')
     if (typeof made === 'string') throw new Error(made)
@@ -44,3 +53,11 @@ describe('a new talk from the phone', async () => {
     expect(newId('p')).not.toBe(newId('p'))
   })
 })
+
+describe('after the deck is saved', async () => {
+  const { learnedHash } = await import('./new-talk')
+  it('goes straight to what it learned, saying what was read', () => {
+    expect(learnedHash('talk-1 a', '9 slides: 9 with text')).toBe('#/talk/talk-1%20a/outline?flash=Deck%20read%20(9%20slides%3A%209%20with%20text).')
+  })
+})
+

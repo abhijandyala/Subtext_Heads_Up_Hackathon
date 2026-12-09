@@ -38,14 +38,19 @@ export interface PhoneOptions {
   useTalk?: (talkId: string, wearer: string | null) => boolean
 }
 
+// Rokid Step 5: the main path is three tabs, upload → what it learned → Start. Team (presenters, timing,
+// Telegram teammate notes) and facts that disagree stay, as "More" links under the tabs.
 const TABS = [
-  ['material', 'Material'],
-  ['outline', 'AI knows'], // short enough that all five tabs fit a phone
-  ['conflicts', 'Conflicts'],
-  ['team', 'Team'],
+  ['material', 'Deck'],
+  ['outline', 'What it learned'],
   ['start', 'Start'],
 ] as const
-type Tab = (typeof TABS)[number][0]
+const MORE = [
+  ['team', 'Team, timing and teammate notes'],
+  ['conflicts', 'Facts that disagree'],
+] as const
+type Tab = (typeof TABS)[number][0] | (typeof MORE)[number][0]
+const ALL_TABS: readonly Tab[] = [...TABS.map(t => t[0]), ...MORE.map(t => t[0])]
 
 export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   injectStyles()
@@ -101,7 +106,7 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         if (parts[2] === 'source' && parts[3]) return await sourceScreen(main, c, parts[3], q.get('read'), q.get('at'))
         if (parts[2] === 'add' && SAMPLES.includes(parts[3] as SampleKind)) return await addSample(main, c, parts[3] as SampleKind, parts[4] ?? null)
         if (parts[2] === 'before-start') return beforeStartScreen(main, live(), await api!.talk(parts[1]))
-        return await talkScreen(parts[1], (TABS.find(t => t[0] === parts[2])?.[0] ?? 'material') as Tab, q.get('flash'))
+        return await talkScreen(parts[1], ALL_TABS.find(t => t === parts[2]) ?? 'material', q.get('flash'))
       }
       if (parts[0] === 'new') return newTalkScreen(main, { api: api!, go, useTalk: opts.useTalk ?? null, running: () => opts.session?.running() ?? false })
       if (parts[0] === 'live') return await liveScreen(main, live())
@@ -184,28 +189,28 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       noticeCard(),
       flash && h('p', { class: 'ph-ok', role: 'status' }, flash),
       talks.length
-        ? h('div', { class: 'ph-row' }, h('h1', null, 'Your talks'), h('button', { onclick: () => go('#/new') }, icon('Plus'), 'New talk'))
-        : [h('h1', null, 'Never lose your place mid-talk.'), h('p', { class: 'ph-lede' }, 'Pause for a second, and your glasses show a few words from your own slides.')],
-      opts.session?.running() && h('a', { class: 'ph-card ph-row ph-link', href: '#/live' }, h('strong', null, 'A talk is running.'), h('span', null, 'Live ›')),
+        ? h('div', { class: 'ph-row' }, h('h1', null, 'Your pitches'), h('button', { onclick: () => go('#/new') }, icon('Plus'), 'New pitch'))
+        : [h('h1', null, 'Never lose your place mid-pitch.'), h('p', { class: 'ph-lede' }, 'Upload your pitch deck. When you pause, your glasses show a few words from your own slides: your next point, a number, an answer for the judges.')],
+      opts.session?.running() && h('a', { class: 'ph-card ph-row ph-link', href: '#/live' }, h('strong', null, 'A pitch is running.'), h('span', null, 'Live ›')),
       talks.length
         ? h('ul', { class: 'ph-list' }, talks.map((t, i) => h('li', null, talkCard(t, preps[i]))))
         : h(
             'section',
             { class: 'ph-card ph-talk' },
-            lensPreview({ label: 'Next · slide 3', cue: 'Traction · 30 paying customers', mate: 'Adhvik · Slow down, look at the judges', status: 'Listening' }, { type: true, caption: 'What your glasses show in a pause' }),
+            lensPreview({ label: 'Next · slide 5', cue: 'Traction · 1,200 orders a week', mate: null, status: 'Listening' }, { type: true, caption: 'What your glasses show in a pause' }),
             h(
               'ol',
               { class: 'ph-steps' },
               [
-                ['Make a talk', 'Its name, and who wears the glasses'],
-                ['Add your slides and script', 'A deck, Word file or text, from this phone'],
-                ['Check what AI knows', 'Every point links back to its slide or paragraph'],
-                ['Start, and speak', 'Pause about a second and a cue appears'],
+                ['Upload your pitch deck', 'A PDF from Slides, Keynote or Canva, or a PowerPoint'],
+                ['It learns your points and numbers', 'Each one links back to its slide'],
+                ['Start, and pitch', 'Pause about a second and a cue appears'],
+                ['Review', 'Time per section, judges’ questions, numbers you got wrong, points you missed'],
               ].map(([label, detail], i) => h('li', { class: `ph-step${i === 0 ? ' next' : ''}` }, h('span', { class: 'ph-step-n', 'aria-hidden': 'true' }, String(i + 1)), h('div', { class: 'ph-step-text' }, h('span', null, label), h('span', { class: 'ph-muted' }, detail)))),
             ),
-            h('button', { class: 'primary ph-wide', onclick: () => go('#/new') }, 'Create your first talk'),
+            h('button', { class: 'primary ph-wide', onclick: () => go('#/new') }, 'Upload your pitch deck'),
           ),
-      opts.dev ? h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')) : talks.length > 0 && h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Past talks')),
+      opts.dev ? h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Live'), ' · ', h('a', { href: '#/probe' }, 'Phone check'), ' · ', h('a', { href: '#/setup' }, 'Setup')) : talks.length > 0 && h('p', { class: 'ph-muted' }, h('a', { href: '#/live' }, 'Past pitches')),
     )
   }
 
@@ -213,9 +218,12 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   function firstCue(p: PrepView | null) {
     const s = p?.prep?.sections.find(x => x.points.length)
     const pt = s?.points[0]
-    if (!s || !pt) return { label: p?.pending ? 'Reading your material' : 'No cues yet', cue: p?.pending ? 'Building your outline…' : 'Add your slides and script', status: 'Waiting' }
+    if (!s || !pt) return { label: p?.pending ? 'Reading your deck' : 'No cues yet', cue: p?.pending ? 'Learning your points…' : 'Upload your pitch deck', status: 'Waiting' }
     const ref = pt.sources[0]?.ref
-    return { label: `Next${ref ? ` · ${ref}` : ''}`, cue: `${s.title} · ${pt.summary.split(' · ')[0]}`, status: 'Listening' }
+    // The point's short name, or its text when the name just repeats the section ("Campus Crate · Campus Crate").
+    const [name, text] = pt.summary.split(' · ')
+    const repeats = !!text && name.trim().toLowerCase() === s.title.trim().toLowerCase()
+    return { label: `Next${ref ? ` · ${ref}` : ''}`, cue: repeats ? text : `${s.title} · ${name}`, status: 'Listening' }
   }
 
   /** A talk on the home screen: its setup steps, each a link, and one button for the next one. */
@@ -231,7 +239,8 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         'a',
         { class: 'ph-row ph-link ph-talk-head', href: `${path}/material` },
         h('div', { class: 'ph-grid', style: 'gap:4px' }, h('strong', null, t.title), t.talk_id === opts.glassesTalkId && h('span', { class: 'ph-onglasses' }, icon('Glasses', 14), 'On glasses')),
-        ring(steps.filter(x => x.state === 'done').length, steps.length - 1),
+        // Start isn't counted (it's the goal), and neither is an optional step.
+        ring(steps.filter(x => x.state === 'done').length, steps.filter(x => x.state !== 'optional').length - 1),
       ),
       h(
         'ol',
@@ -246,23 +255,23 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         ),
       ),
       next && h('button', { class: 'primary ph-wide', onclick: () => go(next.href) }, next.cta),
-      t.talk_id !== opts.glassesTalkId && opts.useTalk && h('button', { class: 'ph-wide', onclick: () => useOnGlasses(t) }, 'Use this talk on the glasses'),
+      t.talk_id !== opts.glassesTalkId && opts.useTalk && h('button', { class: 'ph-wide', onclick: () => useOnGlasses(t) }, 'Use this pitch on the glasses'),
     )
   }
 
   /** The end of the Team tab: delete the talk and everything kept for it. Two taps, like End. */
   function deleteCard(t: Talk) {
     const msg = h('p', { class: 'ph-warn-text', role: 'status' })
-    const btn = h('button', { class: 'danger ph-wide' }, icon('Trash2'), 'Delete this talk')
+    const btn = h('button', { class: 'danger ph-wide' }, icon('Trash2'), 'Delete this pitch')
     let armed = false
     btn.addEventListener('click', async () => {
       if (!armed) {
         armed = true
         btn.replaceChildren(icon('Trash2'), `Tap again to delete “${t.title}”`)
-        setTimeout(() => ((armed = false), btn.replaceChildren(icon('Trash2'), 'Delete this talk')), 5000)
+        setTimeout(() => ((armed = false), btn.replaceChildren(icon('Trash2'), 'Delete this pitch')), 5000)
         return
       }
-      if (opts.session?.running() && t.talk_id === opts.glassesTalkId) return void (msg.textContent = 'This talk is running. End it first.')
+      if (opts.session?.running() && t.talk_id === opts.glassesTalkId) return void (msg.textContent = 'This pitch is running. End it first.')
       btn.disabled = true
       btn.textContent = 'Deleting…'
       try {
@@ -272,14 +281,14 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
         go('#/')
       } catch (err) {
         btn.disabled = false
-        btn.replaceChildren(icon('Trash2'), 'Delete this talk')
+        btn.replaceChildren(icon('Trash2'), 'Delete this pitch')
         msg.textContent = `Couldn’t delete it: ${err instanceof Error ? err.message : String(err)}`
       }
     })
     return h(
       'section',
       { class: 'ph-card' },
-      h('h2', null, 'Delete this talk'),
+      h('h2', null, 'Delete this pitch'),
       h('p', { class: 'ph-muted' }, 'Its material, sessions, reviews and Telegram links go too. This can’t be undone.'),
       btn,
       msg,
@@ -288,8 +297,8 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
 
   /** Switch the glasses to this talk, unless one is running. */
   function useOnGlasses(t: Talk): string | null {
-    if (opts.session?.running()) return 'A talk is running. End it first, then switch.'
-    if (!opts.useTalk?.(t.talk_id, t.wearer_presenter_id)) return 'Couldn’t switch: a talk is running.'
+    if (opts.session?.running()) return 'A pitch is running. End it first, then switch.'
+    if (!opts.useTalk?.(t.talk_id, t.wearer_presenter_id)) return 'Couldn’t switch: a pitch is running.'
     notice = `The glasses now run “${t.title}”.`
     noticeHash = location.hash
     void route()
@@ -313,15 +322,39 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
   async function talkScreen(talkId: string, tab: Tab, flash: string | null = null) {
     if (refreshTimer) clearTimeout(refreshTimer)
     const [talk, prep, sources] = await Promise.all([api!.talk(talkId), api!.prep(talkId), api!.sources(talkId)])
+    const path = `#/talk/${encodeURIComponent(talkId)}`
+    const points = prep.prep?.sections.reduce((n, s) => n + s.points.length, 0) ?? 0
     const tabs = h(
       'nav',
       { class: 'ph-tabs' },
-      TABS.map(([id, label]) =>
-        h('a', { href: `#/talk/${encodeURIComponent(talkId)}/${id}`, class: `${id === tab ? 'on' : ''}${id === 'start' ? ' ph-tab-start' : ''}` }, label, id === 'conflicts' && prep.unresolved ? h('span', { class: 'ph-badge' }, String(prep.unresolved)) : null),
-      ),
+      TABS.map(([id, label]) => h('a', { href: `${path}/${id}`, class: `${id === tab ? 'on' : ''}${id === 'start' ? ' ph-tab-start' : ''}` }, label)),
+    )
+    // Off the main path, but one tap away. Facts that disagree only when there are some (or it's open).
+    const more = h(
+      'p',
+      { class: 'ph-more-links' },
+      MORE.filter(([id]) => id !== 'conflicts' || prep.unresolved > 0 || prep.conflicts.length > 0 || tab === 'conflicts').map(([id, label], i) => [
+        i > 0 ? ' · ' : null,
+        // The link and its count stay on one line.
+        h(
+          'span',
+          { class: 'ph-nowrap' },
+          id === tab ? h('strong', null, label) : h('a', { href: `${path}/${id}` }, label),
+          id === 'conflicts' && prep.unresolved ? h('span', { class: 'ph-badge' }, String(prep.unresolved)) : null,
+        ),
+      ]),
     )
     const body = h('div', { class: 'ph-tabbody' })
-    render(main, h('a', { href: '#/', class: 'ph-back' }, '‹ Talks'), h('h1', null, talk.title), tabs, prep.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED · the assistant’s side is a stand-in until Adhvik’s service is connected'), body)
+    render(
+      main,
+      h('a', { href: '#/', class: 'ph-back' }, '‹ Pitches'),
+      h('h1', null, talk.title),
+      tabs,
+      more,
+      prep.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED · the assistant’s side is a stand-in until Adhvik’s service is connected'),
+      flash && tab !== 'material' && h('p', { class: 'ph-ok', role: 'status' }, flash),
+      body,
+    )
     const here = location.hash
     const beforeDone: Array<() => Promise<string | null>> = []
     const pc: PrepContext = { api: api!, talk, prep, sources, go, glasses, refresh: () => void (location.hash === here && route()), beforeDone }
@@ -333,18 +366,23 @@ export async function mountPhone(root: HTMLElement, opts: PhoneOptions) {
       await teamTab(body, pc)
       body.appendChild(deleteCard(talk))
     }
-    // Done (not on Start, whose button is the next step): save what's pending, then back to the talks.
+    // Done (not on Start, whose button is the next step): save what's pending, then move on. From the deck
+    // and from what it learned, once there are points, the next step is Start.
+    const toStart = (tab === 'outline' || tab === 'material') && points > 0
     if (tab !== 'start')
       main.appendChild(
-        doneBar(async () => {
-          for (const save of beforeDone) {
-            const problem = await save()
-            if (problem) return problem
-          }
-          if (openEdits(body)) return 'Finish or cancel the change you’re making first.'
-          go(`#/?flash=${encodeURIComponent(`Saved “${talk.title}”.`)}`)
-          return null
-        }),
+        doneBar(
+          async () => {
+            for (const save of beforeDone) {
+              const problem = await save()
+              if (problem) return problem
+            }
+            if (openEdits(body)) return 'Finish or cancel the change you’re making first.'
+            go(toStart ? `${path}/start` : `#/?flash=${encodeURIComponent(`Saved “${talk.title}”.`)}`)
+            return null
+          },
+          toStart ? 'Looks right: go to Start' : 'Done',
+        ),
       )
     // While the assistant is working on something, look again shortly, unless the speaker is mid-edit.
     if ((tab === 'outline' || tab === 'conflicts') && waiting(prep))
@@ -454,6 +492,9 @@ function injectStyles() {
     .ph-tabs { display: flex; gap: 2px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px; scrollbar-width: none; }
     .ph-main .ph-tabs a { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; padding: 8px 6px; color: var(--muted); text-decoration: none; white-space: nowrap; font-size: 13.5px; font-weight: 500; border-radius: 999px; transition: background .2s, color .2s; }
     .ph-main .ph-tabs a.on { color: #0d0f0e; background: var(--text); }
+    .ph-more-links { margin: -6px 0 0; font-size: 13px; color: var(--muted); }
+    .ph-more-links strong { color: var(--text); font-weight: 550; }
+    .ph-nowrap { white-space: nowrap; }
     .ph-badge { margin-left: 4px; display: inline-grid; place-items: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--lime); color: #0d0f0e; font: 600 11px/1 var(--mono); padding: 0 4px; }
     .ph-main a { color: var(--hud-soft); text-decoration: none; }
     .ph-main button, .ph-main input, .ph-main textarea, .ph-main select { font: inherit; font-size: 15px; color: var(--text); }

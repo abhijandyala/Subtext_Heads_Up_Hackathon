@@ -136,7 +136,7 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
   if (!p.prep) {
     render(
       body,
-      h('div', { class: 'ph-card' }, p.pending ? 'Reading your material… the outline appears here in a moment.' : p.assistant === 'off' ? 'No assistant is connected to this laptop.' : c.sources.length ? 'Waiting for the assistant.' : 'Add material first: the assistant builds this from it.'),
+      h('div', { class: 'ph-card' }, p.pending ? 'Learning your points and numbers… they appear here in a few seconds.' : p.assistant === 'off' ? 'No assistant is connected to this laptop.' : c.sources.length ? 'Waiting for the assistant.' : 'Upload your pitch deck first: it learns your points from it.'),
     )
     return
   }
@@ -144,7 +144,7 @@ export function outlineTab(body: HTMLElement, c: PrepContext) {
   render(
     body,
     pendingEdits > 0 && h('p', { class: 'ph-warn-text' }, `${pendingEdits} change${pendingEdits === 1 ? '' : 's'} waiting for the assistant…`),
-    h('p', { class: 'ph-muted' }, `${sections.reduce((n, s) => n + s.points.length, 0)} points in ${sections.length} sections`),
+    h('p', { class: 'ph-muted' }, `${sections.reduce((n, s) => n + s.points.length, 0)} points in ${sections.length} sections. These are what the glasses can cue: tap Fix on anything it got wrong.`),
     h(
       'ol',
       { class: 'ph-list' },

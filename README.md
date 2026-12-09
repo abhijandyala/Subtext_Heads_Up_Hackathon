@@ -16,16 +16,18 @@ npm run setup      # installs the three packages
 npm run demo:up    # starts everything and opens Even's simulator
 ```
 **Then, in the simulator's phone screen** (or the phone link `demo:up` prints, in a browser):
-1. **Speaking cues · pitch** → **Material** → add the **sample deck** and the **sample script**. The home screen lists
-   each talk's setup steps. **+ New talk** makes your own; "Use this talk on the glasses" switches between talks.
-2. **What AI knows:** the outline, with every point linked to its slide or paragraph.
-3. **Conflicts:** the deck says 13 paying customers and the script says 30. Pick one.
-4. **Start** (after "Before you start"). Speak, using the sample deck's points, and pause about a second:
-   cues appear on the lens.
-5. With no Telegram bot (the default): `npm run note -- "Mention the clinic pilot"` sends a teammate's
-   note. It shows at your next pause.
-6. **End** → **Review**: the transcript, what you covered and what you missed, all linked to moments and
-   slides.
+1. **+ New pitch** → your first name → **Upload your pitch deck** (a PDF from Slides, Keynote or Canva, or a
+   PowerPoint), or **Try the sample pitch** (Campus Crate, a made-up demo-day deck). The deck is read and you
+   land on **What it learned**.
+2. **What it learned:** your points and their numbers, each linked to its slide. **Fix** or **Don't use**
+   anything it got wrong, then **Looks right: go to Start**.
+3. **Start.** Speak and pause about a second: cues appear on the lens.
+4. **End** → **Review**, in the order pitch judges care about: time per section, questions you answered and
+   left open, numbers you got wrong, points you missed, then what went well and the transcript.
+5. Off the main path, under each pitch's tabs: **Team, timing and teammate notes** (presenters, a time limit,
+   Telegram notes; with no bot, `npm run note -- "Mention the pilot"` sends one), and **Facts that disagree**
+   when your files give two values for one fact. The older "Speaking cues · pitch" sample still has a
+   deliberate conflict (13 vs 30 customers) for trying that screen.
 
 **Keys add the real assistant.** Each package's `.env.example` explains them:
 - `speech-service/.env`: `DEEPGRAM_API_KEY` (live transcript) and `OPENAI_API_KEY` (paraphrase

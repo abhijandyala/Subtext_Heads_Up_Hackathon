@@ -278,3 +278,13 @@ After Step 3: Step 4 wires A's mic (`getRecorderManager`, 16 kHz PCM) and the `w
 **The live build:** `npm run live -- --server wss://speech-service-production-7a254c33.up.railway.app --talk <talk_id>` writes `~/subtext-rokid-live` (outside the repo) with the token. The repo stays in demo mode.
 
 **Left for the glasses (Step 6):** the real mic through `getRecorderManager`; the header on the native socket; Wi-Fi off (the phone route); the 30 s ping; the real temple keys; and a Studio local-folder import of the live copy.
+
+## Step 5 result: the phone app for student pitchers (December 9, 2026)
+
+The main path is now **upload your pitch deck → what it learned → Start → pitch → review**. A first-time student goes from the sample deck to Start in about 4 s of waiting plus two taps.
+- **The pitch screens:** three tabs (Deck · What it learned · Start). Team, teammate notes and facts that disagree are links under the tabs.
+- **The sample:** a demo-day deck (Campus Crate).
+- **The review, in judges' order:** time per section, questions, numbers you got wrong, points you missed.
+- **The server's number reader:** fixed "8 pm", "19 million", "$4.2B", and 19 thousand vs 19 million.
+
+**Not on Railway yet:** the number fixes need a speech-service redeploy (Abhi's OK). Details and screenshots: [step5-result.md](step5-result.md).

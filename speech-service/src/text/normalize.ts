@@ -77,17 +77,18 @@ export function wordsToDigits(text: string): string {
 // Quantities
 // ---------------------------------------------------------------------------
 
-export type QuantityKind = 'money' | 'duration' | 'percent' | 'count' | 'number'
+export type QuantityKind = 'money' | 'duration' | 'percent' | 'count' | 'number' | 'time'
 
 export interface Quantity {
   kind: QuantityKind
-  /** money: dollars · duration: hours · percent: percent · count/number: as written */
+  /** money: dollars · duration: hours · percent: percent · count/number: as written ·
+   *  time: time of day in hours on a 24-hour clock (8 pm = 20, 8:30 am = 8.5) */
   value: number
   /** Rate period: month, year, week, day, hour, seat, user */
   per?: string
   /** For counts: singular stem of the noun ("customer") */
   noun?: string
-  /** Original unit word for durations, to display as written ("hours") */
+  /** Original unit word for durations, to display as written ("hours"); "am" or "pm" for a time */
   unit?: string
   bound?: 'up_to' | 'over' | 'about'
   negated: boolean
@@ -99,7 +100,7 @@ const DURATION_HOURS: Record<string, number> = {
   second: 1 / 3600, sec: 1 / 3600, minute: 1 / 60, min: 1 / 60, hour: 1, hr: 1,
   day: 24, week: 168, month: 730, year: 8760, yr: 8760,
 }
-const SCALE_SUFFIX: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, bn: 1e9, billion: 1e9 }
+const SCALE_SUFFIX: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 }
 const PERIOD: Record<string, string> = {
   month: 'month', mo: 'month', year: 'year', yr: 'year', week: 'week', day: 'day', hour: 'hour',
   seat: 'seat', user: 'user', monthly: 'month', annually: 'year', yearly: 'year', weekly: 'week', daily: 'day',
@@ -148,8 +149,8 @@ export function extractQuantities(input: string): Quantity[] {
 
   // Money: $30, $1.2M, 30 dollars, 30k USD
   const moneyRes = [
-    /(?:\$|\busd\s?)\s?(\d[\d,]*(?:\.\d+)?)\s*(k|mm|m|bn|million|thousand|billion)?\b/gi,
-    /(\d[\d,]*(?:\.\d+)?)\s*(k|mm|m|bn|million|thousand|billion)?\s*(?:dollars?|bucks|usd)\b/gi,
+    /(?:\$|\busd\s?)\s?(\d[\d,]*(?:\.\d+)?)\s*(k|mm|m|bn|b|million|thousand|billion)?\b/gi,
+    /(\d[\d,]*(?:\.\d+)?)\s*(k|mm|m|bn|b|million|thousand|billion)?\s*(?:dollars?|bucks|usd)\b/gi,
   ]
   for (const re of moneyRes) {
     for (const m of text.matchAll(re)) {
@@ -174,25 +175,48 @@ export function extractQuantities(input: string): Quantity[] {
     const unit = m[2].toLowerCase().replace(/s$/, '')
     push({ kind: 'duration', value: num(m[1]) * DURATION_HOURS[unit], unit: m[2].toLowerCase(), raw: m[0].trim(), index: start }, end)
   }
-  for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)(?:\s+([A-Za-z][A-Za-z-]+))?(?:\s+([A-Za-z][A-Za-z-]+))?/g)) {
+  // A time of day: "8 pm", "5:30 p.m.". Its own kind, so a bare "8" is never called wrong against "8 pm",
+  // and 8 am and 8 pm differ (24-hour value). Before counts, which once read "8 pm" as eight "pms".
+  for (const m of text.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?(?![a-z])/gi)) {
+    const start = m.index!
+    const end = start + m[0].length
+    const h = Number(m[1])
+    if (!free(start, end) || h < 1 || h > 12) continue
+    const pm = m[3].toLowerCase() === 'p'
+    const hour = (h % 12) + (pm ? 12 : 0) + (m[2] ? Number(m[2]) / 60 : 0)
+    push({ kind: 'time', value: hour, unit: pm ? 'pm' : 'am', raw: m[0].trim(), index: start }, end)
+  }
+  for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)(k\b|\s+(?:thousand|million|billion|bn)\b)?(?:\s+([A-Za-z][A-Za-z-]+))?(?:\s+([A-Za-z][A-Za-z-]+))?(?:\s+([A-Za-z][A-Za-z-]+))?/gi)) {
     const start = m.index!
     const numEnd = start + m[1].length
     if (!free(start, numEnd)) continue
     if (/[\d$]/.test(text[start - 1] ?? '')) continue
     // "slide two", "page 3", "step 4": a reference, not an amount ("slide two" once covered "two introductions").
     if (REFERENCE_BEFORE.test(text.slice(Math.max(0, start - 16), start))) continue
-    const per = readPer(text.slice(numEnd))
-    // "30 paying customers": skip one adjective-like word when the next is a known countable noun
-    let noun: string | undefined
-    for (const w of [m[2], m[3]]) {
+    // "19 million students", "30k users": the scale multiplies, and the noun comes after it. A "k" must
+    // touch the number ("5 K-12 schools" is five schools).
+    const scaleWord = m[2]?.trim()
+    const scale = scaleWord ? SCALE_SUFFIX[scaleWord.toLowerCase()] : 1
+    const afterScale = numEnd + (m[2]?.length ?? 0)
+    const per = readPer(text.slice(afterScale))
+    // The noun: the first known countable noun within three words ("30 paying customers", "19 million US
+    // college students"); otherwise the second word, or the first (as before).
+    const words: string[] = []
+    for (const w of [m[3], m[4], m[5]]) {
       if (!w) break
       const lw = w.toLowerCase()
       if (STOP.has(lw) || lw === 'per') break
-      noun = stem(lw)
-      if (COUNTABLE.has(noun) || w === m[3]) break
+      words.push(w)
     }
+    const stems = words.map(stem)
+    const at = stems.findIndex(x => COUNTABLE.has(x))
+    const pick = at >= 0 ? at : Math.min(words.length, 2) - 1
+    const noun = pick >= 0 ? stems[pick] : undefined
     const kind: QuantityKind = noun && !per ? 'count' : 'number'
-    push({ kind, value: num(m[1]), per, noun: kind === 'count' ? noun : undefined, raw: m[0].trim(), index: start }, numEnd)
+    // As written: the number and the two words after it ("30 per year"), or three when the noun is the third.
+    const k = scaleWord?.toLowerCase() === 'k'
+    const raw = [m[1] + (k ? scaleWord : ''), k ? '' : scaleWord, ...[m[3], m[4], m[5]].slice(0, Math.max(2, pick + 1))].filter(Boolean).join(' ')
+    push({ kind, value: num(m[1]) * scale, per, noun: kind === 'count' ? noun : undefined, raw, index: start }, numEnd)
   }
   return out.sort((a, b) => a.index - b.index)
 }
@@ -251,6 +275,11 @@ export function formatQuantity(q: Quantity): string {
     }
     case 'count':
       return `${b}${fmtNum(q.value)} ${q.value === 1 ? q.noun : plural(q.noun ?? '')}`.trim()
+    case 'time': {
+      const h = Math.floor(q.value) % 12 || 12
+      const min = Math.round((q.value % 1) * 60)
+      return `${b}${h}${min ? `:${String(min).padStart(2, '0')}` : ''} ${q.unit ?? (q.value >= 12 ? 'pm' : 'am')}`
+    }
     default:
       return `${b}${fmtNum(q.value)}${per}`
   }

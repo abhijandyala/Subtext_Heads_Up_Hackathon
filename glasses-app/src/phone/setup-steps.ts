@@ -1,49 +1,49 @@
-// The talk's setup on the home screen: each step, done or not, from what the service already knows.
+// A pitch's setup on the home screen: each step, done or not, from what the service already knows.
+// Rokid Step 5: the main path is upload deck → what it learned → Start. Facts that disagree show up only
+// when there are some, as an optional step (cues leave them out until settled; Start says so). Team,
+// timing and teammate notes are off the main path, on the pitch's "More" links.
 import type { PrepView, Talk } from './api'
 
 export interface SetupStep { label: string; detail: string; href: string; cta: string; state: 'done' | 'todo' | 'waiting' | 'optional' }
 
-/** The setup, in order, from what the service already knows about the talk. */
+/** The setup, in order, from what the service already knows about the pitch. */
 export function setupSteps(t: Talk, p: PrepView | null, onGlasses: boolean): SetupStep[] {
   const path = `#/talk/${encodeURIComponent(t.talk_id)}`
   const sources = t.sources ?? 0
   const points = p?.prep?.sections.reduce((n, s) => n + s.points.length, 0) ?? 0
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-  const wearer = t.presenters.find(x => x.presenter_id === t.wearer_presenter_id)
+  const unresolved = points ? (p?.unresolved ?? 0) : 0
   return [
     {
-      label: 'Add your slides and script',
-      detail: sources ? `${plural(sources, 'source')} added` : 'Upload a deck, Word file or text, or paste your script',
+      label: 'Upload your pitch deck',
+      detail: sources ? `${plural(sources, 'file')} added` : 'A PDF from Slides, Keynote or Canva, or a PowerPoint',
       href: `${path}/material`,
-      cta: 'Add your material ›',
+      cta: 'Upload your pitch deck ›',
       state: sources ? 'done' : 'todo',
     },
     {
-      label: 'Check what AI knows',
-      detail: points ? `${plural(points, 'point')}, each linked to its slide or paragraph` : !sources ? 'After your material' : p?.pending ? 'Reading your material…' : p?.assistant === 'off' ? 'No assistant on this laptop' : 'Waiting for the assistant',
+      label: 'Check what it learned',
+      detail: points ? `${plural(points, 'point')} and their numbers, each linked to its slide` : !sources ? 'After your deck' : p?.pending ? 'Reading your deck…' : p?.assistant === 'off' ? 'No assistant on this laptop' : 'Waiting for the assistant',
       href: `${path}/outline`,
-      cta: 'Check what AI knows ›',
+      cta: 'See what it learned ›',
       state: points ? 'done' : sources ? 'waiting' : 'todo',
     },
+    ...(unresolved
+      ? [
+          {
+            label: 'Facts that disagree',
+            detail: `${plural(unresolved, 'fact')} your files disagree on, left out of cues until you pick`,
+            href: `${path}/conflicts`,
+            cta: 'Pick the right ones ›',
+            state: 'optional' as const,
+          },
+        ]
+      : []),
     {
-      label: 'Settle facts that disagree',
-      detail: !p?.prep || !points ? 'After the outline' : p.unresolved ? `${plural(p.unresolved, 'conflict')} to settle` : p.conflicts.length ? 'All settled' : 'Nothing disagrees',
-      href: `${path}/conflicts`,
-      cta: 'Settle the conflicts ›',
-      state: !p?.prep || !points ? 'todo' : p.unresolved ? 'todo' : 'done',
-    },
-    {
-      label: 'Team and timing',
-      detail: [wearer ? `${wearer.name} wears the glasses` : 'Who wears the glasses?', t.time_limit_s ? `${Math.round(t.time_limit_s / 60)} min` : 'no time limit', plural(t.presenters.length, 'presenter')].join(' · '),
-      href: `${path}/team`,
-      cta: 'Set up the team ›',
-      state: wearer ? 'optional' : 'todo',
-    },
-    {
-      label: 'Start the talk',
-      detail: onGlasses ? 'Uses what’s ready. Anything unsettled is left out.' : 'The glasses run another talk: switch them to this one first',
+      label: 'Start your pitch',
+      detail: onGlasses ? 'Pause about a second and a cue appears.' : 'The glasses run another pitch: switch them to this one first',
       href: `${path}/start`,
-      cta: onGlasses ? 'Ready: start the talk ›' : 'Open it to start ›',
+      cta: onGlasses ? 'Ready: start your pitch ›' : 'Open it to start ›',
       state: 'todo',
     },
   ]

@@ -25,6 +25,14 @@ const NOTE_STATE: Record<string, string> = {
   rejected: 'not delivered',
 }
 
+/** Rokid Step 5: the review leads with what pitch judges look at. speech-service sends a wrong figure
+ *  inside missed_points, worded `You said "…" at mm:ss; <ref> says …` (speech-service/src/review/review.ts,
+ *  contradictions); the rest are points or figures that weren't said. This splits them. */
+export function splitMissed(items: ReviewItem[]): { wrongNumbers: ReviewItem[]; missed: ReviewItem[] } {
+  const wrong = (i: ReviewItem) => /^You said "/.test(i.text)
+  return { wrongNumbers: items.filter(wrong), missed: items.filter(i => !wrong(i)) }
+}
+
 /** Transcript and gaps in time order, as plain text (what Copy shares). */
 export function transcriptText(r: SessionReview): string {
   const rows = [
@@ -69,22 +77,24 @@ export async function reviewScreen(main: HTMLElement, c: ReviewContext, sessionI
     ...rv.transcript.map(l => ({ at: l.start_ms, el: h('li', { class: `ph-line ${l.speaker}`, 'data-ms': String(l.start_ms) }, h('span', { class: 'ph-time' }, clock(l.start_ms)), h('span', { class: 'ph-who' }, SPEAKER[l.speaker] ?? l.speaker), h('span', null, l.text)) })),
     ...rv.gaps.map(g => ({ at: g.from_ms, el: h('li', { class: 'ph-line gap', 'data-ms': String(g.from_ms) }, h('span', { class: 'ph-time' }, clock(g.from_ms)), h('span', { class: 'ph-who' }, 'Audio missing'), h('span', { class: 'ph-muted' }, `${clock(g.from_ms)}–${clock(g.to_ms)}: nothing was heard (${g.reason.replace(/_/g, ' ')}). Not filled in from your script.`)) })),
   ].sort((a, b) => a.at - b.at)
+  const { wrongNumbers, missed } = splitMissed(rv.review.missed_points)
   render(
     main,
     ...head,
     r.simulated && h('div', { class: 'ph-sim' }, 'SIMULATED REVIEW · from the stand-in assistant, until Adhvik’s service is connected'),
-    items('Strengths', rv.review.strengths, 'None noted.'),
     h(
       'section',
       { class: 'ph-card' },
-      h('h2', null, 'Pacing'),
+      h('h2', null, 'Time per section'),
       rv.review.pacing.length
         ? h('table', { class: 'ph-table' }, h('tbody', null, rv.review.pacing.map(p => h('tr', null, h('td', null, p.title), h('td', null, p.planned_s ? `${clock(p.actual_s * 1000)} of ${clock(p.planned_s * 1000)}` : clock(p.actual_s * 1000)), h('td', { class: p.planned_s && Math.round(p.actual_s) > p.planned_s ? 'ph-res no' : 'ph-muted' }, p.actual_s === 0 ? 'not reached' : p.planned_s ? (Math.round(p.actual_s) > p.planned_s ? 'over' : 'in time') : 'no plan')))))
         : h('p', { class: 'ph-muted' }, 'No sections timed.'),
     ),
-    items('Questions answered', rv.review.answered_questions, 'None.'),
-    items('Questions still open', rv.review.open_questions, 'None.'),
-    items('Points you didn’t reach', rv.review.missed_points, 'None: you covered everything planned.'),
+    items('Questions you answered', rv.review.answered_questions, 'No questions were asked.'),
+    items('Questions left open', rv.review.open_questions, 'None.'),
+    items('Numbers you got wrong', wrongNumbers, 'None: every number you said matched your deck.'),
+    items('Points you missed', missed, 'None: you covered everything in your deck.'),
+    items('What went well', rv.review.strengths, 'Nothing noted yet.'),
     h('section', { class: 'ph-card' }, h('h2', null, 'Transcript'), lines.length ? h('ol', { class: 'ph-transcript' }, lines.map(l => l.el)) : h('p', { class: 'ph-muted' }, 'Nothing was transcribed.')),
     notesSection(notes),
     actions(c, sessionId, rv, notes),
@@ -99,7 +109,8 @@ export async function reviewScreen(main: HTMLElement, c: ReviewContext, sessionI
 }
 
 function notesSection(notes: SessionNotes | null) {
-  if (!notes) return null
+  // Teammates' notes are off the main path (Rokid Step 5): only when some were sent.
+  if (!notes || !notes.notes.length) return null
   return h(
     'section',
     { class: 'ph-card' },
